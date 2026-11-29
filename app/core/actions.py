@@ -3,7 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
 from datetime import date
 
-from . import analysis, dates, insights, replies, tools, validate
+from . import analysis, dates, insights, replies, suggestions, tools, validate
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money
 
@@ -293,6 +293,25 @@ def _analyze_run(ctx: Context, args: dict) -> Outcome:
     return Outcome(reply, intent="analyze", facts=analysis.facts(result, group_by, label), facts_for="analysis")
 
 
+# ------------------------------------------------------------------ suggest
+NO_SUGGESTION = ("I don't have a suggestion yet: I need about a week of your entries to find one. Keep logging, "
+                 "and ask me again.")
+
+
+def _suggest_run(ctx: Context, args: dict) -> Outcome:
+    """Code finds the candidates; the model, when there is one, picks which to give (brain.Renderer)."""
+    topic = args.get("topic") or "any"
+    found = suggestions.candidates(ctx.conn, ctx.user_id, ctx.today)
+    if not found:
+        return Outcome(NO_SUGGESTION, intent="suggest")
+    on_topic = [c for c in found if c.topic == topic]
+    default = (on_topic or found)[0]                  # what is said without a model: on the topic, else most at stake
+    choices = {default.id: default.sentence, **{c.id: c.sentence for c in found}}
+    facts = {"rider_asked_about": topic, "recently_given": suggestions.recently_given(ctx.conn, ctx.user_id)[:3],
+             "suggestions": [c.for_model() for c in found]}
+    return Outcome(default.sentence, intent="suggest", facts=facts, facts_for="suggestion", choices=choices)
+
+
 # ------------------------------------------------------------------ set_target / get_target_progress
 def _target_range_msg() -> str:
     return f"A daily target must be between {fmt_money(validate.TARGET_MIN)} and {fmt_money(validate.TARGET_MAX)}."
@@ -413,6 +432,14 @@ def build_registry() -> Registry:
                         "description": "what to compare; leave out for income (costs for category)"},
             "period": {"type": "string", "enum": _PERIODS, "description": "leave out for the last 30 days"}},
          "required": ["group_by"], "additionalProperties": False}, _analyze_run))
+    r.register(ActionSpec(
+        "suggest", "Give the user one suggestion about their own money, found in their records: when to take a day "
+        "off, a cost that is rising, whether their target fits, which app pays more per day, penalties. Use for "
+        "'koi suggestion do', 'kya karun', 'paise kaise bachaun', 'petrol kaise kam karun', 'any tips'.",
+        {"type": "object", "properties": {
+            "topic": {"type": "string", "enum": suggestions.TOPICS,
+                      "description": "what they asked about; leave out (or any) for a general request"}},
+         "additionalProperties": False}, _suggest_run))
     r.register(ActionSpec(
         "set_target", "Set or change the user's daily INCOME target in rupees (100 to 50000; out-of-range values get a friendly refusal). Needs confirmation.",
         {"type": "object", "properties": {"amount": {"type": "number"}},

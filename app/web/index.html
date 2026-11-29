@@ -175,7 +175,7 @@
       if (!r.sample) return;
       const note = el("div", "note sample");
       note.append(el("span", "", "Sample book: your last " + (r.days || 28) + " days are filled with example entries, " +
-        "so you can ask “aaj ka hisaab” or “kaunsa din sabse accha jaata hai” right away. Today is empty: log something."));
+        "so you can ask “kal ka hisaab”, “kaunsa din sabse accha jaata hai” or “kya karun?” right away. Today is empty: log something."));
       const clear = el("button", "", "Clear sample data");
       clear.type = "button";
       clear.onclick = async () => {

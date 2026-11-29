@@ -7,7 +7,7 @@ it back for confirmation, and answers questions about their own money. Riders ne
 detected per message and the reply comes back in the same one.
 
 **Status: a working prototype.** A backend plus a web page to talk to it, started with one Docker command.
-The WhatsApp channel comes later and plugs in on top of `POST /process`. 769 tests pass. See
+The WhatsApp channel comes later and plugs in on top of `POST /process`. 808 tests pass. See
 [What is and isn't verified](#what-is-and-isnt-verified) before trusting any provider-facing part.
 
 ```bash
@@ -62,7 +62,7 @@ appear as text, and as a voice note when you spoke. A banner at the top says whi
 ```bash
 uv sync                                          # creates .venv; ffmpeg comes bundled
 uv run uvicorn app.main:app --port 3000          # then open http://localhost:3000
-uv run pytest -q                                 # 769 passed
+uv run pytest -q                                 # 808 passed
 ```
 
 **What works with no keys.** Everything starts and the page works. Speech and voice fall back to **mocks**
@@ -131,6 +131,7 @@ in SQL or Python (`app/core/tools.py`), never produced by a model.
 | **Daily summary** | "aaj ka hisaab": income by platform, expenses by category, profit, the target, and today against the rider's recent daily average (working days only, once there are three). |
 | **Profit per platform** | Each app's income minus its own costs (penalties, commission); shared costs are shown separately, never split by guesswork. Over a week, also per working day, which is fairer than totals. |
 | **Patterns** | "kaunsa din sabse accha jaata hai", "kis app se zyada bachta hai", "paisa kahan jaata hai", "kaunsa hafta kharab tha": the model chooses what to compare (weekday, platform, cost, week or day; income, costs or after costs; a period, by default the last 30 days), code computes the table, and the model explains it using only those numbers. Weekdays are averaged per working day; today and unfinished weeks are not compared; a tie is said as a tie. |
+| **Suggestions** | "kya karun", "koi tip", "petrol kaise kam karun": code looks through the rider's own records in five categories (the cheapest day to rest, a cost taking a growing share, a target that rarely or always fits, an app paying more per working day, penalties adding up), computes every number and drops a category with too little data; the model then chooses the one suggestion that fits what was asked (or, for a general request, what matters most and was not suggested lately) and words it as an option, never an order. The id and every number are checked against what was offered; otherwise, and without a model, code's top choice is said. |
 | **Daily target** | Per rider, confirmed before it changes, with history kept so a past day is judged by the target in force then. Progress after each save, plus a streak. |
 | **Voice replies** | A voice note in gets a voice note out; typed text gets text. |
 
@@ -150,7 +151,7 @@ understand rather than guessing.
 Every capability is declared once in `app/core/actions.py` — name, description, JSON input schema,
 read-only or write, and handlers. `brain.py` only routes; the handlers hold the logic.
 
-Eight actions: `log_entries`, `analyze`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
+Nine actions: `log_entries`, `analyze`, `suggest`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
 `get_target_progress`, `help`.
 
 The same declarations are the model's tool list (`REGISTRY.tool_definitions()`) and could back an MCP
@@ -301,7 +302,7 @@ uv run python scripts/chat_cli.py --debug --fresh   # full conversation; --voice
 uv run python scripts/check_llm.py                  # smoke-test each model provider in BRAIN, live
 uv run python scripts/transcribe_cli.py note1.ogg   # audio → transcript, language, confidence
 uv run python scripts/speak_cli.py "Aaj ka profit 1150 rupaye hai" --lang hi-IN
-uv run python scripts/evaluate.py                   # score the pipeline on 51 labelled transcripts
+uv run python scripts/evaluate.py                   # score the pipeline on 55 labelled transcripts
 ```
 
 `chat_cli.py` is multi-turn, so confirmations work; a path to an audio file sends it as a voice note.
@@ -309,7 +310,7 @@ uv run python scripts/evaluate.py                   # score the pipeline on 51 l
 
 ## Evaluation
 
-`scripts/evaluate.py` runs the whole pipeline on **51 labelled transcripts** (`tests/eval/cases.json`) in Hindi,
+`scripts/evaluate.py` runs the whole pipeline on **55 labelled transcripts** (`tests/eval/cases.json`) in Hindi,
 Hinglish, English and Tamil, 38 clean and 13 noisy (misspelt platforms, filler words, dropped verbs,
 colloquial speech), and scores each against the entries a correct system would propose before the rider
 confirms.
@@ -373,7 +374,7 @@ and locked in `uv.lock`.
 **Verified against a real service:** speech-to-text only. A real Hindi voice note returned
 `आज मैं दो सौ पचास रुपए का बचत किया।`, which normalises to `आज मैं 250 रुपए का बचत किया।`
 
-**Covered by the 769 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
+**Covered by the 808 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
 action handlers and every confirmation flow, the registry and its guards, migrations, the daily target, the
 model-facing code against fake clients (including output that invents numbers or tries to act for another
 rider), the evaluation scorer, the web page and status endpoint (including that no key ever appears in
@@ -406,7 +407,7 @@ rewording a reply (`scripts/check_llm.py` passes).
 - **The WhatsApp bot.** No webhook; nothing is connected to WhatsApp.
 - **An end-of-day summary**, and the scheduler it needs.
 - **Spoken-friendly amounts** — the voice reads `₹1,400` rather than words.
-- **Real results.** The evaluation harness and 51 labelled transcripts exist; real rider recordings and a
+- **Real results.** The evaluation harness and 55 labelled transcripts exist; real rider recordings and a
   live-model run do not. This is the most important gap: the tests prove the code matches our own
   assumptions, not that it works for riders.
 - Savings goals, reminders, hours tracking (the bot says so when asked about hours), a reporting dashboard, Postgres.
@@ -439,7 +440,7 @@ app/
     dates.py           IST and period resolution
     replies.py         reply wording and ₹ formatting
 scripts/               chat_cli, transcribe_cli, speak_cli, check_llm, evaluate
-tests/                 769 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
+tests/                 808 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
 Dockerfile             Python 3.11 + ffmpeg + locked dependencies; serves port 3000 as a non-root user
 docker-compose.yml     one command to start it; every variable has a default, no .env needed
 ```

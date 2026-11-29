@@ -130,6 +130,8 @@ class OracleProvider:
             return [ToolCall("query_summary", dict(expect["args"]))]
         if expect["intent"] == "analyze":
             return [ToolCall("analyze", dict(expect["args"]))]
+        if expect["intent"] == "suggest":
+            return [ToolCall("suggest", dict(expect["args"]))]
         return [ToolCall("help", {})]
 
     def complete(self, system, user, max_tokens=512):

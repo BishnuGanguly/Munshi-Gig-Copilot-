@@ -41,7 +41,8 @@ class Outcome:
     warnings: list = field(default_factory=list)
     actions: list = field(default_factory=list)   # audit trail: [{"name": ..., "args": ...}]
     facts: dict | None = None    # computed facts the model may word the reply from (after a save, or an analysis)
-    facts_for: str = "save"      # which prompt words them: "save" or "analysis"
+    facts_for: str = "save"      # which prompt words them: "save", "analysis" or "suggestion"
+    choices: dict = field(default_factory=dict)   # suggestion id -> its fixed English sentence; the first is the default
 
 
 @dataclass

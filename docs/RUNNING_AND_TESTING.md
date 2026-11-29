@@ -174,6 +174,10 @@ uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
    Patterns, once a few days are logged: `kaunsa din sabse accha jaata hai`, `kis app se kharche ke baad
    zyada bachta hai`, `paisa kahan jaata hai`, `kaunsa hafta sabse kharab tha`. With too little data the
    reply says so ("Not enough entries ... to compare yet").
+   Suggestions: `kya karun`, `koi tip do`, `petrol kaise kam karun`, `kis din chhutti lun`. Code finds the
+   candidates in the rider's own records (rest day, a rising cost, the target, the app that pays more per
+   day, penalties) and the model picks the one that fits the question. They need about a week of entries;
+   with sample data on, they work at once. Too little data gets "I don't have a suggestion yet".
 4. Every "haan" that saves money is followed by one insight. To hear each kind: set a target
    (`target 1500 rakho`) and log income below it, then above it; log an expense (`petrol 260`) to hear its
    share of the week's earnings. "Better than your usual day" needs income on three earlier days.
@@ -220,7 +224,7 @@ All run from the repository root with `uv run python scripts/<name>.py`.
 
 | Script | What it does |
 |---|---|
-| `check_llm.py` | Five real model calls: picks the right action, rewords a reply without changing a number, after a save chooses an insight from computed facts without inventing a number, picks `analyze` for "kaunsa din sabse accha jaata hai", and explains that analysis using only computed numbers. **Run this first after setting a key.** `--provider sarvam` for one. Exits non-zero on failure. |
+| `check_llm.py` | Seven real model calls: picks the right action, rewords a reply without changing a number, after a save chooses an insight from computed facts without inventing a number, picks `analyze` for "kaunsa din sabse accha jaata hai", explains that analysis using only computed numbers, picks `suggest` for "petrol bahut lag raha hai, kya karun", and from three suggestions chooses the one about fuel. **Run this first after setting a key.** `--provider sarvam` for one. Exits non-zero on failure. |
 | `transcribe_cli.py note1.ogg` | Speech-to-text only; prints the transcript and language. |
 | `speak_cli.py "text" --lang hi-IN -o reply` | Text-to-speech; writes `reply.ogg` and `reply.wav`. |
 | `chat_cli.py` | Multi-turn terminal chat so confirmations work. `--debug` shows normalised text; `--fresh` empties the database; `--voice` also writes `data/last_reply.wav`. A path to an audio file sends a voice note. `/quit` leaves. |
@@ -238,7 +242,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (769 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (808 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,
