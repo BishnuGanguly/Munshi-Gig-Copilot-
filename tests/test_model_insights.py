@@ -152,7 +152,7 @@ def test_every_number_in_the_facts_matches_the_database(app):
 def test_non_saves_carry_no_facts(app):
     ctx = Context(app.conn, "u", NOW)
     assert REGISTRY.execute("query_summary", {"kind": "summary"}, ctx).facts is None
-    assert REGISTRY.execute("help", {}, ctx).facts is None
+    assert REGISTRY.execute("help", {}, ctx).facts_for == "conversation"      # answered by the model itself
 
 
 # ================================================================== the model's answer and the guard

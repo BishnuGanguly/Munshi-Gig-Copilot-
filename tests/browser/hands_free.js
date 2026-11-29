@@ -126,6 +126,18 @@ const result = {};
     result.H_skip_voice = { stateAfterTap: state, audioElementsAfterWaiting: audios, errors };
     await browser.close();
   }
+  // I. "Phir se bolo" in the middle of a confirmation: the reply is not the English question, yet the page keeps
+  //    listening because the server says a yes is still awaited; "haan" then saves. Still one tap.
+  {
+    const { browser, page, errors } = await open('speech.wav');
+    await fetch(BASE + '/test/script?steps=' + encodeURIComponent('aaj swiggy se 1400 aaye aur petrol 250 ka dala|phir se bolo|haan'));
+    await page.click('#mic');
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg')].some(m => m.textContent.includes('Saved')),
+                               null, { timeout: 60000 });
+    result.I_repeat_then_yes = { log: await bubbles(page), heard: await (await fetch(BASE + '/test/heard')).json(), errors };
+    await fetch(BASE + '/test/script?steps=' + encodeURIComponent('aaj swiggy se 1400 aaye aur petrol 250 ka dala|haan|aaj ka hisaab'));
+    await browser.close();
+  }
   // F. Phone layout, light and dark: no sideways scroll; screenshots for a person to look at.
   for (const scheme of ['light', 'dark']) {
     const { browser, page, errors } = await open('speech.wav', { scheme, dsf: 2 });

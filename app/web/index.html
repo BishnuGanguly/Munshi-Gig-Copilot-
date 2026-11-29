@@ -250,9 +250,13 @@
       b.append(chips);
     }
     const english = r.reply_english || "";
-    const asks = CONFIRM.test(english) || TYPE_Q.test(english);
-    if (CONFIRM.test(english)) b.append(quick([["Haan / Yes", "haan"], ["Nahi / No", "nahi"]]));
-    else if (TYPE_Q.test(english)) b.append(quick([["Income", "income tha"], ["Expense", "kharcha tha"]]));
+    // The server says whether an answer is awaited (r.awaiting), whatever language the reply was in; the English
+    // patterns are only a fallback for an older server.
+    const askType = r.awaiting === "type" || (!r.awaiting && TYPE_Q.test(english));
+    const askYes = r.awaiting === "confirm" || (!r.awaiting && CONFIRM.test(english));
+    const asks = askType || askYes;
+    if (askYes) b.append(quick([["Haan / Yes", "haan"], ["Nahi / No", "nahi"]]));
+    else if (askType) b.append(quick([["Income", "income tha"], ["Expense", "kharcha tha"]]));
     b.append(el("div", "took", "replied in " + seconds.toFixed(1) + " s"));
     if (r.warnings && r.warnings.length) {
       const d = el("details");

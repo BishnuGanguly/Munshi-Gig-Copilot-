@@ -23,6 +23,8 @@ class SeqStt:
 pipeline.get_stt = lambda: SeqStt()
 def understander():
     n = len(HEARD)
+    if n and HEARD[-1] == "phir se bolo":
+        return brain.Understander(REGISTRY, FakeProvider([[("help", {})]]))
     calls = [("log_entries", {"entries": [{"type": "income", "amount": 1400, "platform": "Swiggy"},
                                           {"type": "expense", "amount": 250, "category": "fuel"}]})]
     if n and HEARD[-1] == "aaj ka hisaab":
@@ -40,6 +42,12 @@ app = create_app(":memory:")
 def reset():
     HEARD.clear()
     return {"ok": True}
+@app.get("/test/script")
+def set_script(steps: str):
+    """e.g. /test/script?steps=aaj swiggy se 1400 aaye aur petrol 250 ka dala|phir se bolo|haan"""
+    SCRIPT[:] = steps.split("|")
+    HEARD.clear()
+    return {"script": SCRIPT}
 @app.get("/test/heard")
 def heard():
     return HEARD

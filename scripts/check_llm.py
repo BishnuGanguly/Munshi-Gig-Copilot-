@@ -1,8 +1,10 @@
-"""Smoke-test the model with seven real calls: does it pick the right action with
+"""Smoke-test the model with eleven real calls: does it pick the right action with
 the right arguments, can it reword a reply without changing a number, after a save does it choose an
 insight from our computed facts without inventing a number, does it pick `analyze` for a question about a
 pattern, and does it explain that analysis using only computed numbers? Then suggestions: does it pick
 `suggest` for "kya karun", and from the suggestions found does it choose the one the rider asked about?
+Then the free conversation: does "फिर से बोलो" go to `help` and get the last question repeated, and is
+"petrol ka rate kya hai" answered without an invented price?
 
     uv run python scripts/check_llm.py                    # the provider named in BRAIN
     uv run python scripts/check_llm.py --provider sarvam  # even when BRAIN is not set
@@ -180,6 +182,44 @@ def check(provider) -> bool:
         ok = False
     else:
         print("  [ ok ] chose the suggestion about what was asked, every number is one of its facts")
+
+    # Free conversation: the model answers by itself from the context, with the one number check.
+    from datetime import datetime as _dt
+    from app.core import conversation, db as _db, dates as _dates
+    from app.core.registry import Context
+    conn = _db.connect(":memory:")
+    _db.ensure_user(conn, "check")
+    asked = "Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?"
+    _db.log_message(conn, "check", transcript="aaj swiggy se 1400 aaye aur petrol 250 ka dala",
+                    reply_user_language=asked, reply_english="Please confirm: income ₹1,400 from Swiggy; expense ₹250 on fuel. Is that correct?")
+    ctx = Context(conn, "check", _dt(2026, 11, 30, 18, 0, tzinfo=_dates.IST))
+    for message, want in (("फिर से बोलो", "repeat"), ("petrol ka rate kya hai aaj", "no price")):
+        t = time.perf_counter()
+        try:
+            calls = provider.choose_actions(brain.SYSTEM_UNDERSTAND % 3, REGISTRY.tool_definitions(),
+                                            f"Today is 2026-11-30.\n\nThe rider says: {message}")
+        except LlmUnavailableError as exc:
+            print(f"  [FAIL] choose_actions for {message!r}: {exc}")
+            return False
+        print(f"  {message!r} -> {[(c.name, c.args) for c in calls]}  ({int((time.perf_counter() - t) * 1000)} ms)")
+        if not calls or calls[0].name != "help":
+            print("  [FAIL] expected help (the assistant answers it itself)")
+            ok = False
+        renderer = brain.Renderer(provider)
+        t = time.perf_counter()
+        reply, language, warnings = renderer.render_insight(
+            "I can log your earnings and expenses.", conversation.context(ctx), message,
+            brain.SYSTEM_CONVERSE, max_chars=brain.MAX_CONVERSE_CHARS)
+        print(f"  answer -> [{language}] {reply}  ({int((time.perf_counter() - t) * 1000)} ms)")
+        if warnings:
+            print(f"  [FAIL] the answer was not used: {warnings}")
+            print(f"         model said: {renderer.last_raw[:600]!r}")
+            ok = False
+        elif want == "repeat" and not ("1,400" in reply or "1400" in reply or "१,४००" in reply):
+            print("  [FAIL] asked to repeat, but the last question (₹1,400 and ₹250) was not said again")
+            ok = False
+        else:
+            print(f"  [ ok ] {'repeated the last question' if want == 'repeat' else 'answered without an invented number'}")
     return ok
 
 

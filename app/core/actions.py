@@ -3,7 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
 from datetime import date
 
-from . import analysis, dates, insights, replies, suggestions, tools, validate
+from . import analysis, conversation, dates, insights, replies, suggestions, tools, validate
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money
 
@@ -366,7 +366,16 @@ def _progress_run(ctx: Context, args: dict) -> Outcome:
 
 # ------------------------------------------------------------------ help
 def _help_run(ctx: Context, args: dict) -> Outcome:
-    return Outcome(replies.HELP, intent="help")
+    """Anything outside the fixed features. The model answers it itself from the context (brain.SYSTEM_CONVERSE);
+    the fixed help sentence is what is said without a model, or if its answer fails the number check."""
+    fallback = replies.HELP
+    if tools.get_pending(ctx.conn, ctx.user_id, ctx.now):
+        # Something waits for a yes: the safest thing to say, with no model or a refused answer, is the question again.
+        last = ctx.conn.execute("SELECT reply_english FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                                (ctx.user_id,)).fetchone()
+        if last and last["reply_english"]:
+            fallback = last["reply_english"]
+    return Outcome(fallback, intent="help", facts=conversation.context(ctx), facts_for="conversation")
 
 
 # ------------------------------------------------------------------ registry
@@ -450,7 +459,9 @@ def build_registry() -> Registry:
         {"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}},
          "additionalProperties": False}, _progress_run))
     r.register(ActionSpec(
-        "help", "Explain what the assistant can do. Use for greetings and unclear requests.",
+        "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
+        "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "
+        "unclear messages, and questions outside the rider's own money.",
         {"type": "object", "properties": {}, "additionalProperties": False}, _help_run))
     return r
 
