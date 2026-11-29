@@ -9,12 +9,14 @@
     --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6860; --line: #e3e0d8;
     --brand: #0f766e; --brand-ink: #ffffff; --rider: #e7f3f1; --warn-bg: #fff4dc; --warn-ink: #7a4b00;
     --ok-bg: #e5f4ea; --ok-ink: #1f6b3a; --err-bg: #fde8e8; --err-ink: #8a1c1c; --chip: #f0eee8;
+    --listen: #c2410c; --listen-ring: rgba(194, 65, 12, .25);
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #151513; --panel: #1f1e1b; --ink: #ecebe6; --muted: #a29f95; --line: #34322d;
       --brand: #2dd4bf; --brand-ink: #062b27; --rider: #173431; --warn-bg: #3a2e12; --warn-ink: #f3cf7d;
       --ok-bg: #16301f; --ok-ink: #8fd6a6; --err-bg: #3b1818; --err-ink: #f2a6a6; --chip: #2a2925;
+      --listen: #fb923c; --listen-ring: rgba(251, 146, 60, .25);
     }
   }
   * { box-sizing: border-box; }
@@ -33,29 +35,44 @@
   .note.warn { background: var(--warn-bg); color: var(--warn-ink); }
   .note.ok { background: var(--ok-bg); color: var(--ok-ink); }
   #log { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
-  .empty { color: var(--muted); text-align: center; margin: 32px 8px; }
+  .empty { color: var(--muted); text-align: center; margin: 24px 8px; }
   .empty b { color: var(--ink); }
   .msg { max-width: 88%; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line);
          overflow-wrap: anywhere; }
   .msg.rider { align-self: flex-end; background: var(--rider); border-color: transparent; }
   .msg.err { background: var(--err-bg); color: var(--err-ink); border-color: transparent; }
   .who { font-size: .75rem; color: var(--muted); margin-bottom: 2px; }
-  .english { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+  .english, .took { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+  .took { font-size: .75rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: .85rem; }
   .chip b { font-weight: 600; }
   .quick { display: flex; gap: 8px; margin-top: 8px; }
   audio { width: 100%; margin-top: 8px; }
   details { margin-top: 6px; font-size: .8rem; color: var(--muted); }
-  /* minmax(0,1fr): a grid column otherwise refuses to shrink below its widest child (the upload row) */
-  form { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 4px; display: grid;
-         grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+  /* The voice dock: one big microphone is the way in; typing is tucked away. */
+  .dock { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 6px; display: grid;
+          grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: center; }
+  #state { min-height: 1.4em; font-size: .95rem; color: var(--muted); text-align: center; }
+  #state.on { color: var(--listen); font-weight: 600; }
+  #mic { width: 88px; height: 88px; border-radius: 50%; border: none; padding: 0;
+         background: var(--brand); color: var(--brand-ink); display: grid; place-items: center;
+         box-shadow: 0 4px 14px rgba(0, 0, 0, .18); transition: transform .1s ease; }
+  #mic:active { transform: scale(.96); }
+  #mic svg { width: 38px; height: 38px; }
+  #mic.listening { background: var(--listen); color: #fff; box-shadow: 0 0 0 calc(4px + var(--level, 0) * 9px) var(--listen-ring); }
+  #mic.busy { opacity: .7; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; align-items: center;
+          font-size: .85rem; color: var(--muted); max-width: 100%; }
+  .opts label { display: inline-flex; gap: 6px; align-items: center; }
+  .typebox { width: 100%; }
+  .typebox summary { text-align: center; cursor: pointer; }
+  .typebox[open] summary { margin-bottom: 8px; }
   .row { display: flex; gap: 8px; align-items: center; }
   #text { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
           background: var(--panel); color: var(--ink); }
-  #mic { min-width: 104px; }
-  #mic.rec { background: var(--err-ink); color: #fff; border-color: transparent; }
-  .small { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .small { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
   .small label { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
   input[type=file] { max-width: 100%; min-width: 0; }
   select, input[type=file] { font: inherit; font-size: .85rem; color: var(--ink); }
@@ -69,7 +86,7 @@
   <header>
     <div>
       <h1>Munshi</h1>
-      <p class="tag">Voice bookkeeping for delivery and ride-hailing riders. Speak or type in any Indian language.</p>
+      <p class="tag">Your hisaab, by voice. Speak in any Indian language; Munshi answers out loud.</p>
     </div>
     <button id="reset" type="button" title="Start again as a new rider">New rider</button>
   </header>
@@ -78,24 +95,39 @@
 
   <main id="log" aria-live="polite">
     <div class="empty" id="empty">
-      Try saying or typing <b>“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”</b>,
-      then answer <b>haan</b>.<br>Ask <b>“aaj ka hisaab”</b> or <b>“kaunsa din sabse accha jaata hai?”</b>
+      Tap the microphone and say <b>“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”</b>.<br>
+      When Munshi asks <b>“Sahi hai?”</b>, just say <b>haan</b>: it listens for your answer by itself.<br>
+      Then ask <b>“aaj ka hisaab”</b> or <b>“kaunsa din sabse accha jaata hai?”</b>
     </div>
   </main>
 
-  <form id="composer" autocomplete="off">
-    <div class="row">
-      <button id="mic" type="button" title="Record a voice note (up to 60 seconds)">● Record</button>
-      <input id="text" name="text" placeholder="Type a message…" aria-label="Message">
-      <button class="primary" type="submit">Send</button>
+  <div class="dock">
+    <div id="state" aria-live="polite">Tap and speak</div>
+    <button id="mic" type="button" aria-label="Tap and speak">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/>
+        <path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>
+    </button>
+    <div class="opts">
+      <label title="After Munshi asks a question out loud, listen for your answer without a tap">
+        <input id="handsfree" type="checkbox" checked> Hands-free answers</label>
     </div>
-    <div class="small">
-      <label>Or upload a voice note <input id="file" type="file" accept="audio/*"></label>
-      <label>Voice reply
-        <select id="voice"><option value="auto">for voice notes</option><option value="always">always</option>
-          <option value="never">never</option></select></label>
-    </div>
-  </form>
+    <details class="typebox" id="typebox">
+      <summary>Type or upload instead</summary>
+      <form id="composer" autocomplete="off">
+        <div class="row">
+          <input id="text" name="text" placeholder="Type a message…" aria-label="Message">
+          <button class="primary" type="submit">Send</button>
+        </div>
+        <div class="small">
+          <label>Upload a voice note <input id="file" type="file" accept="audio/*"></label>
+          <label>Voice reply
+            <select id="voice"><option value="auto">for voice notes</option><option value="always">always</option>
+              <option value="never">never</option></select></label>
+        </div>
+      </form>
+    </details>
+  </div>
   <footer>Every amount is read back and saved only after you say yes. API: <a href="/docs">/docs</a></footer>
 </div>
 
@@ -104,8 +136,12 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const log = $("#log"), text = $("#text"), mic = $("#mic"), file = $("#file"), voice = $("#voice");
+  const stateLine = $("#state"), handsfree = $("#handsfree");
   const CONFIRM = /Is that correct\?|Say yes to confirm/;
   const TYPE_Q = /income or an expense\?|income or expenses\?/;
+
+  // Listening: stop on its own after this much quiet once speech has started; give up if nothing is said.
+  const SILENCE_MS = 1300, FIRST_WAIT_MS = 8000, ANSWER_WAIT_MS = 6000, MAX_MS = 59000;  // backend refuses > 60 s
 
   // ------------------------------------------------------------------ rider identity (per browser)
   const store = {
@@ -115,6 +151,8 @@
   const newId = () => "web-" + Math.random().toString(36).slice(2, 10);
   let userId = store.get("munshi-user") || newId();
   store.set("munshi-user", userId);
+  if (store.get("munshi-handsfree") === "off") handsfree.checked = false;
+  handsfree.onchange = () => store.set("munshi-handsfree", handsfree.checked ? "on" : "off");
   $("#reset").onclick = () => {
     userId = newId(); store.set("munshi-user", userId);
     log.replaceChildren($("#empty") || document.createElement("div"));
@@ -137,7 +175,7 @@
     return n;
   }
   const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  const STATUS = { pending_confirmation: "waiting for yes", needs_type: "income or expense?", saved: "saved" };
+  const ENTRY_STATUS = { pending_confirmation: "waiting for yes", needs_type: "income or expense?", saved: "saved" };
 
   function bubble(cls, who) {
     $("#empty")?.remove();
@@ -148,7 +186,19 @@
     return b;
   }
 
-  function showReply(r, riderBubble) {
+  // The one line under the microphone that says what is happening: idle, listening, thinking, speaking.
+  let phase = "idle";
+  function setPhase(p, words) {
+    phase = p;
+    stateLine.textContent = words;
+    stateLine.classList.toggle("on", p === "listening");
+    mic.classList.toggle("listening", p === "listening");
+    mic.classList.toggle("busy", p === "thinking");
+    mic.setAttribute("aria-label", p === "listening" ? "Stop listening" : p === "speaking" ? "Stop and speak" : "Tap and speak");
+    if (p !== "listening") mic.style.setProperty("--level", 0);
+  }
+
+  function showReply(r, riderBubble, seconds, spoken) {
     if (riderBubble && r.transcript) riderBubble.lastChild.textContent = r.transcript;
     const b = bubble("", "Munshi");
     b.append(el("div", "", r.reply_user_language || r.reply_english));
@@ -160,29 +210,54 @@
         c.append(el("b", "", rupees(e.amount)));
         const what = [e.type || "type unknown", e.platform || (e.category !== "other" ? e.category : "")]
           .filter(Boolean).join(" · ");
-        c.append(document.createTextNode(" " + what + (STATUS[e.status] ? " — " + STATUS[e.status] : "")));
+        c.append(document.createTextNode(" " + what + (ENTRY_STATUS[e.status] ? " — " + ENTRY_STATUS[e.status] : "")));
         chips.append(c);
       }
       b.append(chips);
     }
     const english = r.reply_english || "";
+    const asks = CONFIRM.test(english) || TYPE_Q.test(english);
     if (CONFIRM.test(english)) b.append(quick([["Haan / Yes", "haan"], ["Nahi / No", "nahi"]]));
     else if (TYPE_Q.test(english)) b.append(quick([["Income", "income tha"], ["Expense", "kharcha tha"]]));
-    if (r.reply_audio_base64) {
-      const a = el("audio");
-      a.controls = true;
-      a.src = "data:audio/ogg;base64," + r.reply_audio_base64;
-      a.onerror = () => a.replaceWith(el("div", "english", "This browser cannot play the voice reply (OGG/Opus)."));
-      b.append(a);
-      a.play().catch(() => {});
-    }
+    b.append(el("div", "took", "replied in " + seconds.toFixed(1) + " s"));
     if (r.warnings && r.warnings.length) {
       const d = el("details");
       d.append(el("summary", "", "details"));
       d.append(el("div", "", r.warnings.join(" · ")));
       b.append(d);
     }
+    // Hands-free: a question asked out loud after a spoken message is answered out loud, with no tap.
+    const listenAfter = asks && spoken && handsfree.checked;
+    if (r.reply_audio_base64) playReply(b, r.reply_audio_base64, listenAfter);
+    else if (listenAfter) startListening(true);
+    else setPhase("idle", "Tap and speak");
     b.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  let playing = null;
+  function playReply(b, base64, listenAfter) {
+    const a = el("audio");
+    a.controls = true;
+    a.src = "data:audio/ogg;base64," + base64;
+    b.append(a);
+    const done = () => {
+      if (playing !== a) return;
+      playing = null;
+      if (listenAfter) startListening(true);
+      else setPhase("idle", "Tap and speak");
+    };
+    a.onended = done;
+    a.onerror = () => {
+      a.replaceWith(el("div", "english", "This browser cannot play the voice reply (OGG/Opus)."));
+      done();
+    };
+    playing = a;
+    setPhase("speaking", "Speaking… tap to interrupt");
+    a.play().catch(() => {
+      // Autoplay blocked: the reply is on screen with a play button; answering is one tap away.
+      playing = null;
+      setPhase("idle", listenAfter ? "Tap and say haan or nahi" : "Tap and speak");
+    });
   }
 
   function quick(options) {
@@ -197,11 +272,13 @@
   }
 
   // ------------------------------------------------------------------ talking to the backend
-  async function post(form, riderBubble) {
+  async function post(form, riderBubble, spoken) {
     form.append("user_id", userId);
     form.append("voice", voice.value);
+    setPhase("thinking", "Thinking…");
     const wait = bubble("", "Munshi");
     wait.append(el("div", "english", "…"));
+    const started = performance.now();
     try {
       const res = await fetch("/process", { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
@@ -209,72 +286,119 @@
       if (!res.ok) {
         const b = bubble("err", "Munshi");
         b.append(el("div", "", typeof body.detail === "string" ? body.detail : "Something went wrong (" + res.status + ")."));
+        setPhase("idle", "Tap and speak");
         return;
       }
-      showReply(body, riderBubble);
+      showReply(body, riderBubble, (performance.now() - started) / 1000, spoken);
     } catch (e) {
       wait.remove();
       bubble("err", "Munshi").append(el("div", "", "Could not reach the server."));
+      setPhase("idle", "Tap and speak");
     }
   }
 
   function sendText(t) {
     t = (t || "").trim();
     if (!t) return;
+    stopPlaying();
     bubble("rider", "You").append(el("div", "", t));
     const f = new FormData();
     f.append("text", t);
-    post(f);
+    post(f, null, false);
   }
 
-  function sendAudio(blob, name) {
+  function sendAudio(blob, name, spoken) {
     const rb = bubble("rider", "You");
     rb.append(el("div", "", "🎤 voice note…"));
     const f = new FormData();
     f.append("audio", blob, name);
-    post(f, rb);
+    post(f, rb, spoken);
   }
 
   $("#composer").onsubmit = (ev) => { ev.preventDefault(); sendText(text.value); text.value = ""; text.focus(); };
-  file.onchange = () => { if (file.files[0]) sendAudio(file.files[0], file.files[0].name); file.value = ""; };
+  file.onchange = () => { if (file.files[0]) sendAudio(file.files[0], file.files[0].name, false); file.value = ""; };
 
-  // ------------------------------------------------------------------ recording
-  let rec = null, chunks = [], timer = null;
+  // ------------------------------------------------------------------ listening, with an end of its own
   const canRecord = window.isSecureContext && navigator.mediaDevices && window.MediaRecorder;
   if (!canRecord) {
     mic.disabled = true;
-    mic.title = "Recording needs https or localhost and a browser with MediaRecorder. Upload a voice note instead.";
+    stateLine.textContent = "Recording needs https or localhost. Type or upload instead.";
   }
   const pickType = () => ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
     .find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
 
-  mic.onclick = async () => {
-    if (rec && rec.state === "recording") { rec.stop(); return; }
+  let session = null, audioCtx = null;
+
+  function stopPlaying() {
+    if (playing) { const a = playing; playing = null; a.pause(); }
+  }
+
+  async function startListening(isAnswer) {
+    if (session || !canRecord) return;
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { bubble("err", "Munshi").append(el("div", "", "Microphone permission was refused.")); return; }
+    catch (e) {
+      bubble("err", "Munshi").append(el("div", "", "Microphone permission was refused. Type or upload instead."));
+      setPhase("idle", "Tap and speak");
+      return;
+    }
     const type = pickType();
-    rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-    chunks = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const s = session = { rec, stream, chunks: [], heard: false, cancelled: false, timer: null, isAnswer };
+    rec.ondataavailable = (e) => e.data.size && s.chunks.push(e.data);
     rec.onstop = () => {
-      clearInterval(timer);
+      clearInterval(s.timer);
       stream.getTracks().forEach((t) => t.stop());
-      mic.classList.remove("rec");
-      mic.textContent = "● Record";
+      session = null;
+      if (s.cancelled || !s.heard || !s.chunks.length) {
+        setPhase("idle", s.isAnswer ? "Didn't hear an answer. Tap and say haan or nahi" : "Didn't hear anything. Tap and speak");
+        return;
+      }
       const mime = rec.mimeType || type || "audio/webm";
       const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
-      if (chunks.length) sendAudio(new Blob(chunks, { type: mime }), "voice." + ext);
+      sendAudio(new Blob(s.chunks, { type: mime }), "voice." + ext, true);
     };
+
+    // Loudness, to know when speech starts and when it has stopped. The first moments set the noise floor,
+    // so a noisy street needs a louder voice to count as speech than a quiet room.
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") { try { await audioCtx.resume(); } catch (e) { /* keep going */ } }
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    const source = audioCtx.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    const begun = performance.now();
+    let floor = null, lastLoud = 0;
+    s.timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      const now = performance.now(), elapsed = now - begun;
+      if (elapsed < 300) { floor = floor === null ? rms : Math.min(floor, rms); return; }
+      const threshold = Math.max(0.012, (floor || 0) * 3);
+      mic.style.setProperty("--level", Math.min(1, rms / (threshold * 4)).toFixed(2));
+      if (rms > threshold) { s.heard = true; lastLoud = now; }
+      if (s.heard && now - lastLoud > SILENCE_MS) stop();
+      else if (!s.heard && elapsed > (s.isAnswer ? ANSWER_WAIT_MS : FIRST_WAIT_MS)) stop();
+      else if (elapsed > MAX_MS) stop();
+    }, 100);
+    function stop() {
+      clearInterval(s.timer);
+      source.disconnect();
+      if (rec.state === "recording") rec.stop();
+    }
+    s.stop = stop;
     rec.start();
-    mic.classList.add("rec");
-    let s = 0;
-    mic.textContent = "■ Stop 0s";
-    timer = setInterval(() => {
-      s += 1;
-      mic.textContent = "■ Stop " + s + "s";
-      if (s >= 59) rec.stop();               // the backend refuses notes over 60 seconds
-    }, 1000);
+    setPhase("listening", isAnswer ? "Listening for your answer… say haan or nahi" : "Listening… speak now");
+  }
+
+  mic.onclick = () => {
+    if (session) { session.stop(); return; }          // a tap while listening: send now
+    if (phase === "thinking") return;
+    stopPlaying();                                    // a tap while Munshi speaks: interrupt and listen
+    startListening(false);
   };
 })();
 </script>

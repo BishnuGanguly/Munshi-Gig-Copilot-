@@ -125,10 +125,14 @@ re-run step 3 after every change you want live.
 
 ## 5. Using the web page
 
-1. Type a message such as `aaj swiggy se 1400 aaye aur petrol 250 ka dala`, or press the record button and
-   speak, or upload an audio file.
-2. Munshi reads the entry back and asks you to confirm. Reply `haan` / `yes` to save, `nahi` / `no` to
-   discard. The Haan/Nahi buttons do the same.
+1. Tap the microphone once and say `aaj swiggy se 1400 aaye aur petrol 250 ka dala`. Listening stops by
+   itself about a second after you stop talking (tap again to send sooner). The line above the microphone
+   says what is happening: Listening, Thinking, Speaking.
+2. Munshi reads the entry back out loud and asks "Sahi hai?". With **Hands-free answers** on (the default),
+   the microphone opens again by itself when the reply finishes: just say `haan` to save or `nahi` to
+   discard, with no tap. Saying nothing for about 6 seconds closes it. The Haan/Nahi buttons still work,
+   and tapping while Munshi speaks interrupts it and listens. Typing and uploading are under
+   "Type or upload instead"; a typed message never opens the microphone.
 3. Ask questions: `aaj kitna kamaya`, `is hafte ka kharcha`, `target 1000 set karo`, `target kitna bacha`.
    For the reports: `aaj ka hisaab` (the daily summary), `swiggy se profit kitna hua` (one app's own profit),
    `is hafte kaunsa app zyada deta hai` (profit per app, per working day).
@@ -144,7 +148,10 @@ re-run step 3 after every change you want live.
    With a model configured, the model picks which fact to say, so the wording varies; the fixed sentence
    appears only without a model, or when the model's answer used a number that is not a computed fact (a
    warning starting `insight_not_used` is then in the response and the log).
-5. A voice note is answered with a voice note; typed text is answered with text only.
+5. A voice note is answered with a voice note; typed text is answered with text only. Each reply shows how
+   long it took ("replied in 2.4 s").
+6. The microphone needs https or localhost, and permission once. On the Hugging Face Space use the direct
+   `*.hf.space` link.
 
 Rider identity on the page is a locally stored id. Different ids have separate books.
 
@@ -197,7 +204,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (717 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (724 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,
@@ -207,6 +214,23 @@ Test a different Python with `uv run --python 3.13 pytest -q`.
 
 What the tests do **not** prove: that Sarvam's live behaviour matches the mocks (use `check_llm.py`), or that
 the Docker image builds (use section 4).
+
+### Browser tests of the voice page (optional)
+
+`tests/browser/` drives the page in Chromium with a fake microphone: one tap completes a whole
+log-confirm-save conversation by voice; silence sends nothing; hands-free off waits for a tap; typing never
+opens the microphone; it still stops by itself over street noise; no sideways scroll on a phone, light and
+dark. It needs Node with Playwright:
+```bash
+uv run python tests/browser/make_audio.py
+```
+```bash
+uv run python tests/browser/server.py
+```
+Then, in a second terminal:
+```bash
+node tests/browser/hands_free.js
+```
 
 ## 9. Measuring accuracy (evaluation)
 
