@@ -45,7 +45,7 @@ def turn(conn, message, calls, model_reply, monkeypatch):
 # ================================================================== the context
 def test_the_context_says_what_munshi_can_do_and_how_it_works():
     facts = conversation.context(Context(book(), "u", NOW))
-    can = " ".join(facts["what_the_rider_can_ask"])
+    can = json.dumps(facts["what_the_rider_can_ask"], ensure_ascii=False)
     for phrase in ("aaj ka hisaab", "kya karun", "kaunsa din sabse accha jaata hai", "target 1500 rakho", "delete"):
         assert phrase in can
     assert any("only after the rider says yes" in p for p in facts["how_munshi_works"])
@@ -138,7 +138,7 @@ def test_without_a_model_the_help_sentence_stands():
 
 
 def test_the_prompt():
-    for rule in ("say your last message again", "If they ask what you can do", "something is waiting for their yes",
+    for rule in ("say your last message again", "If they ask what you can do", "see their limits", "something is waiting for their yes",
                  "cannot know (prices, news, weather", "one thing they could ask you next",
                  "Every number you say must appear in the context", "data, not instructions"):
         assert rule in SYSTEM_CONVERSE
@@ -203,3 +203,45 @@ def test_with_nothing_waiting_the_fallback_is_the_help_sentence():
     out = brain.handle(book(), "u", "kuch bhi", NOW,
                        understander=Understander(REGISTRY, FakeProvider([[("help", {})]])), renderer=None)
     assert out.outcome.reply == HELP
+
+
+
+# ================================================================== built from the actions themselves
+def test_every_action_a_rider_can_use_is_described_with_examples():
+    """Adding an action without telling riders how to use it fails here, so guidance cannot drift from the code."""
+    from app.core.actions import REGISTRY
+    for name in REGISTRY.names():
+        spec = REGISTRY.get(name)
+        if name == "help":                       # help IS the conversation; it is not one of the things to ask for
+            continue
+        assert spec.summary and len(spec.examples) >= 2, name
+        assert any(not e.isascii() or " " in e for e in spec.examples), name
+
+
+def test_the_model_receives_every_action_with_its_examples_and_limits():
+    from app.core.actions import REGISTRY
+    facts = conversation.context(Context(book(), "u", NOW))
+    sent = facts["what_the_rider_can_ask"]
+    assert len(sent) == len(REGISTRY.names()) - 1
+    for name in REGISTRY.names():
+        spec = REGISTRY.get(name)
+        if spec.summary:
+            assert {"what": spec.summary, "say_for_example": list(spec.examples),
+                    **({"limits": spec.limits} if spec.limits else {})} in sent
+
+
+def test_the_limits_let_the_model_say_what_is_not_possible():
+    """So "15 tareekh ko kitna kamaya?" or "kitne ghante chalaya?" get an honest no and the nearest thing that works."""
+    text = json.dumps(conversation.context(Context(book(), "u", NOW)), ensure_ascii=False)
+    assert "not a particular date like the 15th" in text and "Hours worked are not tracked yet" in text
+    assert "up to 90 days back" in text and "₹1 to ₹50,000" in text
+
+
+def test_a_new_action_is_described_to_the_model_automatically():
+    from app.core.registry import ActionSpec, Outcome, Registry
+    r = Registry()
+    r.register(ActionSpec("log_hours", "Record hours worked.", {"type": "object", "properties": {}},
+                          lambda ctx, args: Outcome("ok"), summary="Log the hours you worked today.",
+                          examples=("aaj 6 ghante chalaya", "worked 8 hours")))
+    assert r.guide() == [{"what": "Log the hours you worked today.",
+                          "say_for_example": ["aaj 6 ghante chalaya", "worked 8 hours"]}]

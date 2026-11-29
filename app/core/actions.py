@@ -409,17 +409,29 @@ def build_registry() -> Registry:
                                 "still waiting for confirmation; then send the full corrected list. Leave it out "
                                 "when the rider adds something new: it is added to what is waiting"}},
          "required": ["entries"], "additionalProperties": False},
-        _log_run, read_only=False, commit=_log_commit))
+        _log_run, read_only=False, commit=_log_commit,
+        summary="Log money earned, spent or saved, several amounts at once, for today or a past day up to 90 days back. "
+                "Munshi reads it back and saves it only after the rider says yes; if it is unclear whether money came "
+                "in or went out, it asks.",
+        examples=("aaj Swiggy se 1400 aaye aur petrol 250 ka dala", "kal Zomato se 900 mile", "200 bachaye",
+                  "Got 1400 from Uber, spent 60 on tea"),
+        limits="Each amount from ₹1 to ₹50,000."))
     r.register(ActionSpec(
         "correct_entry", "Change the amount, category, platform or type of the most recent SAVED entry. Needs confirmation.",
         {"type": "object", "properties": {
             "amount": {"type": "number"}, "category": {"type": "string", "enum": CATEGORIES},
             "platform": {"type": "string", "enum": PLATFORMS}, "type": {"type": "string", "enum": ["income", "expense", "saving"]}},
          "additionalProperties": False},
-        _correct_run, read_only=False, commit=_correct_commit))
+        _correct_run, read_only=False, commit=_correct_commit,
+        summary="Change the amount, category, app or type of the last saved entry, after a yes.",
+        examples=("250 nahi 300 tha", "woh Zomato tha, Swiggy nahi", "that was income, not an expense"),
+        limits="Only the last saved entry."))
     r.register(ActionSpec(
         "delete_entry", "Delete the most recent saved entry. Needs confirmation.",
-        {"type": "object", "properties": {}, "additionalProperties": False}, _delete_run, read_only=False, commit=_delete_commit))
+        {"type": "object", "properties": {}, "additionalProperties": False}, _delete_run, read_only=False, commit=_delete_commit,
+        summary="Delete the last saved entry, after a yes.",
+        examples=("last entry delete karo", "pichli entry hatao", "undo"),
+        limits="Only the last saved entry."))
     r.register(ActionSpec(
         "query_summary", "Answer a question about the user's own money for a period (which app or day is BEST is `analyze`). kind=summary is the full report (use it for "
         "'aaj ka hisaab', 'how was my day'); platform_breakdown compares profit per app; profit or summary with a "
@@ -428,7 +440,13 @@ def build_registry() -> Registry:
             "kind": {"type": "string", "enum": _QUERY_KINDS}, "period": {"type": "string", "enum": _PERIODS},
             "category": {"type": ["string", "null"], "enum": CATEGORIES + [None]},
             "platform": {"type": ["string", "null"], "enum": PLATFORMS + [None]}},
-         "required": ["kind"], "additionalProperties": False}, _query_run))
+         "required": ["kind"], "additionalProperties": False}, _query_run,
+        summary="Totals of the rider's own money: earnings (by app, or incentives), spending (by category or app), "
+                "profit, savings, each app's own profit, or the full daily summary. For today, yesterday, this or "
+                "last week, this or last month, the last 30 days, or overall.",
+        examples=("aaj ka hisaab", "is hafte kitna kamaya", "pichhle mahine petrol pe kitna kharcha hua",
+                  "Swiggy se profit kitna hua", "har app ka profit batao"),
+        limits="Named periods only, not a particular date like the 15th. Hours worked are not tracked yet."))
     r.register(ActionSpec(
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost or week is highest or "
         "lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', 'where does "
@@ -440,7 +458,11 @@ def build_registry() -> Registry:
             "measure": {"type": "string", "enum": analysis.MEASURES,
                         "description": "what to compare; leave out for income (costs for category)"},
             "period": {"type": "string", "enum": _PERIODS, "description": "leave out for the last 30 days"}},
-         "required": ["group_by"], "additionalProperties": False}, _analyze_run))
+         "required": ["group_by"], "additionalProperties": False}, _analyze_run,
+        summary="Patterns in the rider's own money: which weekday, app, kind of cost or week is highest or lowest.",
+        examples=("kaunsa din sabse accha jaata hai", "kis app se kharche ke baad zyada bachta hai",
+                  "paisa kahan jaata hai", "kaunsa hafta sabse kharab tha"),
+        limits="Needs a few days of entries; looks at the last 30 days unless asked otherwise."))
     r.register(ActionSpec(
         "suggest", "Give the user one suggestion about their own money, found in their records: when to take a day "
         "off, a cost that is rising, whether their target fits, which app pays more per day, penalties. Use for "
@@ -448,16 +470,25 @@ def build_registry() -> Registry:
         {"type": "object", "properties": {
             "topic": {"type": "string", "enum": suggestions.TOPICS,
                       "description": "what they asked about; leave out (or any) for a general request"}},
-         "additionalProperties": False}, _suggest_run))
+         "additionalProperties": False}, _suggest_run,
+        summary="One suggestion from the rider's own records: the cheapest day to take off, a cost that is rising, "
+                "whether the daily target fits, which app pays more per day, penalties adding up.",
+        examples=("kya karun", "koi tip do", "petrol kaise kam karun", "kis din chhutti lun"),
+        limits="Needs about a week of entries."))
     r.register(ActionSpec(
         "set_target", "Set or change the user's daily INCOME target in rupees (100 to 50000; out-of-range values get a friendly refusal). Needs confirmation.",
         {"type": "object", "properties": {"amount": {"type": "number"}},
          "required": ["amount"], "additionalProperties": False},
-        _set_target_run, read_only=False, commit=_set_target_commit))
+        _set_target_run, read_only=False, commit=_set_target_commit,
+        summary="Set or change the daily income target, after a yes.",
+        examples=("target 1500 rakho", "roz 2000 kamana hai", "set my daily target to 1800"),
+        limits="From ₹100 to ₹50,000 a day."))
     r.register(ActionSpec(
         "get_target_progress", "Say how today's (or yesterday's) income compares with the daily target, plus the streak.",
         {"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}},
-         "additionalProperties": False}, _progress_run))
+         "additionalProperties": False}, _progress_run,
+        summary="How today's or yesterday's income compares with the daily target, and the streak of days it was met.",
+        examples=("target kitna bacha", "kal target poora hua kya")))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "

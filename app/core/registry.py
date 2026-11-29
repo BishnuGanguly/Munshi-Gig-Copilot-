@@ -53,6 +53,10 @@ class ActionSpec:
     run: Callable[[Context, dict], Outcome]                   # read-only: executes; write: proposes
     read_only: bool = True
     commit: Callable[[Context, dict], Outcome] | None = None  # write actions: executes a confirmed proposal
+    # What a RIDER is told about it (the model uses these in free conversation to guide riders):
+    summary: str = ""                     # what it does, in plain words
+    examples: tuple = ()                  # things a rider can say to use it
+    limits: str = ""                      # what it cannot do, so the model can say so honestly
 
 
 # ------------------------------------------------------------------ argument validation (small JSON-schema subset)
@@ -127,6 +131,11 @@ class Registry:
 
     def names(self) -> list[str]:
         return list(self._actions)
+
+    def guide(self) -> list[dict]:
+        """What a rider can do, built from the actions themselves, so it can never drift from the code."""
+        return [{"what": a.summary, "say_for_example": list(a.examples), **({"limits": a.limits} if a.limits else {})}
+                for a in self._actions.values() if a.summary]
 
     def tool_definitions(self) -> list[dict]:
         """The action list in LLM tool-calling format."""
