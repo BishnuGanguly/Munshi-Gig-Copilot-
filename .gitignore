@@ -10,3 +10,4 @@ data/*.ogg
 reply.ogg
 reply.wav
 note*.ogg
+deploy/huggingface/build/

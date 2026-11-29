@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from app import pipeline
 from app.core import db
+from app.limits import visitor_of
 from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
@@ -59,6 +60,9 @@ def process(
     audio: UploadFile | None = File(None),
     voice: str = Form("auto"),
 ) -> dict:
+    blocked = request.app.state.limiter.check(visitor_of(request))
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
     raw = audio.file.read() if audio is not None else None
     try:
         with request_db(request.app) as conn:
@@ -72,8 +76,11 @@ def process(
 
 
 @router.post("/speak")
-def speak(text: str = Form(...), language: str = Form("en-IN")) -> Response:
+def speak(request: Request, text: str = Form(...), language: str = Form("en-IN")) -> Response:
     """Turn text into a voice note (OGG/Opus) with the configured TTS provider. For testing voices."""
+    blocked = request.app.state.limiter.check(visitor_of(request))
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
     if language not in TTS_LANGUAGES:
         raise HTTPException(status_code=400, detail=f"language must be one of {', '.join(sorted(TTS_LANGUAGES))}")
     try:

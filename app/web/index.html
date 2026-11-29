@@ -79,7 +79,7 @@
   <main id="log" aria-live="polite">
     <div class="empty" id="empty">
       Try saying or typing <b>“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”</b>,
-      then answer <b>haan</b>.<br>Ask <b>“is hafte kitna kamaya?”</b> or <b>“sabse achha platform kaunsa hai?”</b>
+      then answer <b>haan</b>.<br>Ask <b>“aaj ka hisaab”</b> or <b>“kaunsa din sabse accha jaata hai?”</b>
     </div>
   </main>
 
@@ -123,6 +123,7 @@
   // ------------------------------------------------------------------ the key banner
   fetch("/status").then((r) => r.json()).then((s) => {
     const box = $("#status"), parts = [s.model, s.speech_to_text, s.voice];
+    if (s.notice) box.append(el("div", "note warn", s.notice));
     const missing = parts.filter((p) => !p.ready);
     for (const p of missing) box.append(el("div", "note warn", p.message));
     if (!missing.length) box.append(el("div", "note ok", "All services connected."));

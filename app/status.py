@@ -40,6 +40,8 @@ def _service(kind: str, env: str) -> dict:
 
 
 def status() -> dict:
-    return {"model": model_status(),
+    # DEMO_NOTICE: a line shown at the top of the page, e.g. on a public demo ("data resets ...").
+    return {"notice": os.getenv("DEMO_NOTICE", "").strip() or None,
+            "model": model_status(),
             "speech_to_text": _service("Speech-to-text", "STT_PROVIDER"),
             "voice": _service("Voice replies", "TTS_PROVIDER")}

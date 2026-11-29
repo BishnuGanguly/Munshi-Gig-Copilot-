@@ -84,6 +84,42 @@ The container runs as a non-root user and has a healthcheck on `/health`
 - The model is **off**, so a typed or spoken message gets: *"The language model key is not set, so I cannot
   understand messages yet. Yes and no still work."*
 
+## 4b. A public live link (Hugging Face Space)
+
+The free Gradio Space runs Munshi's own web page and API unchanged: `deploy/huggingface/space_app.py` starts
+the FastAPI app on port 7860, the port Spaces expect.
+
+1. Make a free account at huggingface.co, then a **write** token (Settings, Access Tokens), and log in once:
+   ```bash
+   uv run --with huggingface_hub hf auth login
+   ```
+2. Put a fresh `SARVAM_API_KEY` in `.env` (the script reads it from there), then check what would be sent:
+   ```bash
+   uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi --dry-run
+   ```
+3. Deploy (creates the Space if needed, sets its settings, uploads the app):
+   ```bash
+   uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi
+   ```
+4. Wait for the build (a few minutes) on `https://huggingface.co/spaces/<your-hf-name>/munshi`, then share
+   the **direct link** the script prints, `https://<your-hf-name>-munshi.hf.space`. Use that one for the
+   microphone: browsers may block it inside the framed page on huggingface.co.
+
+What the script sets on the Space: the key as a **secret** (never uploaded as a file), and as variables
+`BRAIN`, `STT_PROVIDER`, `TTS_PROVIDER` = `sarvam`, plus the demo settings:
+
+| Variable | Default on the Space | What it does |
+|---|---|---|
+| `DEMO_MAX_PER_HOUR` | 20 | messages one visitor may send in an hour; then a polite "try later" (HTTP 429) |
+| `DEMO_MAX_PER_DAY` | 300 | messages all visitors together may send per day; bounds your Sarvam spend |
+| `DEMO_NOTICE` | "Public demo: data resets ..." | a line shown at the top of the page |
+
+All three are off when unset, so local runs are unlimited. Change them in the Space's Settings, Variables.
+
+Things to know: the free Space's disk resets when it restarts, so demo data does not last; a Space that has
+been idle sleeps, and the first visit after that takes a minute or two (open it yourself before judging);
+re-run step 3 after every change you want live.
+
 ## 5. Using the web page
 
 1. Type a message such as `aaj swiggy se 1400 aaye aur petrol 250 ka dala`, or press the record button and
@@ -158,7 +194,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (688 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (711 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,
