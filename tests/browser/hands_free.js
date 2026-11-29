@@ -93,6 +93,39 @@ const result = {};
     result.E_tap_to_stop = { log: (await bubbles(page)).slice(0, 2), errors };
     await browser.close();
   }
+  // G. Text first, voice after: with a slow voice (SLOW_VOICE on the test server), the text reply is on screen
+  //    well before the voice note arrives, and hands-free still listens once the voice has played.
+  {
+    const { browser, page, errors } = await open('speech.wav');
+    await page.evaluate(() => {
+      window.__t = {};
+      new MutationObserver(() => {
+        const msgs = [...document.querySelectorAll('#log .msg')];
+        if (!window.__t.text && msgs.some(m => m.textContent.includes('Is that correct'))) window.__t.text = performance.now();
+        if (!window.__t.audio && document.querySelector('#log audio')) window.__t.audio = performance.now();
+      }).observe(document.querySelector('#log'), { childList: true, subtree: true });
+    });
+    await page.click('#mic');
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg')].some(m => m.textContent.includes('Saved')),
+                               null, { timeout: 40000 });
+    const t = await page.evaluate(() => window.__t);
+    const took = await page.$$eval('.took', ns => ns.map(n => n.textContent));
+    result.G_text_first = { text_before_voice_s: +((t.audio - t.text) / 1000).toFixed(2), took, errors };
+    await browser.close();
+  }
+  // H. A tap while the voice is still being made skips it: the mic listens at once, and the late voice never plays.
+  {
+    const { browser, page, errors } = await open('speech.wav');
+    await page.click('#mic');
+    await page.waitForFunction(() => document.querySelector('#state').textContent.startsWith('Preparing'), null, { timeout: 30000 });
+    await page.click('#mic');
+    await page.waitForFunction(() => document.querySelector('#state').textContent.startsWith('Listening'), null, { timeout: 5000 });
+    const state = await page.textContent('#state');
+    await page.waitForTimeout(2500);                          // longer than the slow voice takes
+    const audios = await page.$$eval('#log audio', ns => ns.length);
+    result.H_skip_voice = { stateAfterTap: state, audioElementsAfterWaiting: audios, errors };
+    await browser.close();
+  }
   // F. Phone layout, light and dark: no sideways scroll; screenshots for a person to look at.
   for (const scheme of ['light', 'dark']) {
     const { browser, page, errors } = await open('speech.wav', { scheme, dsf: 2 });

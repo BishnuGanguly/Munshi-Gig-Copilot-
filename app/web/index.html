@@ -227,11 +227,12 @@
     stateLine.classList.toggle("on", p === "listening");
     mic.classList.toggle("listening", p === "listening");
     mic.classList.toggle("busy", p === "thinking");
-    mic.setAttribute("aria-label", p === "listening" ? "Stop listening" : p === "speaking" ? "Stop and speak" : "Tap and speak");
+    mic.setAttribute("aria-label", p === "listening" ? "Stop listening"
+      : (p === "speaking" || p === "preparing") ? "Stop and speak" : "Tap and speak");
     if (p !== "listening") mic.style.setProperty("--level", 0);
   }
 
-  function showReply(r, riderBubble, seconds, spoken) {
+  function showReply(r, riderBubble, seconds, spoken, wantVoice) {
     if (riderBubble && r.transcript) riderBubble.lastChild.textContent = r.transcript;
     const b = bubble("", "Munshi");
     b.append(el("div", "", r.reply_user_language || r.reply_english));
@@ -261,17 +262,39 @@
     }
     // Hands-free: a question asked out loud after a spoken message is answered out loud, with no tap.
     const listenAfter = asks && spoken && handsfree.checked;
-    if (r.reply_audio_base64) playReply(b, r.reply_audio_base64, listenAfter);
+    b.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Text first, voice after: the rider is already reading while the voice note is made.
+    if (wantVoice && r.message_id) fetchVoice(b, r.message_id, listenAfter);
     else if (listenAfter) startListening(true);
     else setPhase("idle", "Tap and speak");
-    b.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  let voiceTicket = 0;                 // bumped whenever the rider moves on, so a late voice note is dropped
+  async function fetchVoice(b, messageId, listenAfter) {
+    const ticket = ++voiceTicket;
+    setPhase("preparing", "Preparing the voice reply… tap to skip");
+    const started = performance.now();
+    let blob = null;
+    try {
+      const f = new FormData();
+      f.append("user_id", userId);
+      f.append("message_id", messageId);
+      const res = await fetch("/voice", { method: "POST", body: f });
+      if (res.status === 200) blob = await res.blob();
+    } catch (e) { /* the text reply stands */ }
+    if (ticket !== voiceTicket) return;
+    const took = b.querySelector(".took");
+    if (took && blob) took.textContent += " · voice " + ((performance.now() - started) / 1000).toFixed(1) + " s";
+    if (blob) playReply(b, URL.createObjectURL(blob), listenAfter);
+    else if (listenAfter) startListening(true);
+    else setPhase("idle", "Tap and speak");
   }
 
   let playing = null;
-  function playReply(b, base64, listenAfter) {
+  function playReply(b, src, listenAfter) {
     const a = el("audio");
     a.controls = true;
-    a.src = "data:audio/ogg;base64," + base64;
+    a.src = src;
     b.append(a);
     const done = () => {
       if (playing !== a) return;
@@ -305,9 +328,11 @@
   }
 
   // ------------------------------------------------------------------ talking to the backend
-  async function post(form, riderBubble, spoken) {
+  // `hadAudio`: the message was a voice note (recorded or uploaded); `spoken`: recorded here, live.
+  async function post(form, riderBubble, spoken, hadAudio) {
     form.append("user_id", userId);
-    form.append("voice", voice.value);
+    form.append("voice", "never");          // the voice is fetched separately, after the text (see fetchVoice)
+    const wantVoice = voice.value === "always" || (voice.value === "auto" && hadAudio);
     setPhase("thinking", "Thinking…");
     const wait = bubble("", "Munshi");
     wait.append(el("div", "english", "…"));
@@ -322,7 +347,7 @@
         setPhase("idle", "Tap and speak");
         return;
       }
-      showReply(body, riderBubble, (performance.now() - started) / 1000, spoken);
+      showReply(body, riderBubble, (performance.now() - started) / 1000, spoken, wantVoice);
     } catch (e) {
       wait.remove();
       bubble("err", "Munshi").append(el("div", "", "Could not reach the server."));
@@ -337,7 +362,7 @@
     bubble("rider", "You").append(el("div", "", t));
     const f = new FormData();
     f.append("text", t);
-    post(f, null, false);
+    post(f, null, false, false);
   }
 
   function sendAudio(blob, name, spoken) {
@@ -345,7 +370,7 @@
     rb.append(el("div", "", "🎤 voice note…"));
     const f = new FormData();
     f.append("audio", blob, name);
-    post(f, rb, spoken);
+    post(f, rb, spoken, true);
   }
 
   $("#composer").onsubmit = (ev) => { ev.preventDefault(); sendText(text.value); text.value = ""; text.focus(); };
@@ -363,6 +388,7 @@
   let session = null, audioCtx = null;
 
   function stopPlaying() {
+    voiceTicket++;                                   // a voice note still being made is no longer wanted
     if (playing) { const a = playing; playing = null; a.pause(); }
   }
 

@@ -29,6 +29,12 @@ def understander():
         calls = [("query_summary", {"kind": "summary"})]
     return brain.Understander(REGISTRY, FakeProvider([calls]))
 brain.get_understander = understander
+import os, time
+import app.api.routes as routes
+_slow = float(os.getenv("SLOW_VOICE", "0"))         # seconds added to making each voice reply
+if _slow:
+    _speak = routes.speak_reply
+    routes.speak_reply = lambda text, lang: (time.sleep(_slow), _speak(text, lang))[1]
 app = create_app(":memory:")
 @app.get("/test/reset")
 def reset():

@@ -7,7 +7,7 @@ it back for confirmation, and answers questions about their own money. Riders ne
 detected per message and the reply comes back in the same one.
 
 **Status: a working prototype.** A backend plus a web page to talk to it, started with one Docker command.
-The WhatsApp channel comes later and plugs in on top of `POST /process`. 808 tests pass. See
+The WhatsApp channel comes later and plugs in on top of `POST /process`. 818 tests pass. See
 [What is and isn't verified](#what-is-and-isnt-verified) before trusting any provider-facing part.
 
 ```bash
@@ -62,7 +62,7 @@ appear as text, and as a voice note when you spoke. A banner at the top says whi
 ```bash
 uv sync                                          # creates .venv; ffmpeg comes bundled
 uv run uvicorn app.main:app --port 3000          # then open http://localhost:3000
-uv run pytest -q                                 # 808 passed
+uv run pytest -q                                 # 818 passed
 ```
 
 **What works with no keys.** Everything starts and the page works. Speech and voice fall back to **mocks**
@@ -241,8 +241,9 @@ One self-contained page (`app/web/index.html`): no CDN, no build step, so it wor
 - **Voice first.** One large microphone: tap once and speak; listening stops by itself after a short silence
   (the noise floor is measured first, so a street needs a louder voice than a quiet room). When Munshi asks
   a question out loud ("Sahi hai?"), it listens for the answer by itself when the reply finishes, so a whole
-  log, confirm and save takes one tap. Tapping while it speaks interrupts it. Each reply shows how long it
-  took. **Type or upload** sits behind a link; a typed message never opens the microphone.
+  log, confirm and save takes one tap. Tapping while it speaks interrupts it. **Text first, voice after:** the
+  page shows the reply as soon as the model has answered and fetches its voice separately (`POST /voice`),
+  so the rider reads while the voice is made. Each reply shows how long the text and the voice took. **Type or upload** sits behind a link; a typed message never opens the microphone.
 - Replies show the rider's-language text, our English sentence beneath it when they differ, the proposed
   entries with their status, and the voice note.
 - **Haan / Nahi** buttons appear when an entry waits for confirmation; **Income / Expense** when the type is
@@ -374,7 +375,7 @@ and locked in `uv.lock`.
 **Verified against a real service:** speech-to-text only. A real Hindi voice note returned
 `आज मैं दो सौ पचास रुपए का बचत किया।`, which normalises to `आज मैं 250 रुपए का बचत किया।`
 
-**Covered by the 808 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
+**Covered by the 818 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
 action handlers and every confirmation flow, the registry and its guards, migrations, the daily target, the
 model-facing code against fake clients (including output that invents numbers or tries to act for another
 rider), the evaluation scorer, the web page and status endpoint (including that no key ever appears in
@@ -440,7 +441,7 @@ app/
     dates.py           IST and period resolution
     replies.py         reply wording and ₹ formatting
 scripts/               chat_cli, transcribe_cli, speak_cli, check_llm, evaluate
-tests/                 808 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
+tests/                 818 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
 Dockerfile             Python 3.11 + ffmpeg + locked dependencies; serves port 3000 as a non-root user
 docker-compose.yml     one command to start it; every variable has a default, no .env needed
 ```

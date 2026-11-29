@@ -79,9 +79,20 @@ def test_listening_ends_by_itself_and_never_exceeds_what_the_backend_accepts():
 
 def test_only_spoken_messages_lead_to_hands_free_listening():
     assert "const listenAfter = asks && spoken && handsfree.checked;" in PAGE
-    assert "post(f, null, false)" in PAGE                 # typed text
-    assert 'sendAudio(file.files[0], file.files[0].name, false)' in PAGE   # an uploaded file
+    assert "post(f, null, false, false)" in PAGE          # typed text: not spoken, not audio
+    assert "post(f, rb, spoken, true)" in PAGE            # a voice note
+    assert 'sendAudio(file.files[0], file.files[0].name, false)' in PAGE   # an uploaded file: audio, not live
 
 
 def test_the_reply_time_is_shown():
     assert '"replied in " + seconds.toFixed(1) + " s"' in PAGE
+
+
+def test_text_comes_first_and_the_voice_after():
+    assert 'form.append("voice", "never")' in PAGE            # /process answers with text only
+    assert 'fetch("/voice"' in PAGE and "fetchVoice(b, r.message_id, listenAfter)" in PAGE
+    assert 'const wantVoice = voice.value === "always" || (voice.value === "auto" && hadAudio);' in PAGE
+
+
+def test_moving_on_drops_a_voice_still_being_made():
+    assert "voiceTicket++;" in PAGE and "if (ticket !== voiceTicket) return;" in PAGE

@@ -143,8 +143,9 @@ def ensure_user(conn: sqlite3.Connection, user_id: str) -> bool:
     return created
 
 
-def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> None:
-    conn.execute(
+def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> int:
+    """Record one exchange. Returns its id (the web page asks for the reply's voice by it)."""
+    cur = conn.execute(
         """INSERT INTO messages (user_id, transcript, detected_language, normalized_text,
            reply_english, reply_user_language, latency_ms, intent, actions_json) VALUES (?,?,?,?,?,?,?,?,?)""",
         (user_id, fields.get("transcript"), fields.get("detected_language"), fields.get("normalized_text"),
@@ -152,6 +153,7 @@ def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> None:
          fields.get("intent"), fields.get("actions_json")),
     )
     conn.commit()
+    return cur.lastrowid
 
 
 def recent_turns(conn: sqlite3.Connection, user_id: str, n: int = 6) -> list[dict]:

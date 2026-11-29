@@ -15,7 +15,7 @@ from tests.audio_helpers import make_audio, silent_audio
 from tests.fakes import FakeProvider, rendering
 
 KEYS = {"transcript", "detected_language", "normalized_text", "entries", "reply_english",
-        "reply_user_language", "warnings", "intent", "reply_audio_mime", "reply_audio_base64"}
+        "reply_user_language", "warnings", "intent", "reply_audio_mime", "reply_audio_base64", "message_id"}
 
 
 @pytest.fixture

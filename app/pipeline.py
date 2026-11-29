@@ -39,6 +39,7 @@ class ProcessResult:
     warnings: list = field(default_factory=list)
     intent: str = "unknown"
     reply_audio: bytes | None = field(default=None, repr=False)   # OGG/Opus voice note, when one was made
+    message_id: int | None = None   # the logged exchange; POST /voice speaks its reply later (text first, voice after)
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -99,7 +100,7 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
             warnings += w
 
     total_ms = int((time.perf_counter() - t0) * 1000)
-    db.log_message(conn, user_id, transcript=transcript, detected_language=language,
+    message_id = db.log_message(conn, user_id, transcript=transcript, detected_language=language,
                    normalized_text=result.normalized_text, reply_english=outcome.reply,
                    reply_user_language=result.reply_user, latency_ms=total_ms, intent=outcome.intent,
                    actions_json=json.dumps(outcome.actions, ensure_ascii=False, default=str))
@@ -107,4 +108,4 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
              timings, warnings)
 
     return ProcessResult(transcript, language, result.normalized_text, outcome.entries, outcome.reply,
-                         result.reply_user, warnings, outcome.intent, reply_audio)
+                         result.reply_user, warnings, outcome.intent, reply_audio, message_id)

@@ -186,8 +186,10 @@ uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
    With a model configured, the model picks which fact to say, so the wording varies; the fixed sentence
    appears only without a model, or when the model's answer used a number that is not a computed fact (a
    warning starting `insight_not_used` is then in the response and the log).
-5. A voice note is answered with a voice note; typed text is answered with text only. Each reply shows how
-   long it took ("replied in 2.4 s").
+5. A voice note is answered with a voice note; typed text is answered with text only. The text reply
+   appears first and the voice follows ("Preparing the voice reply…"), so you read while it is made; a tap
+   then skips it and listens. Each reply shows how long the text and the voice took
+   ("replied in 2.1 s · voice 1.2 s").
 6. The microphone needs https or localhost, and permission once. On the Hugging Face Space use the direct
    `*.hf.space` link.
 
@@ -201,6 +203,7 @@ Rider identity on the page is a locally stored id. Different ids have separate b
 | `GET /health` | liveness: `{"status":"ok"}` |
 | `GET /status` | which services are configured (booleans and names, never a key) |
 | `POST /process` | form fields `user_id`, and `text` or an `audio` file; optional `voice` = `auto` (default), `always`, `never` |
+| `POST /voice` | form fields `user_id`, `message_id` (from `/process`); the voice note of that reply, for that rider only. Cached; not counted against the demo limits. `204` when there is no voice (too long, or the voice service failed) |
 | `POST /speak` | form fields `text`, `language` (e.g. `hi-IN`); returns an OGG/Opus voice note |
 | `GET /docs` | interactive API explorer |
 
@@ -242,7 +245,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (808 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (818 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,
@@ -265,6 +268,7 @@ uv run python tests/browser/make_audio.py
 ```bash
 uv run python tests/browser/server.py
 ```
+(Add `SLOW_VOICE=1.5` in front of the server command to check that the text reply appears before the voice.)
 Then, in a second terminal:
 ```bash
 node tests/browser/hands_free.js

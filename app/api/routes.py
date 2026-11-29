@@ -11,7 +11,8 @@ from app.limits import visitor_of
 from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
-from app.tts.service import TTS_LANGUAGES
+from app.tts.service import TTS_LANGUAGES, speak as speak_reply
+from app.core.brain import speakable
 from app.errors import ServiceUnavailableError
 
 router = APIRouter()
@@ -74,6 +75,35 @@ def process(
     except ServiceUnavailableError as exc:
         raise HTTPException(status_code=502, detail=f"A speech service is unavailable: {exc}")
     return result.to_dict()
+
+
+VOICE_CACHE_SIZE = 200
+
+
+@router.post("/voice")
+def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...)) -> Response:
+    """The voice note for a reply Munshi already gave this rider. The page shows the text reply first and asks
+    for its voice here, so the rider reads the answer while the voice is being made.
+
+    Only a logged reply, and only the rider's own: this cannot be used to voice arbitrary text. Not counted
+    against the demo limits (the message itself was), and cached, so replaying costs nothing."""
+    cache = request.app.state.voice_cache
+    key = (user_id, message_id)
+    if key in cache:
+        cache.move_to_end(key)
+        return Response(content=cache[key], media_type="audio/ogg")
+    with request_db(request.app) as conn:
+        row = conn.execute("SELECT reply_user_language, detected_language FROM messages WHERE id = ? AND user_id = ?",
+                           (message_id, user_id)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such reply for this rider.")
+    ogg, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"))
+    if ogg is None:      # too long to speak, or the voice service failed: the text reply stands
+        return Response(status_code=204, headers={"X-Voice-Warnings": "; ".join(warnings)[:300]})
+    cache[key] = ogg
+    while len(cache) > VOICE_CACHE_SIZE:
+        cache.popitem(last=False)
+    return Response(content=ogg, media_type="audio/ogg")
 
 
 @router.post("/demo/start")
