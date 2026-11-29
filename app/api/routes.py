@@ -5,7 +5,8 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import HTMLResponse
 
 from app import pipeline
-from app.core import db
+from app.core import db, demo_data
+from app.core.dates import now_ist
 from app.limits import visitor_of
 from app.status import status as service_status
 from app.audio import to_voice_note
@@ -73,6 +74,30 @@ def process(
     except ServiceUnavailableError as exc:
         raise HTTPException(status_code=502, detail=f"A speech service is unavailable: {exc}")
     return result.to_dict()
+
+
+@router.post("/demo/start")
+def demo_start(request: Request, user_id: str = Form(...)) -> dict:
+    """Called by the page on load: with DEMO_DATA on, a new rider's book is filled with sample entries.
+    Counted against the demo limits only when a new book is made."""
+    if not demo_data.enabled():
+        return {"enabled": False, "sample": False, "added": 0}
+    with request_db(request.app) as conn:
+        new = conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None
+        if new:
+            blocked = request.app.state.limiter.check(visitor_of(request))
+            if blocked:
+                raise HTTPException(status_code=429, detail=blocked)
+        added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
+        return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,
+                "days": demo_data.profile_from_env().days}
+
+
+@router.post("/demo/clear")
+def demo_clear(request: Request, user_id: str = Form(...)) -> dict:
+    """Remove a rider's sample entries; what they logged themselves stays."""
+    with request_db(request.app) as conn:
+        return {"removed": demo_data.clear(conn, user_id)}
 
 
 @router.post("/speak")

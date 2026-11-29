@@ -18,7 +18,8 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
 from app.audio import prepare_audio
-from app.core import brain, db
+from app.core import brain, db, demo_data
+from app.core.dates import now_ist
 from app.stt import get_stt
 from app.tts.service import speak
 
@@ -69,7 +70,8 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
 
     timings: dict[str, int] = {}
     t0 = time.perf_counter()
-    db.ensure_user(conn, user_id)
+    created = db.ensure_user(conn, user_id)
+    demo_data.for_new_user(conn, user_id, created, now_ist().date())     # only when DEMO_DATA is on
 
     audio_language = None
     if audio is not None:

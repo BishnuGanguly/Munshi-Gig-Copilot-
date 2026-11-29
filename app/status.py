@@ -41,7 +41,9 @@ def _service(kind: str, env: str) -> dict:
 
 def status() -> dict:
     # DEMO_NOTICE: a line shown at the top of the page, e.g. on a public demo ("data resets ...").
+    from app.core.demo_data import enabled as sample_data_on
     return {"notice": os.getenv("DEMO_NOTICE", "").strip() or None,
+            "sample_data": sample_data_on(),
             "model": model_status(),
             "speech_to_text": _service("Speech-to-text", "STT_PROVIDER"),
             "voice": _service("Voice replies", "TTS_PROVIDER")}

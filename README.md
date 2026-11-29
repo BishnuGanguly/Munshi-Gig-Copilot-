@@ -7,7 +7,7 @@ it back for confirmation, and answers questions about their own money. Riders ne
 detected per message and the reply comes back in the same one.
 
 **Status: a working prototype.** A backend plus a web page to talk to it, started with one Docker command.
-The WhatsApp channel comes later and plugs in on top of `POST /process`. 724 tests pass. See
+The WhatsApp channel comes later and plugs in on top of `POST /process`. 769 tests pass. See
 [What is and isn't verified](#what-is-and-isnt-verified) before trusting any provider-facing part.
 
 ```bash
@@ -62,7 +62,7 @@ appear as text, and as a voice note when you spoke. A banner at the top says whi
 ```bash
 uv sync                                          # creates .venv; ffmpeg comes bundled
 uv run uvicorn app.main:app --port 3000          # then open http://localhost:3000
-uv run pytest -q                                 # 724 passed
+uv run pytest -q                                 # 769 passed
 ```
 
 **What works with no keys.** Everything starts and the page works. Speech and voice fall back to **mocks**
@@ -85,6 +85,10 @@ that script says which assumption is wrong.
 **A public live link.** `scripts/deploy_space.py` publishes the app to a free Hugging Face Space (Gradio SDK)
 with the key as a Space secret, per-visitor and daily message limits, and a demo notice. Steps are in
 [docs/RUNNING_AND_TESTING.md](docs/RUNNING_AND_TESTING.md#4b-a-public-live-link-hugging-face-space).
+
+**Sample data for demos.** With `DEMO_DATA=new_users`, each new rider's book starts with four weeks of
+realistic, tagged, clearable sample entries, so the summaries and pattern questions work before anything is
+logged ([details](docs/RUNNING_AND_TESTING.md#4c-sample-data-for-demos)).
 
 **Keep keys out of the repository.** `.env` is ignored by git and by the Docker build, so a key never ends up
 in the image or in a commit. For a public demo, set keys as secrets on the host, never in code or the page.
@@ -369,7 +373,7 @@ and locked in `uv.lock`.
 **Verified against a real service:** speech-to-text only. A real Hindi voice note returned
 `आज मैं दो सौ पचास रुपए का बचत किया।`, which normalises to `आज मैं 250 रुपए का बचत किया।`
 
-**Covered by the 724 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
+**Covered by the 769 tests:** audio handling, spoken amounts and normalisation across 8 languages, the
 action handlers and every confirmation flow, the registry and its guards, migrations, the daily target, the
 model-facing code against fake clients (including output that invents numbers or tries to act for another
 rider), the evaluation scorer, the web page and status endpoint (including that no key ever appears in
@@ -435,7 +439,7 @@ app/
     dates.py           IST and period resolution
     replies.py         reply wording and ₹ formatting
 scripts/               chat_cli, transcribe_cli, speak_cli, check_llm, evaluate
-tests/                 724 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
+tests/                 769 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
 Dockerfile             Python 3.11 + ffmpeg + locked dependencies; serves port 3000 as a non-root user
 docker-compose.yml     one command to start it; every variable has a default, no .env needed
 ```

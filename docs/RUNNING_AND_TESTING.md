@@ -123,6 +123,40 @@ Things to know: the free Space's disk resets when it restarts, so demo data does
 been idle sleeps, and the first visit after that takes a minute or two (open it yourself before judging);
 re-run step 3 after every change you want live.
 
+## 4c. Sample data for demos
+
+With `DEMO_DATA=new_users`, every **new** rider's book starts with four weeks of realistic entries ending
+yesterday: Swiggy and Zomato income (weekends pay most, Mondays least, a day off each week), fuel that rises
+in the last week, food, a bike EMI, a recharge, a repair, a Zomato penalty, weekly Swiggy incentives and
+savings, and a ₹1,500 daily target. So "aaj ka hisaab" (for yesterday), "kaunsa din sabse accha jaata hai"
+and the insight after a save all have something to work with before anything is logged. Today stays
+empty, for live logging.
+
+- The page fills the book on first load and says so, with a **Clear sample data** button; **New rider**
+  starts a new book with a new sample. A new rider's first message through the API or the terminal chat
+  gets one too.
+- Sample rows are tagged (`source = 'demo'` in `transactions` and `targets`), so clearing removes only them.
+- The same rider id always gets the same sample, so a demo can be repeated.
+- On the Hugging Face Space the deploy script turns it on.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `DEMO_DATA` | `off` | `new_users` fills each new rider's book |
+| `DEMO_DATA_DAYS` | 28 | days of samples (1 to 90) |
+| `DEMO_DATA_TARGET` | 1500 | the starting daily target (0 = none) |
+| `DEMO_DATA_PROFILE` | none | a JSON file overriding platforms, amounts, weekday pattern, costs ... |
+
+By hand, for any rider and database, whatever `DEMO_DATA` says:
+```bash
+uv run python scripts/seed_demo.py --show-profile
+```
+```bash
+uv run python scripts/seed_demo.py --user cli --db data/chat.db
+```
+```bash
+uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
+```
+
 ## 5. Using the web page
 
 1. Tap the microphone once and say `aaj swiggy se 1400 aaye aur petrol 250 ka dala`. Listening stops by
@@ -204,7 +238,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (724 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (769 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

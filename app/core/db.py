@@ -111,9 +111,19 @@ def _m5_transaction_index(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_transactions_user_day ON transactions (user_id, occurred_on)")
 
 
+def _m6_sample_data_source(conn: sqlite3.Connection) -> None:
+    """Tag rows that are sample data (`source = 'demo'`), so they can be cleared without touching anything the
+    rider logged. NULL means the rider's own entry."""
+    for table in ("transactions", "targets"):
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if cols and "source" not in cols:          # no columns: the table does not exist in this database
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN source TEXT")
+
+
 # Append new migrations here with the next number. Never edit or reorder old ones.
 MIGRATIONS = [(1, _m1_allow_saving), (2, _m2_targets), (3, _m3_message_audit),
-              (4, _m4_rename_english_text), (5, _m5_transaction_index)]
+              (4, _m4_rename_english_text), (5, _m5_transaction_index),
+              (6, _m6_sample_data_source)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -126,9 +136,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.commit()
 
 
-def ensure_user(conn: sqlite3.Connection, user_id: str) -> None:
-    conn.execute("INSERT OR IGNORE INTO users (id) VALUES (?)", (user_id,))
+def ensure_user(conn: sqlite3.Connection, user_id: str) -> bool:
+    """Create the user if they are new. Returns True when they were just created."""
+    created = conn.execute("INSERT OR IGNORE INTO users (id) VALUES (?)", (user_id,)).rowcount > 0
     conn.commit()
+    return created
 
 
 def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> None:
