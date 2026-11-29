@@ -89,17 +89,20 @@ The container runs as a non-root user and has a healthcheck on `/health`
 The free Gradio Space runs Munshi's own web page and API unchanged: `deploy/huggingface/space_app.py` starts
 the FastAPI app on port 7860, the port Spaces expect.
 
-1. Make a free account at huggingface.co, then a **write** token (Settings, Access Tokens), and log in once:
+1. Create the Space on huggingface.co (SDK **Gradio**, free CPU), or let the script create it. An existing
+   Space is used as it is; its template `app.py` is replaced. Make a **write** token (Settings, Access
+   Tokens) and log in once:
    ```bash
    uv run --with huggingface_hub hf auth login
    ```
-2. Put a fresh `SARVAM_API_KEY` in `.env` (the script reads it from there), then check what would be sent:
+2. Put a fresh `SARVAM_API_KEY` and `HF_SPACE=<your-hf-name>/<space-name>` in `.env` (or pass
+   `--space`, which also accepts the Space's URL), then check what would be sent:
    ```bash
-   uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi --dry-run
+   uv run --with huggingface_hub python scripts/deploy_space.py --dry-run
    ```
-3. Deploy (creates the Space if needed, sets its settings, uploads the app):
+3. Deploy (sets the Space's settings and uploads the app):
    ```bash
-   uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi
+   uv run --with huggingface_hub python scripts/deploy_space.py
    ```
 4. Wait for the build (a few minutes) on `https://huggingface.co/spaces/<your-hf-name>/munshi`, then share
    the **direct link** the script prints, `https://<your-hf-name>-munshi.hf.space`. Use that one for the
@@ -194,7 +197,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (711 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (717 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

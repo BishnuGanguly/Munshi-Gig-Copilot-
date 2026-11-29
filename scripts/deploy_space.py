@@ -1,9 +1,10 @@
 """Publish Munshi to a Hugging Face Space as a public demo.
 
-    uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi
-    uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/munshi --dry-run
+    uv run --with huggingface_hub python scripts/deploy_space.py --space <your-hf-name>/<space-name>
+    uv run --with huggingface_hub python scripts/deploy_space.py --dry-run      # HF_SPACE=owner/name in .env
 
-It creates the Space (Gradio SDK, free CPU) if needed, uploads the app, and sets its settings: your
+It uses the Space if it already exists (one made on huggingface.co with the Gradio SDK is fine: its template
+app.py is replaced) and creates it otherwise. It uploads the app and sets the Space's settings: your
 SARVAM_API_KEY from .env as a SECRET (never uploaded as a file), and the demo settings below as variables.
 Log in first with a write token: `uv run --with huggingface_hub hf auth login`, or set HF_TOKEN.
 
@@ -47,9 +48,13 @@ def build() -> Path:
     return BUILD
 
 
-def read_key() -> str | None:
+def _env(name: str) -> str | None:
     from dotenv import dotenv_values
-    return (dotenv_values(ROOT / ".env").get("SARVAM_API_KEY") or "").strip() or None
+    return (dotenv_values(ROOT / ".env").get(name) or "").strip() or None
+
+
+def read_key() -> str | None:
+    return _env("SARVAM_API_KEY")
 
 
 def direct_url(space: str) -> str:
@@ -59,15 +64,20 @@ def direct_url(space: str) -> str:
 
 def main(argv=None, api=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--space", required=True, help="owner/name, e.g. bishnu/munshi")
+    ap.add_argument("--space", help="owner/name, e.g. bishnu/munshi (default: HF_SPACE in .env)")
     ap.add_argument("--dry-run", action="store_true", help="build the folder and print the settings only")
     args = ap.parse_args(argv)
+    args.space = (args.space or _env("HF_SPACE") or "").strip().strip("/")
+    for prefix in ("https://huggingface.co/spaces/", "huggingface.co/spaces/"):   # a pasted Space URL is fine
+        if args.space.startswith(prefix):
+            args.space = args.space[len(prefix):]
     if args.space.count("/") != 1:
-        print("--space must look like owner/name")
+        print("Name the Space as owner/name: --space <your-hf-name>/<space-name>, or HF_SPACE=... in .env")
         return 2
 
     folder = build()
     key = read_key()
+    print(f"Space: {args.space}")
     print(f"built {folder}  ({sum(1 for _ in folder.rglob('*') if _.is_file())} files)")
     for k, v in VARIABLES.items():
         print(f"  variable {k}={v}")
@@ -79,7 +89,11 @@ def main(argv=None, api=None) -> int:
     if api is None:
         from huggingface_hub import HfApi
         api = HfApi()
-    api.create_repo(args.space, repo_type="space", space_sdk="gradio", exist_ok=True)
+    if api.repo_exists(args.space, repo_type="space"):
+        print(f"using your existing Space {args.space}")
+    else:
+        api.create_repo(args.space, repo_type="space", space_sdk="gradio")
+        print(f"created the Space {args.space}")
     for k, v in VARIABLES.items():
         api.add_space_variable(args.space, k, v)
     if key:

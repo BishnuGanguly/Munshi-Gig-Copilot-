@@ -167,8 +167,12 @@ def test_the_direct_link():
 
 
 class FakeApi:
-    def __init__(self):
-        self.calls = []
+    def __init__(self, exists=False):
+        self.calls, self.exists = [], exists
+
+    def repo_exists(self, *a, **kw):
+        self.calls.append(("repo_exists", a, kw))
+        return self.exists
 
     def __getattr__(self, name):
         return lambda *a, **kw: self.calls.append((name, a, kw))
@@ -182,7 +186,8 @@ def test_deploy_sets_the_key_as_a_secret_and_never_prints_it(monkeypatch, capsys
     out = capsys.readouterr().out
     assert "sk_live_SECRET_123" not in out and "SARVAM_API_KEY=********" in out
     names = [c[0] for c in api.calls]
-    assert names[0] == "create_repo" and api.calls[0][2]["space_sdk"] == "gradio" and names[-1] == "upload_folder"
+    assert names[:2] == ["repo_exists", "create_repo"] and api.calls[1][2]["space_sdk"] == "gradio"
+    assert names[-1] == "upload_folder"
     secrets = [c[1] for c in api.calls if c[0] == "add_space_secret"]
     assert secrets == [("me/munshi", "SARVAM_API_KEY", "sk_live_SECRET_123")]
     variables = {c[1][1]: c[1][2] for c in api.calls if c[0] == "add_space_variable"}
@@ -200,3 +205,37 @@ def test_a_dry_run_contacts_nothing(monkeypatch, capsys):
 
 def test_a_bad_space_name_is_refused():
     assert load_deploy().main(["--space", "munshi"], api=FakeApi()) == 2
+
+
+def test_an_existing_space_is_used_not_created(monkeypatch, capsys):
+    """A Space made on huggingface.co: nothing is created, and its template app.py is replaced."""
+    mod = load_deploy()
+    monkeypatch.setattr(mod, "read_key", lambda: "k")
+    api = FakeApi(exists=True)
+    assert mod.main(["--space", "me/my-space"], api=api) == 0
+    names = [c[0] for c in api.calls]
+    assert "create_repo" not in names and "using your existing Space me/my-space" in capsys.readouterr().out
+    upload = next(c for c in api.calls if c[0] == "upload_folder")[2]
+    assert "*.py" in upload["delete_patterns"]           # the template app.py goes; space_app.py is uploaded
+
+
+@pytest.mark.parametrize("given", ["me/munshi", "https://huggingface.co/spaces/me/munshi", "me/munshi/"])
+def test_the_space_can_be_named_or_pasted_as_a_url(monkeypatch, given):
+    mod = load_deploy()
+    monkeypatch.setattr(mod, "read_key", lambda: None)
+    api = FakeApi(exists=True)
+    assert mod.main(["--space", given], api=api) == 0
+    assert api.calls[0][1] == ("me/munshi",)
+
+
+def test_the_space_can_come_from_env_file(monkeypatch):
+    mod = load_deploy()
+    monkeypatch.setattr(mod, "_env", lambda name: {"HF_SPACE": "me/from-env"}.get(name))
+    api = FakeApi(exists=True)
+    assert mod.main([], api=api) == 0 and api.calls[0][1] == ("me/from-env",)
+
+
+def test_no_space_named_is_refused(monkeypatch):
+    mod = load_deploy()
+    monkeypatch.setattr(mod, "_env", lambda name: None)
+    assert mod.main([], api=FakeApi()) == 2
