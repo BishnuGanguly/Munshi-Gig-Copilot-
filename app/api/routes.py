@@ -78,32 +78,37 @@ def process(
 
 
 VOICE_CACHE_SIZE = 200
+VOICE_MEDIA = {"ogg": "audio/ogg", "mp3": "audio/mpeg"}
 
 
 @router.post("/voice")
-def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...)) -> Response:
+def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...),
+          format: str = Form("ogg")) -> Response:
     """The voice note for a reply Munshi already gave this rider. The page shows the text reply first and asks
     for its voice here, so the rider reads the answer while the voice is being made.
 
     Only a logged reply, and only the rider's own: this cannot be used to voice arbitrary text. Not counted
     against the demo limits (the message itself was), and cached, so replaying costs nothing."""
+    if format not in VOICE_MEDIA:
+        raise HTTPException(status_code=400, detail=f"format must be one of {', '.join(VOICE_MEDIA)}")
     cache = request.app.state.voice_cache
-    key = (user_id, message_id)
+    key = (user_id, message_id, format)
     if key in cache:
         cache.move_to_end(key)
-        return Response(content=cache[key], media_type="audio/ogg")
+        return Response(content=cache[key], media_type=VOICE_MEDIA[format])
     with request_db(request.app) as conn:
         row = conn.execute("SELECT reply_user_language, detected_language FROM messages WHERE id = ? AND user_id = ?",
                            (message_id, user_id)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such reply for this rider.")
-    ogg, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"))
-    if ogg is None:      # too long to speak, or the voice service failed: the text reply stands
+    audio, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"),
+                                  fmt=format)
+    if audio is None:    # too long to speak, or the voice service failed: the text reply stands, and the page says why
         return Response(status_code=204, headers={"X-Voice-Warnings": "; ".join(warnings)[:300]})
-    cache[key] = ogg
+    cache[key] = audio
     while len(cache) > VOICE_CACHE_SIZE:
         cache.popitem(last=False)
-    return Response(content=ogg, media_type="audio/ogg")
+    return Response(content=audio, media_type=VOICE_MEDIA[format])
 
 
 @router.post("/demo/start")

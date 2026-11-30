@@ -125,8 +125,8 @@
         </div>
         <div class="small">
           <label>Upload a voice note <input id="file" type="file" accept="audio/*"></label>
-          <label>Voice reply
-            <select id="voice"><option value="auto">for voice notes</option><option value="always">always</option>
+          <label>Speak replies
+            <select id="voice"><option value="always" selected>always</option><option value="auto">for voice notes only</option>
               <option value="never">never</option></select></label>
         </div>
       </form>
@@ -273,22 +273,27 @@
     else setPhase("idle", "Tap and speak");
   }
 
+  // OGG/Opus is the WhatsApp format; some browsers (iPhone Safari) cannot play it, so they get MP3.
+  const VOICE_FORMAT = (document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') ? "ogg" : "mp3");
   let voiceTicket = 0;                 // bumped whenever the rider moves on, so a late voice note is dropped
   async function fetchVoice(b, messageId, listenAfter) {
     const ticket = ++voiceTicket;
     setPhase("preparing", "Preparing the voice reply… tap to skip");
     const started = performance.now();
-    let blob = null;
+    let blob = null, why = "";
     try {
       const f = new FormData();
       f.append("user_id", userId);
       f.append("message_id", messageId);
+      f.append("format", VOICE_FORMAT);
       const res = await fetch("/voice", { method: "POST", body: f });
       if (res.status === 200) blob = await res.blob();
-    } catch (e) { /* the text reply stands */ }
+      else why = res.headers.get("X-Voice-Warnings") || ("the voice service answered HTTP " + res.status);
+    } catch (e) { why = "the voice could not be fetched"; }
     if (ticket !== voiceTicket) return;
     const took = b.querySelector(".took");
     if (took && blob) took.textContent += " · voice " + ((performance.now() - started) / 1000).toFixed(1) + " s";
+    if (!blob) b.append(el("div", "english", "No voice for this reply: " + why));
     if (blob) playReply(b, URL.createObjectURL(blob), listenAfter);
     else if (listenAfter) startListening(true);
     else setPhase("idle", "Tap and speak");

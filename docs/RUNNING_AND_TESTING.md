@@ -194,7 +194,9 @@ uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
    With a model configured, the model picks which fact to say, so the wording varies; the fixed sentence
    appears only without a model, or when the model's answer used a number that is not a computed fact (a
    warning starting `insight_not_used` is then in the response and the log).
-5. A voice note is answered with a voice note; typed text is answered with text only. The text reply
+5. Every reply is spoken, typed or not ("Speak replies" under "Type or upload instead" can limit it to voice
+   notes). Browsers that cannot play OGG/Opus, such as iPhone Safari, get MP3. If a reply has no voice, the page
+   says why under it. The text reply
    appears first and the voice follows ("Preparing the voice reply…"), so you read while it is made; a tap
    then skips it and listens. Each reply shows how long the text and the voice took
    ("replied in 2.1 s · voice 1.2 s").
@@ -297,7 +299,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (892 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (899 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

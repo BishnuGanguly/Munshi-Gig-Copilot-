@@ -113,6 +113,11 @@ def to_voice_note(audio: bytes) -> bytes:
                                "-application", "voip", "-f", "ogg"])
 
 
+def to_mp3(audio: bytes) -> bytes:
+    """Any audio -> MP3 mono, which every browser plays (iPhone Safari may not play OGG/Opus)."""
+    return _run_ffmpeg(audio, ["-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3"])
+
+
 def wav_info(wav: bytes) -> tuple[float, float]:
     """Return (duration_seconds, rms) for a 16-bit mono WAV."""
     with wave.open(io.BytesIO(wav)) as w:

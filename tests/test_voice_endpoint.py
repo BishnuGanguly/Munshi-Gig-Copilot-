@@ -35,7 +35,7 @@ def test_a_replay_costs_nothing(c, monkeypatch):
     calls = []
     import app.api.routes as routes
     real = routes.speak_reply
-    monkeypatch.setattr(routes, "speak_reply", lambda text, lang: calls.append((text, lang)) or real(text, lang))
+    monkeypatch.setattr(routes, "speak_reply", lambda text, lang, fmt="ogg": calls.append((text, lang)) or real(text, lang, fmt=fmt))
     r = say(c)
     for _ in range(3):
         assert c.post("/voice", data={"user_id": "a", "message_id": r["message_id"]}).status_code == 200
@@ -46,7 +46,7 @@ def test_it_speaks_the_reply_in_the_voice_for_its_language(c, monkeypatch):
     """Hinglish is written in Roman letters but spoken by the Hindi voice, as in the one-request path."""
     import app.api.routes as routes
     seen = []
-    monkeypatch.setattr(routes, "speak_reply", lambda text, lang: seen.append((text, lang)) or (b"OggS", []))
+    monkeypatch.setattr(routes, "speak_reply", lambda text, lang, fmt="ogg": seen.append((text, lang)) or (b"OggS", []))
     r = say(c)
     c.app.state.db.execute("UPDATE messages SET reply_user_language = 'Kuch pending nahi hai.', "
                            "detected_language = 'hi-Latn' WHERE id = ?", (r["message_id"],))
@@ -73,3 +73,40 @@ def test_the_voice_is_not_counted_against_the_demo_limits(monkeypatch):
 def test_the_one_request_path_still_works_for_api_users(c):
     r = c.post("/process", data={"user_id": "a", "text": "haan", "voice": "always"}).json()
     assert r["reply_audio_base64"] and r["message_id"]
+
+
+def test_mp3_for_browsers_that_cannot_play_ogg(c):
+    """iPhone Safari may not play OGG/Opus, so the page asks for MP3 there."""
+    r = say(c)
+    v = c.post("/voice", data={"user_id": "a", "message_id": r["message_id"], "format": "mp3"})
+    assert v.status_code == 200 and v.headers["content-type"] == "audio/mpeg"
+    assert v.content[:3] == b"ID3" or v.content[0] == 0xFF          # an MP3 header or frame sync
+
+
+def test_an_unknown_format_is_refused(c):
+    r = say(c)
+    assert c.post("/voice", data={"user_id": "a", "message_id": r["message_id"], "format": "flac"}).status_code == 400
+
+
+def test_each_format_is_cached_separately(c, monkeypatch):
+    import app.api.routes as routes
+    real, calls = routes.speak_reply, []
+    monkeypatch.setattr(routes, "speak_reply", lambda text, lang, fmt="ogg": calls.append(fmt) or real(text, lang, fmt=fmt))
+    r = say(c)
+    for fmt in ("ogg", "mp3", "ogg", "mp3"):
+        c.post("/voice", data={"user_id": "a", "message_id": r["message_id"], "format": fmt})
+    assert calls == ["ogg", "mp3"]
+
+
+def test_the_page_picks_a_playable_format_and_says_why_there_is_no_voice():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'canPlayType(\'audio/ogg; codecs="opus"\') ? "ogg" : "mp3"' in page
+    assert 'f.append("format", VOICE_FORMAT);' in page
+    assert '"No voice for this reply: " + why' in page and 'res.headers.get("X-Voice-Warnings")' in page
+
+
+def test_replies_are_spoken_by_default_even_for_typed_messages():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    assert '<option value="always" selected>always</option>' in page
