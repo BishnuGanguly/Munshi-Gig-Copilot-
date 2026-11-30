@@ -12,7 +12,7 @@ from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
 from app.tts.service import TTS_LANGUAGES, speak as speak_reply
-from app.core.brain import speakable
+from app.core.brain import voice_language
 from app.errors import ServiceUnavailableError
 
 router = APIRouter()
@@ -101,8 +101,8 @@ def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...
                            (message_id, user_id)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such reply for this rider.")
-    audio, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"),
-                                  fmt=format)
+    text = row["reply_user_language"] or ""
+    audio, warnings = speak_reply(text, voice_language(text, row["detected_language"]), fmt=format)
     if audio is None:    # too long to speak, or the voice service failed: the text reply stands, and the page says why
         return Response(status_code=204, headers={"X-Voice-Warnings": "; ".join(warnings)[:300]})
     cache[key] = audio

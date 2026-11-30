@@ -110,3 +110,39 @@ def test_replies_are_spoken_by_default_even_for_typed_messages():
     from pathlib import Path
     page = (Path(__file__).resolve().parent.parent / "app" / "web" / "index.html").read_text(encoding="utf-8")
     assert '<option value="always" selected>always</option>' in page
+
+
+# ------------------------------------------------------------------ the voice is chosen from the reply's own text
+@pytest.mark.parametrize("text, rider, voice", [
+    ("Save ho gaya. Kharche ke baad ₹1,150 bache.", "en-IN", "hi-IN"),   # STT called Hinglish English: Hindi voice
+    ("Save ho gaya.", "hi-IN", "hi-IN"),                                  # short Hinglish from a Hindi speaker
+    ("सेव हो गया। खर्च के बाद ₹1,150 बचे।", "en-IN", "hi-IN"),
+    ("சேமிக்கப்பட்டது. ₹1,150 மீதம்.", "hi-IN", "ta-IN"),
+    ("ಉಳಿಸಲಾಗಿದೆ. ₹1,150 ಉಳಿದಿದೆ.", None, "kn-IN"),
+    ("Saved. Today ₹1,400 in, ₹250 spent: ₹1,150 after costs.", "en-IN", "en-IN"),
+    ("Saved. Today's profit is ₹500.", "ta-IN", "en-IN"),                # English text is not read by the Tamil voice
+])
+def test_the_voice_matches_the_language_the_reply_is_written_in(text, rider, voice):
+    from app.core.brain import voice_language
+    assert voice_language(text, rider) == voice
+
+
+def test_the_voice_endpoint_uses_the_replys_language_not_only_the_riders(c, monkeypatch):
+    """Regression: the voice followed speech-to-text's label for the rider's audio, so a Hinglish reply to speech
+    labelled English was read by the English voice."""
+    import app.api.routes as routes
+    seen = []
+    monkeypatch.setattr(routes, "speak_reply", lambda text, lang, fmt="ogg": seen.append(lang) or (b"OggS", []))
+    r = say(c)
+    c.app.state.db.execute("UPDATE messages SET reply_user_language = 'Save ho gaya. Kharche ke baad ₹1,150 bache.', "
+                           "detected_language = 'en-IN' WHERE id = ?", (r["message_id"],))
+    c.post("/voice", data={"user_id": "a", "message_id": r["message_id"]})
+    assert seen == ["hi-IN"]
+
+
+def test_every_language_the_voice_is_given_is_one_sarvam_speaks():
+    from app.core.brain import SPEAKABLE, voice_language
+    from app.tts.service import TTS_LANGUAGES
+    assert SPEAKABLE == TTS_LANGUAGES                         # bulbul:v3's eleven languages
+    for text in ("x", "हाँ", "சரி", "ಹೌದು", "হ্যাঁ", "అవును", "ਹਾਂ", "હા", "ହଁ", "അതെ", "Haan theek hai, save ho gaya"):
+        assert voice_language(text, None) in TTS_LANGUAGES

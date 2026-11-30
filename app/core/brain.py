@@ -569,6 +569,20 @@ def speakable(language: str) -> str:
     return language if language in SPEAKABLE else DEFAULT_LANGUAGE
 
 
+def voice_language(reply: str, rider_language: str | None) -> str:
+    """The voice to speak a reply with, chosen from the reply's own text: that is what is being read aloud.
+
+    The rider's language (from speech-to-text) is only a hint: speech-to-text often labels Hinglish as English,
+    and a Hinglish reply read by the English voice sounds wrong. Indian script -> that language; Roman letters
+    that are Hinglish (Hindi words in them, or a rider speaking Hindi) -> the Hindi voice; otherwise English."""
+    guessed = guess_language(reply or "")
+    if guessed not in ("hi-Latn", DEFAULT_LANGUAGE):          # an Indian script: unambiguous
+        return speakable(guessed)
+    if guessed == "hi-Latn" or rider_language in ("hi-IN", "hi-Latn"):
+        return "hi-IN"
+    return DEFAULT_LANGUAGE
+
+
 @dataclass
 class BrainResult:
     outcome: Outcome
