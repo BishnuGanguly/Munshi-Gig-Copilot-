@@ -122,6 +122,12 @@ def test_check_llm_passes_a_well_behaved_provider_and_fails_a_poor_one(monkeypat
     assert "[ ok ] picked suggest" in out and "[ ok ] chose the suggestion about what was asked" in out
     assert "[ ok ] repeated the last question" in out and "[ ok ] answered without an invented number" in out
 
+    plain = FakeProvider(turns=good.turns, texts=good.texts[:4] + [
+        "Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?",
+        "Mujhe petrol ka aaj ka rate nahi pata. Aap pooch sakte hain: is hafte petrol pe kitna kharcha hua?"])
+    assert check_llm.check(plain) is True                         # plain sentences, as Sarvam really answered
+    capsys.readouterr()
+
     priced = FakeProvider(turns=good.turns, texts=good.texts[:5] + [json.dumps(
         {"language": "hi-Latn", "reply": "Aaj petrol ₹105 litre hai."})])
     assert check_llm.check(priced) is False
@@ -166,11 +172,32 @@ def test_reasoning_can_be_overridden_for_both_calls(monkeypatch):
     assert get_provider().reasoning == {"choose": "omit", "complete": "omit"}
 
 
-def test_the_interface_defaults_leave_room_to_think():
+def test_the_budgets_are_generous_by_default(monkeypatch):
+    """A reasoning model spends part of max_tokens thinking; running out leaves an empty reply. Unused budget
+    costs nothing, so the defaults are high, and the interface leaves the choice to the provider."""
     import inspect
     from app.llm.base import LlmProvider
-    assert inspect.signature(LlmProvider.choose_actions).parameters["max_tokens"].default == 4096
-    assert inspect.signature(LlmProvider.complete).parameters["max_tokens"].default == 2048
+    assert inspect.signature(LlmProvider.choose_actions).parameters["max_tokens"].default is None
+    assert inspect.signature(LlmProvider.complete).parameters["max_tokens"].default is None
+    monkeypatch.setenv("BRAIN", "sarvam")
+    p = get_provider()
+    assert (p.max_tokens_choose, p.max_tokens_reply, p.client.timeout.read) == (16384, 8192, 60.0)
+
+
+def test_the_budgets_and_timeout_are_configurable(monkeypatch):
+    monkeypatch.setenv("BRAIN", "sarvam")
+    monkeypatch.setenv("BRAIN_MAX_TOKENS_CHOOSE", "32000")
+    monkeypatch.setenv("BRAIN_MAX_TOKENS_REPLY", "12000")
+    monkeypatch.setenv("BRAIN_TIMEOUT", "90")
+    p = get_provider()
+    assert (p.max_tokens_choose, p.max_tokens_reply, p.client.timeout.read) == (32000, 12000, 90.0)
+
+
+@pytest.mark.parametrize("bad", ["", "abc", "0", "-5"])
+def test_a_bad_budget_setting_falls_back_to_the_default(monkeypatch, bad):
+    monkeypatch.setenv("BRAIN", "sarvam")
+    monkeypatch.setenv("BRAIN_MAX_TOKENS_CHOOSE", bad)
+    assert get_provider().max_tokens_choose == 16384
 
 
 def test_check_llm_does_not_pass_english_that_was_only_relabelled(capsys):

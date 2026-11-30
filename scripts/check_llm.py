@@ -207,9 +207,8 @@ def check(provider) -> bool:
             ok = False
         renderer = brain.Renderer(provider)
         t = time.perf_counter()
-        reply, language, warnings = renderer.render_insight(
-            "I can log your earnings and expenses.", conversation.context(ctx), message,
-            brain.SYSTEM_CONVERSE, max_chars=brain.MAX_CONVERSE_CHARS)
+        reply, language, warnings = renderer.render_conversation(
+            "I can log your earnings and expenses.", conversation.context(ctx), message)
         print(f"  answer -> [{language}] {reply}  ({int((time.perf_counter() - t) * 1000)} ms)")
         if warnings:
             print(f"  [FAIL] the answer was not used: {warnings}")

@@ -3,7 +3,8 @@
     BRAIN=sarvam                 Sarvam's chat model (sarvam-105b), billed in rupees, using SARVAM_API_KEY
     BRAIN=none                   off: the assistant says the model key is not set
 
-Overrides: BRAIN_MODEL (or BRAIN_MODEL_SARVAM), BRAIN_BASE_URL_SARVAM, BRAIN_REASONING_SARVAM. Another provider
+Overrides: BRAIN_MODEL (or BRAIN_MODEL_SARVAM), BRAIN_BASE_URL_SARVAM, BRAIN_REASONING_SARVAM, and the budgets:
+BRAIN_MAX_TOKENS_CHOOSE (default 16384), BRAIN_MAX_TOKENS_REPLY (default 8192), BRAIN_TIMEOUT (seconds, default 60). Another provider
 would be one new class implementing app/llm/base.py.
 """
 import os
@@ -29,12 +30,24 @@ def build_provider(name: str = "sarvam") -> LlmProvider:
     reasoning = {"choose": override, "complete": override} if override else dict(SARVAM_REASONING)
     model = os.getenv("BRAIN_MODEL_SARVAM") or os.getenv("BRAIN_MODEL") or SARVAM_MODEL
     return OpenAICompatProvider("sarvam", os.getenv("BRAIN_BASE_URL_SARVAM") or SARVAM_URL, model,
-                                os.getenv("SARVAM_API_KEY"), "header:api-subscription-key", reasoning=reasoning)
+                                os.getenv("SARVAM_API_KEY"), "header:api-subscription-key", reasoning=reasoning,
+                                timeout=_number("BRAIN_TIMEOUT", 60.0, float),
+                                max_tokens_choose=_number("BRAIN_MAX_TOKENS_CHOOSE", 16384, int),
+                                max_tokens_reply=_number("BRAIN_MAX_TOKENS_REPLY", 8192, int))
+
+
+def _number(name: str, default, kind):
+    """A positive number from the environment, or the default if unset or not a positive number."""
+    try:
+        value = kind(os.getenv(name, "") or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
 
 
 def _config_key() -> tuple:
     names = ("BRAIN", "BRAIN_MODEL", "BRAIN_MODEL_SARVAM", "BRAIN_BASE_URL_SARVAM", "BRAIN_REASONING_SARVAM",
-             "SARVAM_API_KEY")
+             "SARVAM_API_KEY", "BRAIN_MAX_TOKENS_CHOOSE", "BRAIN_MAX_TOKENS_REPLY", "BRAIN_TIMEOUT")
     return tuple(os.getenv(n) for n in names)
 
 
