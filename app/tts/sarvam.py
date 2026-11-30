@@ -1,18 +1,22 @@
 """Sarvam AI text-to-speech (Bulbul), REST.
 
-From Sarvam's public docs search results: POST https://api.sarvam.ai/text-to-speech, JSON body with
-`text`, `target_language_code`, `speaker`, `model` ("bulbul:v2": max 1500 characters per request, speakers
-like anushka / manisha / vidya / arya / abhilash / karun / hitesh); header `api-subscription-key`; the response
-holds `audios`, a list of base64-encoded WAV strings.
+POST https://api.sarvam.ai/text-to-speech with JSON `text`, a language code, `speaker` and `model`, and the
+key in an `api-subscription-key` header; the response holds `audios`, a list of base64-encoded WAV strings.
 
-NOT verified (docs were unreachable): whether the language field is `target_language_code` or
-`language_code` (one doc example used each), so on HTTP 400/422 the request is retried once with the other
-name. Speaker names differ for bulbul:v3: set SARVAM_TTS_MODEL / SARVAM_TTS_SPEAKER together.
+Default model `bulbul:v3` (Sarvam retired `bulbul:v2` in November 2026: "Model 'bulbul:v2' has been deprecated.
+Please use 'bulbul:v3' instead."), default speaker `priya`, one of v3's voices; speaker names differ between
+versions. When Sarvam refuses a request it says why, and the app makes the matching correction once rather than
+failing:
+  * a retired model with a named replacement -> that model is used from then on;
+  * a speaker it does not accept -> the speaker is left out, so Sarvam uses the model's own default voice;
+  * a language field it does not know -> the other name (`target_language_code` / `language_code`; Sarvam's
+    docs show both).
 """
 import base64
 import binascii
 import logging
 import os
+import re
 import time
 
 import httpx
@@ -23,7 +27,7 @@ from app.text.chunk import split_text
 
 log = logging.getLogger("munshi.tts.sarvam")
 URL = "https://api.sarvam.ai/text-to-speech"
-MAX_CHARS = 1400  # bulbul:v2 limit is 1500
+MAX_CHARS = 1400  # under the per-request limit of every Bulbul version seen so far
 
 
 class SarvamTts:
@@ -32,17 +36,45 @@ class SarvamTts:
     def __init__(self, api_key: str | None = None, model: str | None = None, speaker: str | None = None,
                  retries: int = 2, timeout: float = 30.0, transport: httpx.BaseTransport | None = None) -> None:
         self.api_key = api_key or os.getenv("SARVAM_API_KEY", "")
-        self.model = model or os.getenv("SARVAM_TTS_MODEL", "bulbul:v2")
-        self.speaker = speaker or os.getenv("SARVAM_TTS_SPEAKER", "anushka")
+        self.model = model or os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
+        self.speaker = speaker or os.getenv("SARVAM_TTS_SPEAKER", "priya") or None
+        self.lang_key = "target_language_code"
         self.retries = retries
         self.client = httpx.Client(timeout=timeout, transport=transport)
 
-    def _call(self, text: str, lang: str, lang_key: str) -> list[str]:
+    def _correct(self, problem: str, tried: set) -> bool:
+        """Make the one change Sarvam's refusal asks for. Returns False when there is nothing left to try."""
+        low = problem.lower()
+        replacement = re.search(r"use '([^']+)' instead", problem)
+        if "deprecat" in low and replacement and "model" not in tried:
+            tried.add("model")
+            log.warning("sarvam tts: %s is retired; using %s", self.model, replacement.group(1))
+            self.model = replacement.group(1)
+            return True
+        if "speaker" in low and self.speaker and "speaker" not in tried:
+            tried.add("speaker")
+            log.warning("sarvam tts refused speaker %r (%s); using the model's default voice", self.speaker,
+                        problem[:160])
+            self.speaker = None
+            return True
+        if "language" in low and "lang" not in tried:
+            tried.add("lang")
+            other = "language_code" if self.lang_key == "target_language_code" else "target_language_code"
+            log.warning("sarvam tts refused %s (%s); trying %s", self.lang_key, problem[:160], other)
+            self.lang_key = other
+            return True
+        return False
+
+    def _call(self, text: str, lang: str) -> list[str]:
         if not self.api_key:
             raise TtsUnavailableError("SARVAM_API_KEY is not set.")
-        body = {"text": text, lang_key: lang, "speaker": self.speaker, "model": self.model}
+        tried: set = set()
         last: Exception | None = None
-        for attempt in range(self.retries + 1):
+        attempt = 0
+        while attempt <= self.retries:
+            body = {"text": text, self.lang_key: lang, "model": self.model}
+            if self.speaker:
+                body["speaker"] = self.speaker
             try:
                 resp = self.client.post(URL, headers={"api-subscription-key": self.api_key}, json=body)
             except httpx.HTTPError as exc:
@@ -59,19 +91,19 @@ class SarvamTts:
                 if resp.status_code in (401, 403):
                     raise TtsUnavailableError(f"Sarvam rejected the API key (HTTP {resp.status_code}).")
                 if resp.status_code in (400, 422):
-                    if lang_key == "target_language_code":  # maybe the field is named differently: try once
-                        log.warning("sarvam tts rejected target_language_code (%s); trying language_code", resp.text[:200])
-                        return self._call(text, lang, "language_code")
+                    if self._correct(resp.text, tried):        # a correction is not a retry: try it straight away
+                        continue
                     raise TtsUnavailableError(f"Sarvam rejected the request: {resp.text[:300]}")
                 last = TtsUnavailableError(f"Sarvam HTTP {resp.status_code}: {resp.text[:200]}")
             if attempt < self.retries:
                 time.sleep(0.5 * 2 ** attempt)
+            attempt += 1
         raise TtsUnavailableError(f"Sarvam TTS failed after {self.retries + 1} attempts: {last}")
 
     def synthesize(self, text: str, lang: str) -> bytes:
         wavs: list[bytes] = []
         for piece in split_text(text, MAX_CHARS):
-            for item in self._call(piece, lang, "target_language_code"):
+            for item in self._call(piece, lang):
                 try:
                     wavs.append(base64.b64decode(item, validate=False))
                 except (binascii.Error, ValueError) as exc:
