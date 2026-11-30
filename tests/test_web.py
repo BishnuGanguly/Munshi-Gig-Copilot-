@@ -168,3 +168,12 @@ def test_today_strip_figures():
     assert c.get("/today", params={"user_id": "r"}).json() == {"income": 1400.0, "expense": 250.0, "kept": 1150.0,
                                                                "target": 1500.0, "target_percent": 93}
     assert c.get("/today", params={"user_id": "someone-else"}).json()["income"] == 0.0
+
+
+def test_hidden_elements_stay_hidden_whatever_their_display_style():
+    """Regression: the "Live" pill's display style overrode its hidden attribute, so it showed beside
+    "key not set" warnings on a server with no keys."""
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "app" / "web" / "index.html").read_text()
+    assert "[hidden] { display: none !important; }" in page
+    assert '<span class="live" id="live" hidden>' in page
