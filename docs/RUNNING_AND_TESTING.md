@@ -44,6 +44,10 @@ One Sarvam key serves speech-to-text, text-to-speech and the language model. The
 and explained in `.env.example`. Never commit `.env` (it is git-ignored) and never paste a key into chat or an
 issue; if one leaks, revoke it in the Sarvam dashboard and make a new one.
 
+**Token budgets.** Choosing an action may use up to 16,384 tokens and every reply up to 8,192, with 60 seconds per
+request (`BRAIN_MAX_TOKENS_CHOOSE`, `BRAIN_MAX_TOKENS_REPLY`, `BRAIN_TIMEOUT`). They are high on purpose and cost
+nothing unless used; if Sarvam refuses one as too large, the app halves it and remembers the accepted value.
+
 **Reasoning models.** `sarvam-105b` thinks before answering and the thinking uses up the token budget. The app
 asks for `low` reasoning when choosing an action and none when rewording. Override with
 `BRAIN_REASONING_SARVAM=low|medium|high|off|omit` if replies come back empty.
@@ -249,7 +253,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (849 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (862 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

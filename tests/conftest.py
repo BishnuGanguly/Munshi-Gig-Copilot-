@@ -17,6 +17,8 @@ def _isolated_env(monkeypatch):
     monkeypatch.delenv("SARVAM_LANGUAGE_CODE", raising=False)
     monkeypatch.delenv("SARVAM_MODEL", raising=False)
     monkeypatch.delenv("FFMPEG_BIN", raising=False)
+    for name in ("BRAIN_MAX_TOKENS_CHOOSE", "BRAIN_MAX_TOKENS_REPLY", "BRAIN_TIMEOUT"):
+        monkeypatch.delenv(name, raising=False)
     for name in ("DEMO_MAX_PER_HOUR", "DEMO_MAX_PER_DAY", "DEMO_NOTICE", "DEMO_DATA", "DEMO_DATA_DAYS",
                  "DEMO_DATA_TARGET", "DEMO_DATA_PROFILE"):
         monkeypatch.delenv(name, raising=False)

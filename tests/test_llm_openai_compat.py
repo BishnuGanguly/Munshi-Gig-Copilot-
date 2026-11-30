@@ -256,7 +256,7 @@ def test_the_budgets_leave_room_to_think_and_answer():
     p = provider(handler)
     p.choose_actions("s", TOOLS, "u")
     p.complete("s", "u")
-    assert seen[0]["max_tokens"] == 4096 and seen[1]["max_tokens"] == 2048     # the old 1024 / 512 ran dry
+    assert seen[0]["max_tokens"] == 16384 and seen[1]["max_tokens"] == 8192   # generous: thinking uses the budget
 
 
 def test_reasoning_effort_is_sent_per_kind_of_call():
@@ -313,3 +313,46 @@ def test_the_whole_reply_is_kept_so_a_failure_can_be_read():
     p = provider(lambda r: httpx.Response(200, json=body))
     p.complete("s", "u")
     assert p.last_response == body
+
+
+
+# ------------------------------------------------------------------ budgets: generous, configurable, self-correcting
+def test_a_budget_passed_explicitly_still_wins():
+    handler, seen = capturing(lambda: reply({"content": "x"}))
+    provider(handler).complete("s", "u", max_tokens=300)
+    assert seen[0]["max_tokens"] == 300
+
+
+def test_a_refused_budget_is_halved_retried_and_remembered():
+    """We do not know the provider's ceiling; if it refuses a budget as too large, halve until it is accepted."""
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body["max_tokens"])
+        if body["max_tokens"] > 5000:
+            return httpx.Response(400, json={"error": {"message": "max_tokens must be <= 5000"}})
+        return reply({"content": "ok"})
+    p = provider(handler)
+    assert p.complete("s", "u", max_tokens=16384) == "ok"
+    assert bodies == [16384, 8192, 4096]
+    assert p.complete("s", "u") == "ok" and bodies[-1] == 4096          # the learnt cap is kept: one call, no retry
+
+
+def test_the_budget_is_never_halved_below_a_floor():
+    def handler(request):
+        return httpx.Response(400, json={"error": {"message": "max_tokens too large"}})
+    p = provider(handler)
+    with pytest.raises(LlmUnavailableError, match="rejected the request"):
+        p.complete("s", "u", max_tokens=4096)
+
+
+def test_another_bad_request_is_not_mistaken_for_a_budget_problem():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(400, json={"error": {"message": "unknown model"}})
+    with pytest.raises(LlmUnavailableError, match="unknown model"):
+        provider(handler).complete("s", "u")
+    assert len(calls) == 1

@@ -20,6 +20,7 @@ from app.errors import LlmUnavailableError
 from .base import ToolCall
 
 log = logging.getLogger("munshi.llm.openai_compat")
+MIN_MAX_TOKENS = 1024          # never halve the budget below this when a provider refuses a larger one
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
 
@@ -77,12 +78,17 @@ class OpenAICompatProvider:
     Sarvam's `api-subscription-key` does), or "none" (a local server)."""
 
     def __init__(self, name: str, base_url: str, model: str, api_key: str | None = None, auth: str = "bearer",
-                 retries: int = 2, timeout: float = 30.0, transport: httpx.BaseTransport | None = None,
-                 reasoning: dict | None = None) -> None:
+                 retries: int = 2, timeout: float = 60.0, transport: httpx.BaseTransport | None = None,
+                 reasoning: dict | None = None, max_tokens_choose: int = 16384,
+                 max_tokens_reply: int = 8192) -> None:
         """`reasoning` sets `reasoning_effort` per kind of call, e.g. {"choose": "low", "complete": "off"}.
         A value is low / medium / high, "off" (sent as null, which turns thinking off) or "omit" (not sent).
         Omitted by default, so providers without the field are unaffected."""
         self.name = name
+        # Generous on purpose: a reasoning model spends part of max_tokens thinking, and running out leaves an
+        # empty reply. Unused budget costs nothing (only tokens produced are billed).
+        self.max_tokens_choose, self.max_tokens_reply = max_tokens_choose, max_tokens_reply
+        self._max_tokens_cap: int | None = None     # learnt if the provider refuses a budget as too large
         self.reasoning = dict(reasoning or {})
         self._reasoning_rejected = False
         self.last_finish: str | None = None
@@ -125,6 +131,14 @@ class OpenAICompatProvider:
                         raise LlmUnavailableError(f"{self.name}: non-JSON response: {resp.text[:200]!r}")
                 if resp.status_code in (401, 403):
                     raise LlmUnavailableError(f"{self.name} rejected the API key (HTTP {resp.status_code}).")
+                if (resp.status_code in (400, 422) and body.get("max_tokens", 0) > MIN_MAX_TOKENS
+                        and "token" in resp.text.lower()):
+                    # The budget is above what this model allows. Halve it, remember the cap, and try again.
+                    smaller = max(MIN_MAX_TOKENS, body["max_tokens"] // 2)
+                    log.warning("%s refused max_tokens=%d (%s); trying %d", self.name, body["max_tokens"],
+                                resp.text[:120], smaller)
+                    self._max_tokens_cap = smaller
+                    return self._post({**body, "max_tokens": smaller})
                 if resp.status_code in (400, 422) and "reasoning_effort" in body:
                     # A provider that does not know the field. Drop it for good and try once more.
                     log.warning("%s rejected reasoning_effort (%s); not sending it again", self.name, resp.text[:160])
@@ -157,8 +171,12 @@ class OpenAICompatProvider:
             f"It is probably a reasoning model that spent the budget thinking: lower its reasoning effort "
             f"(BRAIN_REASONING_{self.name.upper()}) or raise max_tokens.")
 
-    def choose_actions(self, system: str, tools: list[dict], user: str, max_tokens: int = 4096) -> list[ToolCall]:
-        data = self._post({"model": self.model, "max_tokens": max_tokens, "tools": to_openai_tools(tools),
+    def _budget(self, asked: int | None, default: int) -> int:
+        budget = asked or default
+        return min(budget, self._max_tokens_cap) if self._max_tokens_cap else budget
+
+    def choose_actions(self, system: str, tools: list[dict], user: str, max_tokens: int | None = None) -> list[ToolCall]:
+        data = self._post({"model": self.model, "max_tokens": self._budget(max_tokens, self.max_tokens_choose), "tools": to_openai_tools(tools),
                            "tool_choice": "auto", **self._reasoning_field("choose"),
                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
         message = self._message(data)
@@ -184,8 +202,8 @@ class OpenAICompatProvider:
             raise self._ran_dry()                      # truncated, not "chose nothing": a fallback may do better
         return calls
 
-    def complete(self, system: str, user: str, max_tokens: int = 2048) -> str:
-        data = self._post({"model": self.model, "max_tokens": max_tokens, **self._reasoning_field("complete"),
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> str:
+        data = self._post({"model": self.model, "max_tokens": self._budget(max_tokens, self.max_tokens_reply), **self._reasoning_field("complete"),
                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
         text = strip_reasoning(_text_of(self._message(data).get("content")))
         if not text and self.last_finish == "length":
