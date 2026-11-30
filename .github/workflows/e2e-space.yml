@@ -1,0 +1,27 @@
+# Tests the live Hugging Face Space end to end (real Sarvam), from GitHub's servers.
+# Runs only when the e2e-space branch is pushed, so normal work never triggers it.
+name: Test the live Space
+
+on:
+  push:
+    branches: [e2e-space]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Wake the Space
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://bishnuganguly-munshi-gig-copilot.hf.space/health || true)
+            echo "attempt $i: HTTP $code"; [ "$code" = "200" ] && exit 0; sleep 10
+          done
+          echo "::error::The Space did not answer /health within 5 minutes"; exit 1
+      - name: End-to-end test
+        run: uv run python scripts/e2e_http.py --url https://bishnuganguly-munshi-gig-copilot.hf.space
