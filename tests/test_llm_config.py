@@ -122,6 +122,12 @@ def test_check_llm_passes_a_well_behaved_provider_and_fails_a_poor_one(monkeypat
     assert "[ ok ] picked suggest" in out and "[ ok ] chose the suggestion about what was asked" in out
     assert "[ ok ] repeated the last question" in out and "[ ok ] answered without an invented number" in out
 
+    plain = FakeProvider(turns=good.turns, texts=good.texts[:4] + [
+        "Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?",
+        "Mujhe petrol ka aaj ka rate nahi pata. Aap pooch sakte hain: is hafte petrol pe kitna kharcha hua?"])
+    assert check_llm.check(plain) is True                         # plain sentences, as Sarvam really answered
+    capsys.readouterr()
+
     priced = FakeProvider(turns=good.turns, texts=good.texts[:5] + [json.dumps(
         {"language": "hi-Latn", "reply": "Aaj petrol ₹105 litre hai."})])
     assert check_llm.check(priced) is False

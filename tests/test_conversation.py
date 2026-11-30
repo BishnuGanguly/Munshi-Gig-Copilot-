@@ -245,3 +245,75 @@ def test_a_new_action_is_described_to_the_model_automatically():
                           examples=("aaj 6 ghante chalaya", "worked 8 hours")))
     assert r.guide() == [{"what": "Log the hours you worked today.",
                           "say_for_example": ["aaj 6 ghante chalaya", "worked 8 hours"]}]
+
+
+# ================================================================== answers given as plain sentences, not JSON
+# The two answers sarvam-105b actually gave in a live check (30 Nov), refused then for not being JSON.
+LIVE_REPEAT = ('Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai? Kya aap is entry ko save karna chahte '
+               'hain? Aap keh sakte hain, "haan save karo".')
+LIVE_PETROL = ("Mujhe petrol ka aaj ka rate nahi pata, kyunki main sirf aapke apne kharche aur kamai ka hisaab dekh "
+               "sakta hoon. Aap apne records se pichle dino ka petrol kharcha pooch sakte hain. Kya aap jaanna "
+               "chahenge ki pichle mahine petrol par kitna kharcha hua?")
+
+
+def live_context():
+    conn = book()
+    db.log_message(conn, "u", transcript="aaj swiggy se 1400 aaye aur petrol 250 ka dala",
+                   reply_user_language="Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?",
+                   reply_english="Please confirm: income ₹1,400 from Swiggy; expense ₹250 on fuel. Is that correct?")
+    return conversation.context(Context(conn, "u", NOW))
+
+
+@pytest.mark.parametrize("message, answer", [("फिर से बोलो", LIVE_REPEAT), ("petrol ka rate kya hai aaj", LIVE_PETROL)])
+def test_the_live_plain_answers_are_now_used(message, answer):
+    p = FakeProvider(text=answer)
+    reply, lang, warnings = Renderer(p).render_conversation(HELP, live_context(), message)
+    assert (reply, lang, warnings) == (answer, "hi-Latn", []) and len(p.completes) == 1
+
+
+def test_a_plain_answer_still_cannot_invent_a_number():
+    fallback = rendering("hi-Latn", "Main aapki kamai aur kharcha likh sakta hoon.")
+    p = FakeProvider(texts=["Aaj petrol ₹105 litre hai.", fallback])
+    reply, _, warnings = Renderer(p).render_conversation(HELP, live_context(), "petrol ka rate")
+    assert reply == "Main aapki kamai aur kharcha likh sakta hoon." and "105" in warnings[0]
+
+
+def test_a_json_answer_is_still_preferred():
+    p = FakeProvider(text='Sure! {"language": "hi-IN", "reply": "नमस्ते! आप पूछ सकते हैं: आज का हिसाब।"}')
+    reply, lang, _ = Renderer(p).render_conversation(HELP, live_context(), "नमस्ते")
+    assert (reply, lang) == ("नमस्ते! आप पूछ सकते हैं: आज का हिसाब।", "hi-IN")
+
+
+def test_other_steps_still_require_json():
+    """Insights, explanations and suggestions keep the strict format: they have been returning JSON reliably."""
+    p = FakeProvider(texts=["Save ho gaya, ₹1,390 bache.", rendering("hi-Latn", "Save ho gaya.")])
+    _, _, warnings = Renderer(p).render_insight("Saved.", {"today_after_costs": 1390}, "haan")
+    assert warnings and warnings[0].startswith("insight_not_used: no JSON object")
+
+
+@pytest.mark.parametrize("raw, text", [
+    ("```\nNamaste ji!\n```", "Namaste ji!"),
+    ("Reply: Namaste ji!", "Namaste ji!"),
+    ('"Namaste ji!"', "Namaste ji!"),
+    ("  Namaste ji!  ", "Namaste ji!"),
+])
+def test_wrapping_around_a_plain_answer_is_removed(raw, text):
+    assert brain.plain_reply(raw) == text
+
+
+@pytest.mark.parametrize("text, code", [
+    ("स्विगी से ₹1,400 आय। सही है?", "hi-IN"),
+    ("ஸ்விகி மூலம் ₹1,400 வருமானம். சரியா?", "ta-IN"),
+    ("ಸ್ವಿಗ್ಗಿಯಿಂದ ₹1,400 ಆದಾಯ.", "kn-IN"),
+    ("সুইগি থেকে ₹1,400 আয়।", "bn-IN"),
+    (LIVE_PETROL, "hi-Latn"),
+    ("Petrol ka rate mujhe nahi pata.", "hi-Latn"),
+    ("I only know your own records. You can ask: how much did I spend on fuel this week?", "en-IN"),
+])
+def test_the_language_of_a_plain_answer(text, code):
+    assert brain.guess_language(text) == code
+
+
+def test_the_prompt_shows_the_format_with_examples():
+    assert "Always reply with JSON only, even for a simple answer" in SYSTEM_CONVERSE
+    assert SYSTEM_CONVERSE.count('{"language":') >= 3
