@@ -69,7 +69,6 @@
 </head>
 <body>
 
-<!-- 1 -->
 <section class="slide title-slide">
   <div class="kicker">Idea deck · v1</div>
   <h1>Munshi</h1>
@@ -80,7 +79,6 @@
   <div class="foot"><span>Scaler × Wispr Flow · India Runs on Voice hackathon</span><span>30 November 2026</span></div>
 </section>
 
-<!-- 2 -->
 <section class="slide">
   <div class="kicker">The problem</div>
   <h1>Riders earn on the road, but never see what they keep</h1>
@@ -112,7 +110,6 @@
   <div class="foot"><span>Munshi · Idea deck v1</span><span>2</span></div>
 </section>
 
-<!-- 3 -->
 <section class="slide">
   <div class="kicker">Who we serve</div>
   <h1>Built for the rider whose hands are on the handlebar</h1>
@@ -141,7 +138,6 @@
   <div class="foot"><span>Munshi · Idea deck v1</span><span>3</span></div>
 </section>
 
-<!-- 4 -->
 <section class="slide">
   <div class="kicker">The solution</div>
   <h1 style="max-width:780px">One tap. Speak. Hear back what you really kept.</h1>
@@ -157,7 +153,6 @@
   <div class="foot"><span>Munshi · Idea deck v1</span><span>4</span></div>
 </section>
 
-<!-- 5 -->
 <section class="slide">
   <div class="kicker">What Munshi does</div>
   <h1>Logging is the start; the value is what it tells you</h1>
@@ -182,60 +177,44 @@
   <div class="foot"><span>Munshi · Idea deck v1</span><span>5</span></div>
 </section>
 
-<!-- 6 -->
 <section class="slide">
-  <div class="kicker">Why voice-first, and why it can be trusted</div>
-  <h1>Designed for a moving rider, and for money</h1>
-  <div class="grid g2" style="margin-top:28px">
+  <div class="kicker">How it works</div>
+  <h1>AI understands; our code decides what is true</h1>
+  <div class="flow" style="margin-top:26px">
+    <div class="step"><b>Voice</b>Rider speaks, any Indian language</div><div class="arrow">→</div>
+    <div class="step model"><b>Listen</b>Speech to text, language detected</div><div class="arrow">→</div>
+    <div class="step code"><b>Clean up</b>"dhai sau" → 250</div><div class="arrow">→</div>
+    <div class="step model"><b>Understand</b>Picks one action from a fixed set</div><div class="arrow">→</div>
+    <div class="step code"><b>Check and compute</b>Validate, confirm first, every figure from records</div><div class="arrow">→</div>
+    <div class="step model"><b>Word it</b>In the rider's language, numbers checked</div><div class="arrow">→</div>
+    <div class="step"><b>Speak</b>Voice reply</div>
+  </div>
+  <p class="tiny" style="margin-top:10px"><span class="pill gold">AI</span> Sarvam's models &nbsp;
+    <span class="pill">Code</span> ours: deterministic and tested</p>
+  <div class="grid g2" style="margin-top:22px">
     <div class="card brand">
       <h2>Voice-first, not voice-added</h2>
       <ul class="small">
-        <li>One tap starts a whole conversation: it stops listening when you stop talking, and listens for "haan" by itself.</li>
-        <li>Every answer is spoken, in the rider's language and script.</li>
-        <li>Adapts to street noise: the noise floor is measured before each recording.</li>
-        <li>Text appears first; the voice follows a moment later.</li>
-        <li>"Phir se bolo" repeats what was missed in traffic.</li>
+        <li>One tap starts a whole conversation: listening stops on its own, and it listens for "haan" by itself</li>
+        <li>Every answer is spoken, in the rider's language and script</li>
+        <li>Adapts to street noise; "phir se bolo" repeats what was missed</li>
       </ul>
     </div>
     <div class="card">
-      <h2>Trust is built in, not promised</h2>
+      <h2>Trust is built in</h2>
       <ul class="small">
-        <li><b>Nothing is saved without "haan".</b></li>
-        <li><b>The AI never states a number of its own.</b> It understands and words; our code computes every figure,
-          and an answer with a number not in the rider's records is refused.</li>
-        <li>India-hosted AI (Sarvam), billed in rupees.</li>
-        <li>Standalone: no access to gig-app accounts needed, so no platform dependency.</li>
+        <li><b>Nothing is saved without "haan"</b></li>
+        <li><b>The AI never states a number of its own:</b> figures come from code, and any number not in the
+          rider's records is refused before it is spoken</li>
+        <li>Standalone: no access to gig-app accounts needed</li>
       </ul>
     </div>
   </div>
+  <p class="small muted" style="margin-top:14px">Built and tested today: 9 checked actions · 892 automated tests · 59
+    labelled messages in 4 languages · live demo</p>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>6</span></div>
 </section>
 
-<!-- 7 -->
-<section class="slide">
-  <div class="kicker">How it works</div>
-  <h1>The model understands; our code decides what is true</h1>
-  <div class="flow" style="margin-top:30px">
-    <div class="step"><b>Voice note</b>Rider speaks, any Indian language</div><div class="arrow">→</div>
-    <div class="step model"><b>Speech to text</b>Sarvam Saarika, language detected</div><div class="arrow">→</div>
-    <div class="step code"><b>Clean-up</b>Spoken amounts to digits: "dhai sau" → 250</div><div class="arrow">→</div>
-    <div class="step model"><b>Understand</b>Sarvam-105b picks one action from a fixed set</div><div class="arrow">→</div>
-    <div class="step code"><b>Check and compute</b>Validate, confirm-before-save, every figure from the records</div><div class="arrow">→</div>
-    <div class="step model"><b>Word it</b>In the rider's language, numbers checked</div><div class="arrow">→</div>
-    <div class="step"><b>Voice reply</b>Sarvam Bulbul</div>
-  </div>
-  <p class="tiny" style="margin-top:10px"><span class="pill gold">AI</span> steps use Sarvam's models &nbsp;
-    <span class="pill">Code</span> steps are ours, deterministic and tested</p>
-  <div class="grid g4" style="margin-top:26px">
-    <div class="card"><div class="big" style="font-size:36px">9</div><p class="small">actions, each checked before it runs</p></div>
-    <div class="card"><div class="big" style="font-size:36px">892</div><p class="small">automated tests</p></div>
-    <div class="card"><div class="big" style="font-size:36px">59</div><p class="small">labelled test messages in Hindi, Hinglish, English, Tamil</p></div>
-    <div class="card"><div class="big" style="font-size:36px">Live</div><p class="small">web app with hands-free mode, demo on Hugging Face, Docker</p></div>
-  </div>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>7</span></div>
-</section>
-
-<!-- 7b -->
 <section class="slide">
   <div class="kicker">Our AI service provider</div>
   <h1>Sarvam AI powers every voice and language step</h1>
@@ -269,12 +248,11 @@
       India-hosted, so riders' data stays in India · billed in rupees · listening, understanding and speaking from one
       provider. <b>Status:</b> speech-to-text and the language model verified live against Sarvam; voice replies
       integrated. The app keeps Sarvam behind its own interface, so a provider can be added or swapped without
-      changing the rest (slide 10).</p>
+      changing the rest.</p>
   </div>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>8</span></div>
+  <div class="foot"><span>Munshi · Idea deck v1</span><span>7</span></div>
 </section>
 
-<!-- 8 -->
 <section class="slide">
   <div class="kicker">Addressable market</div>
   <h1>Millions of workers, no tool built for them</h1>
@@ -304,125 +282,72 @@
   </div>
   <p class="lead" style="font-size:19px">Value per rider: making ₹18,000+ of monthly running costs visible to someone
     earning about ₹35,000 gross is the difference between busy and actually earning.</p>
+  <div class="foot"><span>Munshi · Idea deck v1</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Downstream dependencies and cost</div>
+  <h1 style="font-size:36px">What we rely on, what it costs, what could go wrong</h1>
+  <table class="tight" style="margin-top:14px">
+    <tr><th style="width:19%">Dependency</th><th style="width:20%">Cost (list price)</th><th style="width:25%">Risk</th><th>Mitigation</th></tr>
+    <tr><td><b>Sarvam speech-to-text</b></td><td>₹0.49 a minute</td><td>Single vendor; accuracy in traffic noise</td>
+      <td>Provider interface in code; every entry read back and saved only after "haan"</td></tr>
+    <tr><td><b>Sarvam language model</b></td><td>~₹15 / ₹60 per million tokens in / out <span class="tiny">(third-party figure, to verify)</span></td>
+      <td>Price not yet confirmed; latency; answer-format drift</td><td>Fixed fallback sentences; configurable token budgets; any provider behind one interface</td></tr>
+    <tr><td><b>Sarvam text-to-speech</b></td><td>₹3 per 1,000 characters</td><td><b>Largest cost per rider</b></td>
+      <td>Shorter spoken replies; common phrases cached or spoken on the phone</td></tr>
+    <tr><td><b>Mobile platform</b> (Android first)</td><td>Free; one-time store fee</td><td>Limits on background listening; battery savers closing the app</td>
+      <td>Foreground service with a visible notification; headset button; on-device wake word</td></tr>
+    <tr><td><b>Hosting and network</b></td><td>Free demo now; a small cloud server for the pilot</td><td>Dead zones in basements and lifts</td>
+      <td>Managed server and database before the pilot; voice notes queued offline</td></tr>
+  </table>
+  <div class="grid g2" style="margin-top:16px; grid-template-columns: 1.3fr 1fr">
+    <div class="card accent" style="padding:16px 20px">
+      <p class="small"><b>Cost per active rider: about ₹110 a month at list prices</b> (10 voice exchanges a day:
+        speech ₹10, voice replies ₹81, model ~₹20). <b>Target about ₹50</b>, about 0.2% of a rider's monthly gross:
+        yes/no recognised on the phone, shorter and cached replies, volume pricing.</p>
+    </div>
+    <div class="card" style="padding:16px 20px">
+      <p class="small"><b>Other risks:</b> riders not forming the habit (value on every save, an evening check-in) ·
+        privacy (each book private; India-hosted AI; deletion on request).</p>
+    </div>
+  </div>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>9</span></div>
 </section>
 
-<!-- 9 -->
-<section class="slide">
-  <div class="kicker">Downstream dependencies</div>
-  <h1 style="font-size:36px">What we rely on, what it costs, what could go wrong</h1>
-  <table class="tight" style="margin-top:14px">
-    <tr><th style="width:17%">Dependency</th><th style="width:17%">Used for</th><th style="width:18%">Cost (list price)</th><th style="width:22%">Risk</th><th>Mitigation</th></tr>
-    <tr><td><b>Sarvam speech-to-text</b> (Saarika)</td><td>Voice note to text, language detection</td><td>₹0.49 a minute</td>
-      <td>Single vendor; accuracy in traffic noise</td><td>Provider interface; an offline Whisper option (untested); every entry read back before saving</td></tr>
-    <tr><td><b>Sarvam LLM</b> (sarvam-105b)</td><td>Understanding, wording, insights, suggestions</td><td>~₹15 / ₹60 per million tokens in / out <span class="tiny">(third-party figure, to verify)</span></td>
-      <td>Price not yet confirmed; reasoning latency; answer format drift</td><td>Any provider behind one interface; fixed fallback sentences; configurable token budgets</td></tr>
-    <tr><td><b>Sarvam text-to-speech</b> (Bulbul)</td><td>Spoken replies</td><td>₹3 per 1,000 characters</td>
-      <td><b>Largest cost per rider</b></td><td>Shorter spoken replies; cache common phrases; on-device voice for fixed phrases</td></tr>
-    <tr><td><b>Android platform</b></td><td>Hands-free app</td><td>Free (one-time Play Store fee)</td>
-      <td>Background-microphone limits; phone makers killing apps to save battery</td><td>Foreground service with a visible notification; headset-button trigger; on-device wake word</td></tr>
-    <tr><td><b>Wake-word engine</b></td><td>"Munshi" to start, without a tap</td><td>Open-source or a licensed engine</td>
-      <td>Licence cost; false triggers in noise</td><td>Open-source first (e.g. openWakeWord); headset button as a fallback</td></tr>
-    <tr><td><b>Hosting and network</b></td><td>App server, riders' connectivity</td><td>Free demo now; a small cloud server for the pilot</td>
-      <td>Free tier sleeps and resets data; dead zones in basements and lifts</td><td>Managed server and database before the pilot; queue voice notes offline</td></tr>
-  </table>
-  <p class="tiny" style="margin-top:10px">Prices: Sarvam's published pay-as-you-go rates, November 2026; volume plans are lower.</p>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>10</span></div>
-</section>
-
-<!-- 10 -->
-<section class="slide">
-  <div class="kicker">Unit cost</div>
-  <h1>About ₹110 per active rider a month today; target ₹50</h1>
-  <div class="grid g2" style="margin-top:26px; grid-template-columns: 1.25fr 1fr;">
-    <div class="card">
-      <h2>Estimate at list prices</h2>
-      <p class="tiny" style="margin-bottom:8px">An active rider: 10 voice exchanges a day, 300 a month, about 4 seconds
-        each, replies of about 90 characters</p>
-      <table>
-        <tr><th>Item</th><th>Working</th><th style="text-align:right">₹ / month</th></tr>
-        <tr><td>Speech to text</td><td>300 × 4 s = 20 min × ₹0.49</td><td style="text-align:right">9.80</td></tr>
-        <tr><td>Spoken replies</td><td>27,000 characters × ₹3 / 1,000</td><td style="text-align:right">81.00</td></tr>
-        <tr><td>Language model</td><td>~200 model turns: ~1M tokens in, ~80k out</td><td style="text-align:right">~20.00</td></tr>
-        <tr><td><b>Total</b></td><td></td><td style="text-align:right"><b>~110</b></td></tr>
-      </table>
-    </div>
-    <div class="card brand">
-      <h2>Levers to ~₹50</h2>
-      <ul class="small">
-        <li>"Haan" and "nahi" recognised on the phone: no cloud call for a third of turns</li>
-        <li>Shorter spoken replies; common phrases cached or spoken on-device: voice cost roughly halved</li>
-        <li>Sarvam volume plans at scale</li>
-      </ul>
-      <p class="small" style="margin-top:12px"><b>In context:</b> ₹50 is about 0.2% of a rider's ₹25,000–35,000
-        monthly gross.</p>
-    </div>
-  </div>
-  <p class="tiny" style="margin-top:12px">Our estimate from Sarvam's published rates and our own assumptions; the model price is from a third-party source.</p>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>11</span></div>
-</section>
-
-<!-- 11 -->
-<section class="slide">
-  <div class="kicker">Why a hands-free app, not a WhatsApp bot</div>
-  <h1 style="font-size:40px">WhatsApp needs hands; a rider's are on the handlebar</h1>
-  <table style="margin-top:22px">
-    <tr><th style="width:26%">A rider wants to…</th><th style="width:37%">WhatsApp bot</th><th>Munshi hands-free Android app</th></tr>
-    <tr><td><b>Start talking</b></td><td><span class="cross">✕</span> Unlock, open the chat, hold to record, release to send</td>
-      <td><span class="check">✓</span> Say "Munshi", press the headset button, or one tap</td></tr>
-    <tr><td><b>Answer "Sahi hai?"</b></td><td><span class="cross">✕</span> Record and send another voice note</td>
-      <td><span class="check">✓</span> Just say "haan": it is already listening</td></tr>
-    <tr><td><b>Hear the reply</b></td><td><span class="cross">✕</span> Tap play on the incoming voice note</td>
-      <td><span class="check">✓</span> Spoken automatically, through the headset</td></tr>
-    <tr><td><b>Use it with the phone mounted or locked</b></td><td><span class="cross">✕</span> A bot cannot open the microphone or speak unprompted</td>
-      <td><span class="check">✓</span> Runs as a foreground service, from the lock screen</td></tr>
-    <tr><td><b>Log with no signal</b></td><td><span class="cross">✕</span> Message waits; no answer</td>
-      <td><span class="check">✓</span> Note queued and sent when back online; yes/no recognised on the phone</td></tr>
-  </table>
-  <p class="small" style="margin-top:16px"><b>WhatsApp still has a role</b>, for what doesn't need hands: sharing a
-    weekly "asli kamai" card and receiving reminders.</p>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>12</span></div>
-</section>
-
-<!-- 12 -->
 <section class="slide">
   <div class="kicker">Rollout plan</div>
-  <h1>From a working web app to a hands-free phone app</h1>
-  <div class="grid g4" style="margin-top:30px; gap:24px">
+  <h1>One product: a hands-free, voice-first money app</h1>
+  <p class="lead" style="font-size:20px; margin-top:10px">We build one application, Munshi, and take it from today's
+    working prototype to a phone app a rider uses without touching the screen.</p>
+  <div class="grid g3" style="margin-top:26px; gap:26px">
     <div class="phase now">
-      <span class="pill accent">Now</span>
-      <h2 style="margin-top:8px">Web app, live demo</h2>
-      <ul class="small"><li>Voice-first web app with hands-free answers</li><li>Live demo with sample data</li>
-        <li>Accuracy measured on labelled messages</li></ul>
-    </div>
-    <div class="phase">
-      <span class="pill">Months 1–3</span>
-      <h2 style="margin-top:8px">Hands-free Android app</h2>
-      <ul class="small"><li>"Munshi" wake word and headset button</li><li>Works locked and mounted</li>
-        <li>Offline queue; on-device yes/no</li><li>Pilot: 200 riders, 2 cities</li></ul>
+      <span class="pill accent">Months 0–3</span>
+      <h2 style="margin-top:8px">Build the hands-free app</h2>
+      <ul class="small"><li>Android first, from today's working prototype</li><li>Say "Munshi" or press the headset button to start</li>
+        <li>Works with the phone locked or mounted</li><li>Offline queue; yes/no recognised on the phone</li></ul>
     </div>
     <div class="phase">
       <span class="pill">Months 3–6</span>
-      <h2 style="margin-top:8px">Habit and depth</h2>
-      <ul class="small"><li>Evening voice check-in</li><li>Hours worked, earnings per hour</li>
-        <li>Weekly report card via WhatsApp</li><li>More languages</li></ul>
+      <h2 style="margin-top:8px">Pilot with real riders</h2>
+      <ul class="small"><li>200 riders in Bengaluru and Hyderabad, 6 weeks</li><li>Evening voice check-in</li>
+        <li>Hours worked, earnings per hour</li><li>Measure, fix, repeat</li></ul>
     </div>
     <div class="phase">
       <span class="pill">Months 6–12</span>
-      <h2 style="margin-top:8px">Scale</h2>
-      <ul class="small"><li>Partners: fleet and EV-rental operators, rider collectives</li><li>10+ cities; iOS</li>
-        <li>Other daily-paid workers</li></ul>
+      <h2 style="margin-top:8px">Scale the same app</h2>
+      <ul class="small"><li>10+ cities, more Indian languages</li><li>iOS</li>
+        <li>Other daily-paid workers: auto drivers, domestic workers, vendors</li></ul>
     </div>
   </div>
-  <div class="card" style="margin-top:28px">
+  <div class="card" style="margin-top:26px">
     <p class="small"><b>Pilot success measures:</b> share of entries made fully hands-free · entries per rider per day ·
       riders still active in week 4 · amounts recognised correctly · riders who can say their real monthly earnings
       after costs.</p>
   </div>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>13</span></div>
+  <div class="foot"><span>Munshi · Idea deck v1</span><span>10</span></div>
 </section>
 
-<!-- 13 -->
 <section class="slide">
   <div class="kicker">Go-to-market</div>
   <h1>Go where riders already wait</h1>
@@ -431,14 +356,14 @@
       <h2>Reach</h2>
       <ul class="small">
         <li>Restaurant clusters, dark stores and hubs where riders wait between orders: a 30-second voice demo sells it</li>
-        <li>Rider WhatsApp groups and unions</li>
+        <li>Rider unions and community groups</li>
         <li>Regional-language creators riders already follow</li>
       </ul>
     </div>
     <div class="card brand">
       <h2>Grow</h2>
       <ul class="small">
-        <li>A shareable weekly "asli kamai" card: each share invites another rider</li>
+        <li>Word of mouth at the hub: a rider hears another rider's phone answer back</li>
         <li>Referral by voice: "apne dost ko bhejo"</li>
         <li>Fleet and EV-rental operators offering it to their riders</li>
       </ul>
@@ -454,76 +379,42 @@
   </div>
   <p class="small muted" style="margin-top:22px">Principles: no access to riders' gig accounts, no selling of data, no
     loans or financial products pushed through the app.</p>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>14</span></div>
+  <div class="foot"><span>Munshi · Idea deck v1</span><span>11</span></div>
 </section>
 
-<!-- 14 -->
-<section class="slide">
-  <div class="kicker">Risks</div>
-  <h1>What could go wrong, and our answer</h1>
-  <table style="margin-top:22px">
-    <tr><th style="width:28%">Risk</th><th>Mitigation</th></tr>
-    <tr><td><b>Misheard amounts in traffic noise</b></td><td>Every entry read back and saved only after "haan"; corrections by voice; accuracy measured on labelled and real roadside recordings</td></tr>
-    <tr><td><b>The AI says something untrue</b></td><td>It never computes: figures come from code, and any number not in the rider's records is refused before it is spoken</td></tr>
-    <tr><td><b>Cost per rider</b></td><td>About ₹110 a month today; levers to about ₹50 (slide 11); partners pay, not riders</td></tr>
-    <tr><td><b>Riders don't form the habit</b></td><td>Value on every save (what you really kept); evening check-in; weekly card to share</td></tr>
-    <tr><td><b>Phone limits on background listening</b></td><td>Foreground service, headset button, on-device wake word; the one-tap web app as the fallback</td></tr>
-    <tr><td><b>Privacy and trust</b></td><td>Each book private to the rider; no gig-account access; India-hosted AI; data deletion on request</td></tr>
-  </table>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>15</span></div>
-</section>
-
-<!-- 15 -->
-<section class="slide">
+<section class="slide src">
   <div class="kicker">Where we are, and what we need</div>
   <h1>A working product, ready for its first riders</h1>
-  <div class="grid g2" style="margin-top:28px">
+  <div class="grid g2" style="margin-top:22px">
     <div class="card brand">
       <h2>Built</h2>
       <ul class="small">
-        <li>Voice-first web app: one tap, hands-free answers, spoken replies</li>
+        <li>Voice-first prototype: one tap, hands-free answers, spoken replies, on Sarvam AI</li>
         <li>Logging, insights, target, summaries, patterns, suggestions, conversation</li>
-        <li>892 tests; 59-message multilingual evaluation; public demo with sample data; Docker</li>
+        <li>892 tests; multilingual evaluation; public demo with sample data</li>
       </ul>
     </div>
     <div class="card">
       <h2>Needed next</h2>
       <ul class="small">
+        <li>Mobile engineering for the hands-free app</li>
         <li>Pilot partners: rider collectives, fleet and EV-rental operators</li>
-        <li>200 riders in two cities for a 6-week pilot</li>
-        <li>Sarvam credits for the pilot</li>
-        <li>Android engineering for the hands-free app</li>
+        <li>200 riders in two cities; Sarvam credits for the pilot</li>
       </ul>
     </div>
   </div>
-  <div class="card" style="margin-top:22px">
-    <p class="small"><b>Code:</b> github.com/BishnuGanguly/Munshi-Gig-Copilot- &nbsp;·&nbsp; <b>Live demo:</b> [add the
-      Hugging Face link] &nbsp;·&nbsp; <b>Demo video:</b> [add the link] &nbsp;·&nbsp; <b>Team:</b> [add names]</p>
+  <p class="small" style="margin-top:16px"><b>Code:</b> github.com/BishnuGanguly/Munshi-Gig-Copilot- &nbsp;·&nbsp;
+    <b>Live demo:</b> [add the link] &nbsp;·&nbsp; <b>Demo video:</b> [add the link] &nbsp;·&nbsp; <b>Team:</b> [add names]</p>
+  <div style="margin-top:16px; border-top:1px solid var(--line); padding-top:10px">
+    <p class="tiny"><b>Sources.</b> Costs vs gross (₹35,075; ₹18,470) and gross seen as net: Dvara Research diary study,
+      reported by NCAER. 62.2 hours a week, ~₹75 an hour after costs: IDinsight, reported by The Morning Voice.
+      12M gig workers (FY25), 23.5M by 2029–30: Government of India estimates (All India Radio, Nov 2024; Economic
+      Survey 2025–26). ~6M monthly active delivery and ride-hailing workers: Redseer, 2026. Swiggy ~6.9 lakh and
+      Eternal ~8.9 lakh monthly delivery partners: company figures as reported by third parties. Sarvam prices:
+      sarvam.ai/api-pricing; Sarvam-105b token price from a third-party report (to verify). Unit cost, targets,
+      rollout and business model: our estimates and plans.</p>
   </div>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>16</span></div>
-</section>
-
-<!-- 16 -->
-<section class="slide src">
-  <div class="kicker">Sources</div>
-  <h1 style="font-size:36px">Where the numbers come from</h1>
-  <ul class="small" style="margin-top:22px">
-    <li>Riders' costs vs gross (₹35,075 gross, ₹18,470 costs; gross seen as net): Dvara Research, <i>The financial lives of
-      platform workers: a diaries study in Bengaluru</i>, as reported by NCAER, "Let's financially equip gig workers" —
-      dvararesearch.com, ncaer.org</li>
-    <li>62.2 hours a week; about ₹75 an hour after operating costs: IDinsight study, as reported by The Morning Voice,
-      "India's gig economy" — tmv.in</li>
-    <li>12 million gig and platform workers (FY25), 23.5 million by 2029–30: Government of India estimates, All India
-      Radio (newsonair.gov.in, Nov 2024) and the Economic Survey 2025–26 as reported by Redseer — redseer.com</li>
-    <li>~6 million monthly active delivery and ride-hailing workers (3.4M ride-hailing, 2.4M delivery): Redseer, "India
-      gig workers 2026" — redseer.com</li>
-    <li>Swiggy ~6.91 lakh and Eternal (Zomato) ~8.94 lakh monthly transacting delivery partners: company disclosures as
-      reported by third-party analyses (to verify against filings)</li>
-    <li>Sarvam prices (speech-to-text ₹0.49/min; Bulbul text-to-speech ₹3/1,000 characters): sarvam.ai/api-pricing and
-      docs.sarvam.ai. Sarvam-105B ₹15/₹60 per million tokens: third-party report (to verify)</li>
-    <li>Unit cost, market target, rollout and business model: our estimates and plans, labelled as such</li>
-  </ul>
-  <div class="foot"><span>Munshi · Idea deck v1</span><span>17</span></div>
+  <div class="foot"><span>Munshi · Idea deck v1</span><span>12</span></div>
 </section>
 
 </body>
