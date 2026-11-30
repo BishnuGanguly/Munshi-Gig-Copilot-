@@ -62,7 +62,7 @@ appear as text, and as a voice note when you spoke. A banner at the top says whi
 ```bash
 uv sync                                          # creates .venv; ffmpeg comes bundled
 uv run uvicorn app.main:app --port 3000          # then open http://localhost:3000
-uv run pytest -q                                 # 879 passed
+uv run pytest -q                                 # 892 passed
 ```
 
 **What works with no keys.** Everything starts and the page works. Speech and voice fall back to **mocks**
@@ -441,7 +441,7 @@ app/
     db.py              schema + versioned migrations
     dates.py           IST and period resolution
     replies.py         reply wording and ₹ formatting
-scripts/               chat_cli, transcribe_cli, speak_cli, check_llm, evaluate
+scripts/               chat_cli, converse, debug_message, e2e_http, transcribe_cli, speak_cli, check_llm, evaluate
 tests/                 862 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
 Dockerfile             Python 3.11 + ffmpeg + locked dependencies; serves port 3000 as a non-root user
 docker-compose.yml     one command to start it; every variable has a default, no .env needed
