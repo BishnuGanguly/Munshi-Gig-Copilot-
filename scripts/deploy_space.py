@@ -13,7 +13,6 @@ settings, with the key masked. Nothing is contacted.
 """
 import argparse
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -42,16 +41,29 @@ def build() -> Path:
     shutil.copytree(ROOT / "app", BUILD / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for name in ("README.md", "space_app.py"):
         shutil.copy(SPACE_FILES / name, BUILD / name)
-    # Exact versions from uv.lock, so the Space runs what the tests ran.
-    reqs = subprocess.run(["uv", "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-project",
-                           "--format", "requirements-txt"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
-    (BUILD / "requirements.txt").write_text(reqs, encoding="utf-8")
+    (BUILD / "requirements.txt").write_text(space_requirements(), encoding="utf-8")
     return BUILD
 
 
 def _env(name: str) -> str | None:
     from dotenv import dotenv_values
     return (dotenv_values(ROOT / ".env").get(name) or "").strip() or None
+
+
+def space_requirements() -> str:
+    """The app's DIRECT dependencies with their minimum versions, from pyproject.toml - not the exact pins in
+    uv.lock. A Space installs them next to its own Gradio, on whatever Python version it picks (it built on 3.10
+    even when asked for 3.11), and exact pins made for one Python version can fail on another."""
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    try:
+        import tomllib                                   # Python 3.11+
+        deps = tomllib.loads(text)["project"]["dependencies"]
+    except ImportError:                                  # older Python: read the one list we need
+        import re
+        block = re.search(r"^dependencies\s*=\s*\[(.*?)^\]", text, flags=re.S | re.M).group(1)
+        deps = re.findall(r'"([^"]+)"', block)
+    return ("# Direct dependencies of the app (from pyproject.toml); pip chooses versions that fit the Space's\n"
+            "# Python and its Gradio.\n" + "\n".join(deps) + "\n")
 
 
 def read_key() -> str | None:

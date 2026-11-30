@@ -145,16 +145,29 @@ def test_the_space_readme_configures_gradio_and_points_at_the_entry_point(built)
     assert (folder / "space_app.py").exists()
 
 
-def test_requirements_are_the_locked_versions(built):
+def test_requirements_are_the_direct_dependencies_not_exact_pins(built):
+    """Regression: exact pins from uv.lock (made for Python 3.11) failed to install on the Space, which built on
+    Python 3.10 ("No matching distribution found for annotated-doc==0.0.7"). The Space now gets the app's direct
+    dependencies with minimum versions, and pip resolves them next to its own Gradio."""
     _, folder = built
-    reqs = (folder / "requirements.txt").read_text()
-    lock = (ROOT / "uv.lock").read_text()
-    for name in ("fastapi", "uvicorn", "httpx", "imageio-ffmpeg", "python-multipart"):
-        line = next(l for l in reqs.splitlines() if l.startswith(name + "=="))
-        version = line.split("==")[1].split(";")[0].strip()
-        assert f'name = "{name}"\nversion = "{version}"' in lock
-    installs = [l for l in reqs.splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    assert not any("munshi" in l.lower() or l.startswith(("-e", ".")) for l in installs)   # uploaded as files
+    lines = [l for l in (folder / "requirements.txt").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    assert lines == ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9", "httpx>=0.27",
+                     "python-dotenv>=1.0", "imageio-ffmpeg>=0.5"]
+    assert not any("==" in l for l in lines)
+
+
+def test_requirements_can_be_read_without_tomllib(monkeypatch):
+    """The deploy script also runs on Python older than 3.11, where tomllib does not exist."""
+    import builtins
+    real = builtins.__import__
+
+    def no_tomllib(name, *args, **kwargs):
+        if name == "tomllib":
+            raise ImportError("no tomllib")
+        return real(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", no_tomllib)
+    text = load_deploy().space_requirements()
+    assert "fastapi>=0.110" in text and "imageio-ffmpeg>=0.5" in text and "==" not in text
 
 
 def test_the_entry_point_serves_on_the_space_port():
