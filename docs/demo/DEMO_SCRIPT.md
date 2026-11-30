@@ -161,7 +161,7 @@ Caption: *Delivery, quick commerce, bike taxi, cab: one app for every gig worker
 ### Scene 6 — Closing card (2:40–3:00) · still image
 
 > **Munshi** — your hisaab, by voice
-> Speech: Sarvam **Saarika** · Understanding: **Sarvam-105b** · Voice: **Bulbul v3**
+> Speech: Sarvam **Saarika** · Understanding: **Sarvam-105b** · Voice: **Bulbul v4 Flash**
 > Try it: bishnuganguly-munshi-gig-copilot.hf.space
 > Code: github.com/BishnuGanguly/Munshi-Gig-Copilot-
 > **Next:** a dedicated hands-free app with role-based access · local speech models to cut cost · insights by
