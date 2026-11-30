@@ -237,7 +237,12 @@
     const f = new FormData();
     f.append("user_id", userId);
     try {
-      const r = await (await fetch("/demo/start", { method: "POST", body: f })).json();
+      const res = await fetch("/demo/start", { method: "POST", body: f });
+      const r = await res.json();
+      if (!res.ok) {                    // e.g. too many new riders in an hour: say so instead of showing nothing
+        box.append(el("div", "note sample", r.detail || "Could not start a sample rider. Please try again."));
+        return;
+      }
       if (!r.sample) return;
       rider = { index: r.rider_index ?? null, count: r.rider_count || 0 };
       const note = el("div", "note sample");

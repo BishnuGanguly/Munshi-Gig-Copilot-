@@ -117,7 +117,8 @@ What the script sets on the Space: the key as a **secret** (never uploaded as a 
 
 | Variable | Default on the Space | What it does |
 |---|---|---|
-| `DEMO_MAX_PER_HOUR` | 20 | messages one visitor may send in an hour; then a polite "try later" (HTTP 429) |
+| `DEMO_MAX_PER_HOUR` | 120 | messages one visitor may send in an hour; then a polite "try later" (HTTP 429) |
+| `DEMO_MAX_SAMPLES_PER_HOUR` | 60 | new sample riders ("New rider") one visitor may start in an hour; counted apart from messages |
 | `DEMO_MAX_PER_DAY` | 300 | messages all visitors together may send per day; bounds your Sarvam spend |
 | `DEMO_NOTICE` | "Public demo: data resets ..." | a line shown at the top of the page |
 

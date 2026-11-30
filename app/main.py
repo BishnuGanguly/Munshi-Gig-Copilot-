@@ -26,6 +26,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app.state.db_lock = threading.Lock()
     app.state.voice_cache = OrderedDict()        # (rider, message id) -> voice note, so a replay costs nothing
     app.state.limiter = Limiter.from_env()        # off unless DEMO_MAX_PER_HOUR / DEMO_MAX_PER_DAY are set
+    app.state.sample_limiter = Limiter.samples_from_env()   # new sample books, counted apart from messages
     app.include_router(router)
     return app
 

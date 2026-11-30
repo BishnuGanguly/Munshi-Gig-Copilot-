@@ -25,8 +25,9 @@ VARIABLES = {
     "BRAIN": "sarvam",
     "STT_PROVIDER": "sarvam",
     "TTS_PROVIDER": "sarvam",
-    "DEMO_MAX_PER_HOUR": "20",
+    "DEMO_MAX_PER_HOUR": "120",
     "DEMO_MAX_PER_DAY": "300",
+    "DEMO_MAX_SAMPLES_PER_HOUR": "60",
     "DEMO_NOTICE": "Public demo: data resets when the app restarts. Please do not enter real financial details.",
     "DEMO_DATA": "new_users",       # each new visitor's book starts with four weeks of sample entries
     "LOG_LEVEL": "INFO",

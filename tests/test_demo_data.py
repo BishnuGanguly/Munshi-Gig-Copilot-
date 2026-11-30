@@ -254,13 +254,29 @@ def test_clearing_through_the_api(monkeypatch):
     assert not demo_data.has_sample(c.app.state.db, "web-1")
 
 
-def test_only_new_books_count_against_the_demo_limits(monkeypatch):
-    c = client(monkeypatch, DEMO_MAX_PER_HOUR="2")
+def test_only_new_books_count_against_the_sample_limit(monkeypatch):
+    c = client(monkeypatch, DEMO_MAX_SAMPLES_PER_HOUR="2")
     assert c.post("/demo/start", data={"user_id": "web-1"}).status_code == 200
     for _ in range(5):                                                  # reloads are free
         assert c.post("/demo/start", data={"user_id": "web-1"}).status_code == 200
     assert c.post("/demo/start", data={"user_id": "web-2"}).status_code == 200
-    assert c.post("/demo/start", data={"user_id": "web-3"}).status_code == 429
+    r = c.post("/demo/start", data={"user_id": "web-3"})
+    assert r.status_code == 429 and "new riders" in r.json()["detail"]
+
+
+def test_many_new_riders_never_use_up_the_message_limit(monkeypatch):
+    """Regression: "New rider" was counted as a message, so after 20 clicks the sample disappeared and the
+    visitor could not send a message for an hour."""
+    c = client(monkeypatch, DEMO_MAX_PER_HOUR="2", DEMO_MAX_SAMPLES_PER_HOUR="60")
+    for i in range(30):
+        assert c.post("/demo/start", data={"user_id": f"web-{i}"}).json()["rider"]["name"]
+    assert c.post("/process", data={"user_id": "web-0", "text": "help"}).status_code == 200
+
+
+def test_the_page_shows_why_a_sample_could_not_start():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "app" / "web" / "index.html").read_text()
+    assert "if (!res.ok)" in page and "r.detail" in page
 
 
 def test_the_page_asks_for_a_sample_only_when_the_server_offers_one():
