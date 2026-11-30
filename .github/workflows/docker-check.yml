@@ -1,0 +1,46 @@
+name: Docker check (no keys)
+on:
+  push:
+    branches: [e2e-space]
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: No .env, no keys
+        run: ls -a; test ! -f .env && echo "no .env file"; env | grep -c SARVAM || true
+      - name: docker compose up --build
+        run: docker compose up --build -d
+      - name: Wait until healthy
+        run: |
+          for i in $(seq 1 40); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' $(docker compose ps -q munshi)); echo "health: $s"
+            [ "$s" = healthy ] && exit 0; sleep 3
+          done
+          docker compose logs; exit 1
+      - name: Main screen and features without keys
+        run: |
+          set -x
+          curl -s -o page.html -w "GET / -> %{http_code}\n" http://localhost:3000/
+          grep -o "<title>[^<]*</title>" page.html
+          curl -s http://localhost:3000/health; echo
+          curl -s http://localhost:3000/status; echo
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=judge -F "text=aaj swiggy se 1400 aaye" http://localhost:3000/process
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=judge -F "text=aaj ka hisaab" http://localhost:3000/process
+          curl -s -o /dev/null -w "speak -> HTTP %{http_code}, %{size_download} bytes\n" -F "text=namaste" -F "language=hi-IN" http://localhost:3000/speak
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=judge http://localhost:3000/demo/start
+          curl -s -o /dev/null -w "docs -> %{http_code}\n" http://localhost:3000/docs
+          docker compose logs --no-color | tail -25
+      - name: Screenshot of the main screen
+        run: |
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=420,1400 --virtual-time-budget=4000 --screenshot=$PWD/main-screen.png http://localhost:3000/ || chromium --headless --screenshot=$PWD/main-screen.png http://localhost:3000/
+          ls -l main-screen.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: main-screen
+          path: main-screen.png
+      - name: docker compose down
+        if: always()
+        run: docker compose down -v
