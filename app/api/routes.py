@@ -12,7 +12,7 @@ from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
 from app.tts.service import TTS_LANGUAGES, speak as speak_reply
-from app.core.brain import speakable
+from app.core.brain import voice_language
 from app.errors import ServiceUnavailableError
 
 router = APIRouter()
@@ -78,32 +78,52 @@ def process(
 
 
 VOICE_CACHE_SIZE = 200
+VOICE_MEDIA = {"ogg": "audio/ogg", "mp3": "audio/mpeg"}
 
 
 @router.post("/voice")
-def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...)) -> Response:
+def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...),
+          format: str = Form("ogg")) -> Response:
     """The voice note for a reply Munshi already gave this rider. The page shows the text reply first and asks
     for its voice here, so the rider reads the answer while the voice is being made.
 
     Only a logged reply, and only the rider's own: this cannot be used to voice arbitrary text. Not counted
     against the demo limits (the message itself was), and cached, so replaying costs nothing."""
+    if format not in VOICE_MEDIA:
+        raise HTTPException(status_code=400, detail=f"format must be one of {', '.join(VOICE_MEDIA)}")
     cache = request.app.state.voice_cache
-    key = (user_id, message_id)
+    key = (user_id, message_id, format)
     if key in cache:
         cache.move_to_end(key)
-        return Response(content=cache[key], media_type="audio/ogg")
+        return Response(content=cache[key], media_type=VOICE_MEDIA[format])
     with request_db(request.app) as conn:
         row = conn.execute("SELECT reply_user_language, detected_language FROM messages WHERE id = ? AND user_id = ?",
                            (message_id, user_id)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such reply for this rider.")
-    ogg, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"))
-    if ogg is None:      # too long to speak, or the voice service failed: the text reply stands
+    text = row["reply_user_language"] or ""
+    audio, warnings = speak_reply(text, voice_language(text, row["detected_language"]), fmt=format)
+    if audio is None:    # too long to speak, or the voice service failed: the text reply stands, and the page says why
         return Response(status_code=204, headers={"X-Voice-Warnings": "; ".join(warnings)[:300]})
-    cache[key] = ogg
+    cache[key] = audio
     while len(cache) > VOICE_CACHE_SIZE:
         cache.popitem(last=False)
-    return Response(content=ogg, media_type="audio/ogg")
+    return Response(content=audio, media_type=VOICE_MEDIA[format])
+
+
+@router.get("/today")
+def today(request: Request, user_id: str) -> dict:
+    """Today's figures for the strip at the top of the page: earned, spent, kept, and the target. Computed
+    from the rider's own entries (SQL, no model); refreshed by the page after every reply."""
+    from app.core import tools
+    day = now_ist().date()
+    with request_db(request.app) as conn:
+        s = tools.get_summary(conn, user_id, day, day)
+        target = tools.get_target(conn, user_id, day)
+    out = {"income": s["income"], "expense": s["expense"], "kept": s["profit"], "target": target}
+    if target:
+        out["target_percent"] = min(100, round(100 * s["income"] / target))
+    return out
 
 
 @router.post("/demo/start")
@@ -119,8 +139,12 @@ def demo_start(request: Request, user_id: str = Form(...)) -> dict:
             if blocked:
                 raise HTTPException(status_code=429, detail=blocked)
         added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
+        rider = demo_data.profile_from_env(user_id)
         return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,
-                "days": demo_data.profile_from_env().days}
+                "days": rider.days, "rider": {"name": rider.name, "about": rider.about},
+                # which of the sample riders this is, so the page's "New rider" can pick a different person
+                "rider_index": next((i for i, p in enumerate(demo_data.PERSONAS) if p is rider), None),
+                "rider_count": len(demo_data.PERSONAS)}
 
 
 @router.post("/demo/clear")

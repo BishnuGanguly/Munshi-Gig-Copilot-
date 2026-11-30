@@ -180,8 +180,9 @@ def daily_summary(ctx: Context, day: date, label: str) -> str:
         parts.append(f"Target {fmt_money(p['target'])} reached" if p["met"]
                      else f"{fmt_money(p['remaining'])} short of your {fmt_money(p['target'])} target")
     average, worked = tools.recent_daily_income(ctx.conn, ctx.user_id, day)
+    average = round(average)                      # whole rupees: "₹1,503.33" is clumsy to hear
     if worked >= 3 and s["income"] > 0:
-        gap = round(s["income"] - average, 2)
+        gap = round(s["income"] - average)
         if abs(gap) < 1:
             parts.append(f"About the same as your recent daily average of {fmt_money(average)}")
         else:

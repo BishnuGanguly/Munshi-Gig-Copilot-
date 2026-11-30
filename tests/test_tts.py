@@ -39,7 +39,7 @@ def test_sarvam_tts_request_and_decoding():
 
     wav = sarvam(handler).synthesize("आज का मुनाफ़ा 1150 है", "hi-IN")
     assert wav[:4] == b"RIFF" and seen["key"] == "k"
-    assert seen["body"] == {"text": "आज का मुनाफ़ा 1150 है", "target_language_code": "hi-IN", "speaker": "anushka", "model": "bulbul:v2"}
+    assert seen["body"] == {"text": "आज का मुनाफ़ा 1150 है", "target_language_code": "hi-IN", "speaker": "priya", "model": "bulbul:v3"}
 
 
 def test_sarvam_tts_retries_with_other_language_field_name():
@@ -47,7 +47,8 @@ def test_sarvam_tts_retries_with_other_language_field_name():
 
     def handler(request):
         bodies.append(json.loads(request.content))
-        return httpx.Response(422, text="bad field") if "target_language_code" in bodies[-1] else httpx.Response(200, json={"audios": [b64wav()]})
+        return (httpx.Response(422, text='{"error":{"message":"Unknown field: target_language_code"}}')
+                if "target_language_code" in bodies[-1] else httpx.Response(200, json={"audios": [b64wav()]}))
 
     assert sarvam(handler).synthesize("hello", "en-IN")[:4] == b"RIFF"
     assert "language_code" in bodies[1] and "target_language_code" not in bodies[1]
@@ -172,3 +173,69 @@ def test_voice_failure_keeps_the_text_reply(monkeypatch):
     r = client().post("/process", data={"user_id": "v5"}, files={"audio": ("n.ogg", make_audio("ogg"), "audio/ogg")}).json()
     assert r["reply_audio_base64"] is None and r["reply_english"]
     assert any(w.startswith("voice_reply_failed") for w in r["warnings"])
+
+
+
+# ---------------------------------------------------------------- Sarvam's refusals are corrected, once each
+RETIRED = ('{"error":{"message":"Model \'bulbul:v2\' has been deprecated. Please use \'bulbul:v3\' instead.",'
+           '"code":"invalid_request_error","request_id":"20261130_02a881d2"}}')
+
+
+def test_a_retired_model_is_replaced_by_the_one_sarvam_names():
+    """The live failure on the Space (30 Nov 2026), word for word."""
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if bodies[-1]["model"] == "bulbul:v2":
+            return httpx.Response(400, text=RETIRED)
+        return httpx.Response(200, json={"audios": [b64wav()]})
+    tts = SarvamTts(api_key="k", model="bulbul:v2", speaker="priya", retries=0, transport=httpx.MockTransport(handler))
+    assert tts.synthesize("hello", "en-IN")[:4] == b"RIFF"
+    assert [b["model"] for b in bodies] == ["bulbul:v2", "bulbul:v3"] and tts.model == "bulbul:v3"
+    tts.synthesize("again", "en-IN")
+    assert bodies[-1]["model"] == "bulbul:v3" and len(bodies) == 3        # remembered: no failed call the next time
+
+
+def test_a_refused_speaker_is_left_out_so_sarvam_uses_its_default_voice():
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if "speaker" in bodies[-1]:
+            return httpx.Response(422, text='{"error":{"message":"Invalid speaker anushka for model bulbul:v3"}}')
+        return httpx.Response(200, json={"audios": [b64wav()]})
+    tts = SarvamTts(api_key="k", model="bulbul:v3", speaker="anushka", retries=0, transport=httpx.MockTransport(handler))
+    assert tts.synthesize("hello", "hi-IN")[:4] == b"RIFF"
+    assert "speaker" not in bodies[1] and tts.speaker is None
+
+
+def test_old_settings_recover_in_one_reply():
+    """A .env still saying bulbul:v2 / anushka: the model is replaced, then the v2 speaker is dropped."""
+    bodies = []
+
+    def handler(request):
+        b = json.loads(request.content)
+        bodies.append(b)
+        if b["model"] == "bulbul:v2":
+            return httpx.Response(400, text=RETIRED)
+        if b.get("speaker") == "anushka":
+            return httpx.Response(422, text='{"error":{"message":"speaker anushka is not available for bulbul:v3"}}')
+        return httpx.Response(200, json={"audios": [b64wav()]})
+    tts = SarvamTts(api_key="k", model="bulbul:v2", speaker="anushka", retries=0, transport=httpx.MockTransport(handler))
+    assert tts.synthesize("hello", "hi-IN")[:4] == b"RIFF"
+    assert [(b["model"], b.get("speaker")) for b in bodies] == [("bulbul:v2", "anushka"), ("bulbul:v3", "anushka"),
+                                                               ("bulbul:v3", None)]
+
+
+def test_an_unexplained_refusal_is_reported_not_guessed_at():
+    """Regression: any 400 used to be taken for a language-field problem, which wasted the second attempt."""
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(400, text='{"error":{"message":"text is too long"}}')
+    tts = SarvamTts(api_key="k", retries=2, transport=httpx.MockTransport(handler))
+    with pytest.raises(TtsUnavailableError, match="text is too long"):
+        tts.synthesize("hello", "en-IN")
+    assert len(calls) == 1

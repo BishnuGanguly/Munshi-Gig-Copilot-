@@ -92,7 +92,7 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
 
     # Trust the audio's own language over the one inferred from the written reply.
     language = audio_language or result.reply_language
-    speak_language = brain.speakable(audio_language or result.reply_language)
+    speak_language = brain.voice_language(result.reply_user, audio_language or result.reply_language)
 
     reply_audio = None
     if voice == "always" or (voice == "auto" and audio is not None):

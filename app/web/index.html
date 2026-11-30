@@ -56,6 +56,7 @@
 
   /* The voice dock: one big microphone is the way in; typing is tucked away. */
   .dock { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 6px; display: grid;
+          box-shadow: 0 -12px 16px -8px var(--bg);
           grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: center; }
   #state { min-height: 1.4em; font-size: .95rem; color: var(--muted); text-align: center; }
   #state.on { color: var(--listen); font-weight: 600; }
@@ -82,30 +83,81 @@
   select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; }
   footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 8px 0 0; }
   footer a { color: inherit; }
+
+  /* ---- polish for the demo ---- */
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 44px; height: 44px; border-radius: 14px; flex: none; display: grid; place-items: center;
+          background: linear-gradient(135deg, var(--brand), #14b8a6); color: #fff; font-weight: 800; font-size: 1.35rem;
+          box-shadow: 0 4px 12px rgba(15, 118, 110, .3); }
+  h1 { font-size: 1.5rem; letter-spacing: -.01em; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--ok-ink);
+          background: var(--ok-bg); border-radius: 999px; padding: 3px 10px; margin-left: 6px; vertical-align: middle; }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+  #status { margin: 12px 0 0; }
+  #status .note.ok { display: none; }                       /* shown as the "live" pill instead */
+  .note.notice { background: transparent; color: var(--muted); font-size: .8rem; padding: 0 2px; }
+  .today { margin-top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+           box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
+  .today .label { font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .today .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+  .today .stat b { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .today .stat span { font-size: .78rem; color: var(--muted); }
+  .today .stat.kept b { color: var(--brand); }
+  .bar { height: 6px; border-radius: 999px; background: var(--chip); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brand), #22c55e);
+           border-radius: inherit; transition: width .6s ease; }
+  .bar-label { font-size: .78rem; color: var(--muted); margin-top: 4px; }
+  .note.sample { background: var(--panel); border: 1px dashed var(--line); margin-top: 10px; border-radius: 14px; }
+  .note.sample .rider { font-weight: 650; }
+  .msg { box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font-size: 1.02rem; }
+  .msg:not(.rider):not(.err) { border-left: 3px solid var(--brand); }
+  .chip.income { background: var(--ok-bg); color: var(--ok-ink); }
+  .chip.expense { background: var(--warn-bg); color: var(--warn-ink); }
+  .try { display: flex; gap: 8px; overflow-x: auto; width: 100%; padding: 2px 2px 4px; scrollbar-width: none; }
+  .try::-webkit-scrollbar { display: none; }
+  .try button { flex: none; border-radius: 999px; font-size: .88rem; padding: 6px 12px; background: var(--panel); }
+  .try-label { font-size: .75rem; color: var(--muted); align-self: flex-start; }
+  #mic { background: linear-gradient(135deg, var(--brand), #14b8a6); width: 92px; height: 92px; }
+  #mic.listening { background: var(--listen); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @media (prefers-reduced-motion: reduce) { #mic.listening { animation: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div>
-      <h1>Munshi</h1>
-      <p class="tag">Your hisaab, by voice. Speak in any Indian language; Munshi answers out loud.</p>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">₹</div>
+      <div>
+        <h1>Munshi<span class="live" id="live" hidden>Live</span></h1>
+        <p class="tag">Your hisaab, by voice · Built on Sarvam AI</p>
+      </div>
     </div>
     <button id="reset" type="button" title="Start again as a new rider">New rider</button>
   </header>
 
   <div id="status" aria-live="polite"></div>
+  <section class="today" id="today" aria-live="polite" hidden>
+    <div class="label">Today</div>
+    <div class="stats">
+      <div class="stat"><b id="t-in">₹0</b><span>earned</span></div>
+      <div class="stat"><b id="t-out">₹0</b><span>spent</span></div>
+      <div class="stat kept"><b id="t-kept">₹0</b><span>really kept</span></div>
+    </div>
+    <div id="t-target" hidden><div class="bar"><i id="t-bar"></i></div><div class="bar-label" id="t-bar-label"></div></div>
+  </section>
   <div id="sample" aria-live="polite"></div>
 
   <main id="log" aria-live="polite">
     <div class="empty" id="empty">
-      Tap the microphone and say <b>“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”</b>.<br>
-      When Munshi asks <b>“Sahi hai?”</b>, just say <b>haan</b>: it listens for your answer by itself.<br>
-      Then ask <b>“aaj ka hisaab”</b> or <b>“kaunsa din sabse accha jaata hai?”</b>
+      Tap the mic and say <b id="example">“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”</b>,
+      then just say <b>haan</b>.
     </div>
   </main>
 
   <div class="dock">
+    <div class="try-label">Or tap to try:</div>
+    <div class="try" id="try"></div>
     <div id="state" aria-live="polite">Tap and speak</div>
     <button id="mic" type="button" aria-label="Tap and speak">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -125,8 +177,8 @@
         </div>
         <div class="small">
           <label>Upload a voice note <input id="file" type="file" accept="audio/*"></label>
-          <label>Voice reply
-            <select id="voice"><option value="auto">for voice notes</option><option value="always">always</option>
+          <label>Speak replies
+            <select id="voice"><option value="always" selected>always</option><option value="auto">for voice notes only</option>
               <option value="never">never</option></select></label>
         </div>
       </form>
@@ -157,10 +209,24 @@
   store.set("munshi-user", userId);
   if (store.get("munshi-handsfree") === "off") handsfree.checked = false;
   handsfree.onchange = () => store.set("munshi-handsfree", handsfree.checked ? "on" : "off");
-  $("#reset").onclick = () => {
-    userId = newId(); store.set("munshi-user", userId);
+  // "New rider" brings a different sample person: the server picks the person from the id (SHA-256 of the id,
+  // modulo the number of riders), so try fresh ids until one maps to someone else.
+  let rider = { index: null, count: 0 };
+  async function riderIndex(id, count) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+    const hex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return Number(BigInt("0x" + hex) % BigInt(count));
+  }
+  async function differentRiderId() {
+    let id = newId();
+    if (rider.index === null || !rider.count || !(window.crypto && crypto.subtle)) return id;
+    for (let i = 0; i < 20 && (await riderIndex(id, rider.count)) === rider.index; i++) id = newId();
+    return id;
+  }
+  $("#reset").onclick = async () => {
+    userId = await differentRiderId(); store.set("munshi-user", userId);
     log.replaceChildren($("#empty") || document.createElement("div"));
-    if (sampleOn) startSample();
+    if (sampleOn) startSample(); else refreshToday();
   };
 
   // ------------------------------------------------------------------ sample data (DEMO_DATA on the server)
@@ -173,9 +239,20 @@
     try {
       const r = await (await fetch("/demo/start", { method: "POST", body: f })).json();
       if (!r.sample) return;
+      rider = { index: r.rider_index ?? null, count: r.rider_count || 0 };
       const note = el("div", "note sample");
-      note.append(el("span", "", "Sample book: your last " + (r.days || 28) + " days are filled with example entries, " +
-        "so you can ask “kal ka hisaab”, “kaunsa din sabse accha jaata hai” or “kya karun?” right away. Today is empty: log something."));
+      const who = el("div");
+      if (r.rider) {
+        const app = (r.rider.about.split(" and ")[0] || "Swiggy").trim();
+        if ($("#example")) $("#example").textContent = "“aaj " + app + " se 1400 aaye aur petrol 250 ka dala”";
+        who.append(el("span", "rider", "Sample rider: " + r.rider.name));
+        who.append(document.createTextNode(" — " + r.rider.about));
+      } else {
+        who.append(el("span", "rider", "Sample book"));
+      }
+      who.append(el("div", "english", "Their last " + (r.days || 28) + " days are filled in, so you can ask about them " +
+        "right away. Today is empty: log something. “New rider” brings a different person."));
+      note.append(who);
       const clear = el("button", "", "Clear sample data");
       clear.type = "button";
       clear.onclick = async () => {
@@ -187,17 +264,46 @@
       };
       note.append(clear);
       box.append(note);
+      refreshToday();
     } catch (e) { /* the app works without it */ }
+  }
+
+  // ------------------------------------------------------------------ the Today strip: earned, spent, really kept, target
+  async function refreshToday() {
+    try {
+      const t = await (await fetch("/today?user_id=" + encodeURIComponent(userId))).json();
+      $("#today").hidden = false;
+      $("#t-in").textContent = rupees(t.income);
+      $("#t-out").textContent = rupees(t.expense);
+      $("#t-kept").textContent = rupees(t.kept);
+      const hasTarget = !!t.target;
+      $("#t-target").hidden = !hasTarget;
+      if (hasTarget) {
+        $("#t-bar").style.width = (t.target_percent || 0) + "%";
+        $("#t-bar-label").textContent = (t.target_percent >= 100 ? "Daily target " + rupees(t.target) + " reached"
+          : (t.target_percent || 0) + "% of the " + rupees(t.target) + " daily target");
+      }
+    } catch (e) { /* the strip is a convenience */ }
+  }
+  refreshToday();
+
+  // ------------------------------------------------------------------ tap-to-try phrases (sent as typed messages)
+  for (const phrase of ["aaj ka hisaab", "kal ka hisaab", "kaunsa din sabse accha jaata hai", "kya karun",
+                        "is hafte kitna kamaya", "petrol ka rate kya hai"]) {
+    const btn = el("button", "", phrase);
+    btn.type = "button";
+    btn.onclick = () => sendText(phrase);
+    $("#try").append(btn);
   }
 
   // ------------------------------------------------------------------ the key banner
   fetch("/status").then((r) => r.json()).then((s) => {
     const box = $("#status"), parts = [s.model, s.speech_to_text, s.voice];
-    if (s.notice) box.append(el("div", "note warn", s.notice));
+    if (s.notice) box.append(el("div", "note notice", s.notice));
     if (s.sample_data) { sampleOn = true; startSample(); }
     const missing = parts.filter((p) => !p.ready);
     for (const p of missing) box.append(el("div", "note warn", p.message));
-    if (!missing.length) box.append(el("div", "note ok", "All services connected."));
+    if (!missing.length) { box.append(el("div", "note ok", "All services connected.")); $("#live").hidden = false; }
   }).catch(() => $("#status").append(el("div", "note warn", "Could not read the service status.")));
 
   // ------------------------------------------------------------------ helpers (textContent only: rider text is never parsed as HTML)
@@ -240,7 +346,7 @@
     if (r.entries && r.entries.length) {
       const chips = el("div", "chips");
       for (const e of r.entries) {
-        const c = el("span", "chip");
+        const c = el("span", "chip " + (e.type === "income" || e.type === "expense" ? e.type : ""));
         c.append(el("b", "", rupees(e.amount)));
         const what = [e.type || "type unknown", e.platform || (e.category !== "other" ? e.category : "")]
           .filter(Boolean).join(" · ");
@@ -258,6 +364,7 @@
     if (askYes) b.append(quick([["Haan / Yes", "haan"], ["Nahi / No", "nahi"]]));
     else if (askType) b.append(quick([["Income", "income tha"], ["Expense", "kharcha tha"]]));
     b.append(el("div", "took", "replied in " + seconds.toFixed(1) + " s"));
+    refreshToday();
     if (r.warnings && r.warnings.length) {
       const d = el("details");
       d.append(el("summary", "", "details"));
@@ -273,22 +380,27 @@
     else setPhase("idle", "Tap and speak");
   }
 
+  // OGG/Opus is the WhatsApp format; some browsers (iPhone Safari) cannot play it, so they get MP3.
+  const VOICE_FORMAT = (document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') ? "ogg" : "mp3");
   let voiceTicket = 0;                 // bumped whenever the rider moves on, so a late voice note is dropped
   async function fetchVoice(b, messageId, listenAfter) {
     const ticket = ++voiceTicket;
     setPhase("preparing", "Preparing the voice reply… tap to skip");
     const started = performance.now();
-    let blob = null;
+    let blob = null, why = "";
     try {
       const f = new FormData();
       f.append("user_id", userId);
       f.append("message_id", messageId);
+      f.append("format", VOICE_FORMAT);
       const res = await fetch("/voice", { method: "POST", body: f });
       if (res.status === 200) blob = await res.blob();
-    } catch (e) { /* the text reply stands */ }
+      else why = res.headers.get("X-Voice-Warnings") || ("the voice service answered HTTP " + res.status);
+    } catch (e) { why = "the voice could not be fetched"; }
     if (ticket !== voiceTicket) return;
     const took = b.querySelector(".took");
     if (took && blob) took.textContent += " · voice " + ((performance.now() - started) / 1000).toFixed(1) + " s";
+    if (!blob) b.append(el("div", "english", "No voice for this reply: " + why));
     if (blob) playReply(b, URL.createObjectURL(blob), listenAfter);
     else if (listenAfter) startListening(true);
     else setPhase("idle", "Tap and speak");

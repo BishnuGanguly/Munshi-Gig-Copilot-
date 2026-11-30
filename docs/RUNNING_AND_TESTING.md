@@ -136,6 +136,9 @@ savings, and a ₹1,500 daily target. So "aaj ka hisaab" (for yesterday), "kauns
 and the insight after a save all have something to work with before anything is logged. Today stays
 empty, for live logging.
 
+- There are four sample riders — Ravi (Swiggy and Zomato, petrol scooter, Bengaluru), Imran (Blinkit and Zepto,
+  electric scooter, Delhi), Suresh (Rapido and Uber bike taxi, Hyderabad) and Lakshmi (Uber and Ola cab, CNG,
+  Chennai) — each with their own apps, earnings, costs, EMI and target; the page names the rider.
 - The page fills the book on first load and says so, with a **Clear sample data** button; **New rider**
   starts a new book with a new sample. A new rider's first message through the API or the terminal chat
   gets one too.
@@ -194,7 +197,9 @@ uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
    With a model configured, the model picks which fact to say, so the wording varies; the fixed sentence
    appears only without a model, or when the model's answer used a number that is not a computed fact (a
    warning starting `insight_not_used` is then in the response and the log).
-5. A voice note is answered with a voice note; typed text is answered with text only. The text reply
+5. Every reply is spoken, typed or not ("Speak replies" under "Type or upload instead" can limit it to voice
+   notes). Browsers that cannot play OGG/Opus, such as iPhone Safari, get MP3. If a reply has no voice, the page
+   says why under it. The text reply
    appears first and the voice follows ("Preparing the voice reply…"), so you read while it is made; a tap
    then skips it and listens. Each reply shows how long the text and the voice took
    ("replied in 2.1 s · voice 1.2 s").
@@ -244,6 +249,50 @@ All run from the repository root with `uv run python scripts/<name>.py`.
 Audio formats accepted: ogg, wav, mp3, m4a and anything ffmpeg can read, up to `MAX_AUDIO_SECONDS` (60).
 Keep the audio file in the folder you run the command from, or give its path.
 
+## 7b. Testing and debugging from scripts (with the real model)
+
+Three scripts test the whole app without the web page. All use the providers in your `.env`.
+
+**Scripted conversations** (`tests/conversations/core.json`, 11 conversations: logging, no, unclear type,
+correction, repeat mid-confirmation, target, summaries and patterns and suggestions on sample data, free
+conversation, Devanagari, English). Each turn is checked on what happened (intent, what is awaited, entries
+proposed and saved, numbers said), not exact wording. Fresh in-memory database each time.
+```bash
+uv run python scripts/converse.py
+```
+```bash
+uv run python scripts/converse.py --only repeat --verbose
+```
+```bash
+uv run python scripts/converse.py --repeat 5
+```
+`--repeat 5` runs each conversation five times and shows how many passed, which measures how consistent the
+model is. Add your own conversations to a JSON file in the same format and pass `--file`.
+
+**One message, traced stage by stage**: what the model was sent, its raw answer, finish reason and tokens,
+our checks' decisions, the action, and what the rider hears. Several messages run in order.
+```bash
+uv run python scripts/debug_message.py "aaj Swiggy se 1400 aaye aur petrol 250 ka dala"
+```
+```bash
+uv run python scripts/debug_message.py "aaj Swiggy se 1400 aaye" "phir se bolo" "haan"
+```
+```bash
+uv run python scripts/debug_message.py "kya karun" --sample-data --show-prompts
+```
+If the model chose no action, the trace says whether it answered in words instead (and shows them) or
+ran out of tokens (`finish=length`).
+
+**End to end over HTTP**, against a running server: local, Docker, or the Hugging Face Space. Health,
+status, sample data, log, the voice reply, "phir se bolo", "haan", a summary, a suggestion, free
+conversation, and optionally a real voice note, each with its time.
+```bash
+uv run python scripts/e2e_http.py
+```
+```bash
+uv run python scripts/e2e_http.py --url https://<your-hf-name>-<space-name>.hf.space --audio note1.ogg
+```
+
 ## 8. Automated tests
 
 ```bash
@@ -253,7 +302,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (879 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (924 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

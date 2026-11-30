@@ -1,0 +1,29 @@
+# Publishes the app to the Hugging Face Space whenever main is pushed (including a merged pull request).
+# Needs one repository secret: HF_TOKEN, a Hugging Face token with write access to the Space
+# (GitHub: Settings → Secrets and variables → Actions → New repository secret).
+# The Sarvam key is NOT stored here: it is the SARVAM_API_KEY secret in the Space's own settings.
+name: Deploy to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Deploy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Add the HF_TOKEN repository secret (Settings → Secrets and variables → Actions), then push again."
+            exit 1
+          fi
+          uv run --with huggingface_hub python scripts/deploy_space.py --space BishnuGanguly/Munshi_Gig_Copilot

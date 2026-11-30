@@ -40,7 +40,7 @@ def main() -> int:
         os.environ["DEMO_DATA_DAYS"] = str(args.days)
     if args.target is not None:
         os.environ["DEMO_DATA_TARGET"] = str(args.target)
-    profile = demo_data.profile_from_env()
+    profile = demo_data.profile_from_env(args.user)
     if args.show_profile:
         print(json.dumps(demo_data.describe(profile), indent=2))
         return 0
@@ -56,7 +56,7 @@ def main() -> int:
         return 1
     n = demo_data.seed(conn, args.user, now_ist().date(), profile)
     s = tools.get_summary(conn, args.user, None, None)
-    print(f"added {n} sample entries for {args.user} over {profile.days} days: income ₹{s['income']:,.0f}, "
+    print(f"added {n} sample entries for {args.user} ({profile.name}: {profile.about}) over {profile.days} days: income ₹{s['income']:,.0f}, "
           f"costs ₹{s['expense']:,.0f}" + (f", target ₹{profile.target:,.0f}" if profile.target else ""))
     return 0
 
