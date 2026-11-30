@@ -5,11 +5,14 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import HTMLResponse
 
 from app import pipeline
-from app.core import db
+from app.core import db, demo_data
+from app.core.dates import now_ist
+from app.limits import visitor_of
 from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
-from app.tts.service import TTS_LANGUAGES
+from app.tts.service import TTS_LANGUAGES, speak as speak_reply
+from app.core.brain import speakable
 from app.errors import ServiceUnavailableError
 
 router = APIRouter()
@@ -59,6 +62,9 @@ def process(
     audio: UploadFile | None = File(None),
     voice: str = Form("auto"),
 ) -> dict:
+    blocked = request.app.state.limiter.check(visitor_of(request))
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
     raw = audio.file.read() if audio is not None else None
     try:
         with request_db(request.app) as conn:
@@ -71,9 +77,65 @@ def process(
     return result.to_dict()
 
 
+VOICE_CACHE_SIZE = 200
+
+
+@router.post("/voice")
+def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...)) -> Response:
+    """The voice note for a reply Munshi already gave this rider. The page shows the text reply first and asks
+    for its voice here, so the rider reads the answer while the voice is being made.
+
+    Only a logged reply, and only the rider's own: this cannot be used to voice arbitrary text. Not counted
+    against the demo limits (the message itself was), and cached, so replaying costs nothing."""
+    cache = request.app.state.voice_cache
+    key = (user_id, message_id)
+    if key in cache:
+        cache.move_to_end(key)
+        return Response(content=cache[key], media_type="audio/ogg")
+    with request_db(request.app) as conn:
+        row = conn.execute("SELECT reply_user_language, detected_language FROM messages WHERE id = ? AND user_id = ?",
+                           (message_id, user_id)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such reply for this rider.")
+    ogg, warnings = speak_reply(row["reply_user_language"] or "", speakable(row["detected_language"] or "en-IN"))
+    if ogg is None:      # too long to speak, or the voice service failed: the text reply stands
+        return Response(status_code=204, headers={"X-Voice-Warnings": "; ".join(warnings)[:300]})
+    cache[key] = ogg
+    while len(cache) > VOICE_CACHE_SIZE:
+        cache.popitem(last=False)
+    return Response(content=ogg, media_type="audio/ogg")
+
+
+@router.post("/demo/start")
+def demo_start(request: Request, user_id: str = Form(...)) -> dict:
+    """Called by the page on load: with DEMO_DATA on, a new rider's book is filled with sample entries.
+    Counted against the demo limits only when a new book is made."""
+    if not demo_data.enabled():
+        return {"enabled": False, "sample": False, "added": 0}
+    with request_db(request.app) as conn:
+        new = conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None
+        if new:
+            blocked = request.app.state.limiter.check(visitor_of(request))
+            if blocked:
+                raise HTTPException(status_code=429, detail=blocked)
+        added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
+        return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,
+                "days": demo_data.profile_from_env().days}
+
+
+@router.post("/demo/clear")
+def demo_clear(request: Request, user_id: str = Form(...)) -> dict:
+    """Remove a rider's sample entries; what they logged themselves stays."""
+    with request_db(request.app) as conn:
+        return {"removed": demo_data.clear(conn, user_id)}
+
+
 @router.post("/speak")
-def speak(text: str = Form(...), language: str = Form("en-IN")) -> Response:
+def speak(request: Request, text: str = Form(...), language: str = Form("en-IN")) -> Response:
     """Turn text into a voice note (OGG/Opus) with the configured TTS provider. For testing voices."""
+    blocked = request.app.state.limiter.check(visitor_of(request))
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
     if language not in TTS_LANGUAGES:
         raise HTTPException(status_code=400, detail=f"language must be one of {', '.join(sorted(TTS_LANGUAGES))}")
     try:

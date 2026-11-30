@@ -18,7 +18,8 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
 from app.audio import prepare_audio
-from app.core import brain, db
+from app.core import brain, db, demo_data, tools
+from app.core.dates import now_ist
 from app.stt import get_stt
 from app.tts.service import speak
 
@@ -38,6 +39,8 @@ class ProcessResult:
     warnings: list = field(default_factory=list)
     intent: str = "unknown"
     reply_audio: bytes | None = field(default=None, repr=False)   # OGG/Opus voice note, when one was made
+    awaiting: str | None = None     # after this message: "confirm" (a yes is awaited), "type" (income or expense?), or None
+    message_id: int | None = None   # the logged exchange; POST /voice speaks its reply later (text first, voice after)
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -69,7 +72,8 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
 
     timings: dict[str, int] = {}
     t0 = time.perf_counter()
-    db.ensure_user(conn, user_id)
+    created = db.ensure_user(conn, user_id)
+    demo_data.for_new_user(conn, user_id, created, now_ist().date())     # only when DEMO_DATA is on
 
     audio_language = None
     if audio is not None:
@@ -96,8 +100,13 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
             reply_audio, w = speak(result.reply_user, speak_language)
             warnings += w
 
+    # Whether a yes (or income/expense) is now awaited: the page opens the mic for the answer whatever language,
+    # or words, the reply was in.
+    pending = tools.get_pending(conn, user_id, now_ist())
+    awaiting = None if not pending else ("type" if pending.get("awaiting") == "type" else "confirm")
+
     total_ms = int((time.perf_counter() - t0) * 1000)
-    db.log_message(conn, user_id, transcript=transcript, detected_language=language,
+    message_id = db.log_message(conn, user_id, transcript=transcript, detected_language=language,
                    normalized_text=result.normalized_text, reply_english=outcome.reply,
                    reply_user_language=result.reply_user, latency_ms=total_ms, intent=outcome.intent,
                    actions_json=json.dumps(outcome.actions, ensure_ascii=False, default=str))
@@ -105,4 +114,4 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
              timings, warnings)
 
     return ProcessResult(transcript, language, result.normalized_text, outcome.entries, outcome.reply,
-                         result.reply_user, warnings, outcome.intent, reply_audio)
+                         result.reply_user, warnings, outcome.intent, reply_audio, awaiting, message_id)

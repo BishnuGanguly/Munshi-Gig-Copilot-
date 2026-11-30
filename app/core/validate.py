@@ -76,16 +76,18 @@ def validate_entry(e: dict, today: date | None = None) -> list[str]:
 
 # ------------------------------------------------------------------ yes / no
 YES_WORDS = {"yes", "yeah", "yep", "yup", "ok", "okay", "correct", "right", "sure", "confirm", "confirmed",
-             "save", "done", "haan", "ha", "han", "sahi", "theek", "thik", "ji", "👍", "✓", "✔"}
+             "save", "done", "haan", "ha", "han", "sahi", "theek", "thik", "ji", "👍", "✓", "✔",
+             "हाँ", "हां", "हा", "जी", "सही", "ठीक", "ஆம்", "சரி", "ಹೌದು", "হ্যাঁ", "అవును", "हो"}
 YES_FILLER = {"it", "is", "that", "thats", "that's", "the", "hai", "please", "this", "its", "it's", "go",
-              "ahead", "and"}
+              "ahead", "and", "है", "बिल्कुल", "हैं"}
 NO_WORDS = {"no", "nope", "wrong", "incorrect", "cancel", "discard", "nahi", "nahin", "galat", "stop", "not",
-            "👎", "✗"}
+            "👎", "✗", "नहीं", "नही", "ना", "गलत", "ग़लत", "இல்லை", "ಇಲ್ಲ", "না", "కాదు", "नाही"}
 # Words that may sit beside a refusal without changing it: "that is wrong", "ye sahi nahi hai", "not correct".
 NO_FILLER = {"it", "is", "that", "thats", "that's", "this", "the", "hai", "ho", "please", "ji", "ye", "yeh", "bilkul",
-             "sahi", "theek", "thik", "correct", "right", "and"}
+             "sahi", "theek", "thik", "correct", "right", "and", "है", "यह", "ये", "सही", "बिल्कुल", "जी"}
 
-_TOKENS = re.compile(r"[\w👍👎✓✔✗']+")
+# Whole words in any script. (A plain \w splits Devanagari and Tamil at their vowel signs: "हाँ" became "ह".)
+_TOKENS = re.compile(r"[^\s.,!?;:\"()\[\]{}।॥\-]+")
 
 
 def _tokens(text: str) -> list[str]:

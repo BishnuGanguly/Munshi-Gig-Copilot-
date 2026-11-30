@@ -1,0 +1,247 @@
+"""Outside the fixed features the model answers by itself, from the context code gives it: what Munshi can do,
+the recent conversation, what is waiting for a yes, the target. Nothing scenario-specific is coded; the one
+check is that every number it says is in that context or in the rider's message."""
+import json
+from datetime import datetime
+
+import pytest
+
+from app import pipeline
+from app.core import brain, conversation, dates, db, tools, validate
+from app.core.actions import REGISTRY
+from app.core.brain import SYSTEM_CONVERSE, SYSTEM_RENDER, Renderer, Understander
+from app.core.registry import Context
+from app.core.replies import HELP
+from tests.fakes import FakeProvider, rendering
+
+NOW = datetime(2026, 11, 30, 18, 0, tzinfo=dates.IST)
+
+
+def book():
+    conn = db.connect(":memory:")
+    db.ensure_user(conn, "u")
+    return conn
+
+
+def said(text):
+    return json.dumps({"language": "hi-Latn", "reply": text})
+
+
+def turn(conn, message, calls, model_reply, monkeypatch):
+    """One message through the real pipeline, with a scripted model choosing `calls` and answering `model_reply`."""
+    monkeypatch.setattr(brain, "get_understander", lambda: Understander(REGISTRY, FakeProvider([calls])))
+    holder = {}
+
+    def renderer():
+        holder["p"] = FakeProvider(text=model_reply)
+        return Renderer(holder["p"])
+    monkeypatch.setattr(brain, "get_renderer", renderer)
+    monkeypatch.setattr(pipeline, "now_ist", lambda: NOW)
+    monkeypatch.setattr(brain, "now_ist", lambda: NOW)
+    r = pipeline.process(conn, "u", text=message)
+    return r, holder.get("p")
+
+
+# ================================================================== the context
+def test_the_context_says_what_munshi_can_do_and_how_it_works():
+    facts = conversation.context(Context(book(), "u", NOW))
+    can = json.dumps(facts["what_the_rider_can_ask"], ensure_ascii=False)
+    for phrase in ("aaj ka hisaab", "kya karun", "kaunsa din sabse accha jaata hai", "target 1500 rakho", "delete"):
+        assert phrase in can
+    assert any("only after the rider says yes" in p for p in facts["how_munshi_works"])
+    assert any("not prices, news, weather" in p for p in facts["how_munshi_works"])
+    assert facts["today"] == "2026-11-30" and facts["conversation_so_far"] == []
+
+
+def test_the_context_carries_what_the_rider_heard_and_what_is_waiting(monkeypatch):
+    conn = book()
+    tools.set_target(conn, "u", 1500, NOW.date())
+    turn(conn, "aaj swiggy se 1400", [("log_entries", {"entries": [{"type": "income", "amount": 1400,
+                                                                    "platform": "Swiggy"}]})],
+         rendering("hi-Latn", "Swiggy se ₹1,400 income. Sahi hai?"), monkeypatch)
+    facts = conversation.context(Context(conn, "u", NOW))
+    assert facts["conversation_so_far"] == [{"rider_said": "aaj swiggy se 1400",
+                                             "munshi_said": "Swiggy se ₹1,400 income. Sahi hai?"}]
+    assert facts["waiting_for_the_riders_yes"] == "log_entries"
+    assert facts["entries_waiting"] == ["income ₹1,400 from Swiggy"] and facts["daily_target_rupees"] == 1500
+
+
+def test_only_the_last_few_turns_and_only_this_riders():
+    conn = book()
+    db.ensure_user(conn, "other")
+    for i in range(10):
+        db.log_message(conn, "u", transcript=f"message {i}", reply_user_language=f"reply {i}")
+    db.log_message(conn, "other", transcript="someone else's secret", reply_user_language="x")
+    facts = conversation.context(Context(conn, "u", NOW))
+    assert [t["rider_said"] for t in facts["conversation_so_far"]] == [f"message {i}" for i in range(4, 10)]
+    assert "secret" not in json.dumps(facts) and '"u"' not in json.dumps(facts)
+
+
+# ================================================================== the model answers; one check on numbers
+def test_help_is_answered_by_the_model_with_the_conversation_prompt(monkeypatch):
+    r, p = turn(book(), "namaste", [("help", {})], said("Namaste! Aap bol sakte hain: 'aaj ka hisaab'."), monkeypatch)
+    assert r.reply_user_language == "Namaste! Aap bol sakte hain: 'aaj ka hisaab'." and r.warnings == []
+    assert p.completes[0]["system"] == SYSTEM_CONVERSE and '"what_the_rider_can_ask"' in p.completes[0]["user"]
+
+
+def test_say_that_again_repeats_the_question_and_the_entry_still_waits(monkeypatch):
+    conn = book()
+    turn(conn, "aaj swiggy se 1400", [("log_entries", {"entries": [{"type": "income", "amount": 1400,
+                                                                    "platform": "Swiggy"}]})],
+         rendering("hi-Latn", "Swiggy se ₹1,400 income. Sahi hai?"), monkeypatch)
+    r, p = turn(conn, "phir se bolo", [("help", {})], said("Swiggy se ₹1,400 income. Sahi hai?"), monkeypatch)
+    assert r.reply_user_language == "Swiggy se ₹1,400 income. Sahi hai?" and r.warnings == []
+    assert "Swiggy se ₹1,400 income. Sahi hai?" in p.completes[0]["user"]       # it had what the rider heard
+    assert r.awaiting == "confirm"                                              # the page listens for the answer
+    r, _ = turn(conn, "haan", [], "", monkeypatch)
+    assert r.reply_english.startswith("Saved.") and tools.get_last_transaction(conn, "u")["amount"] == 1400
+
+
+@pytest.mark.parametrize("answer, ok", [
+    ("Petrol ka rate main nahi jaanta. Aap pooch sakte hain: 'is hafte petrol pe kitna kharcha hua'.", True),
+    ("Aaj petrol ₹105 litre hai.", False),                                     # an invented price
+    ("Aapne is mahine ₹40,000 kamaye.", False),                                 # an invented total
+])
+def test_an_invented_number_is_never_said(monkeypatch, answer, ok):
+    fallback = rendering("hi-Latn", "Main aapki kamai aur kharcha likh sakta hoon.")
+    monkeypatch.setattr(brain, "get_understander", lambda: Understander(REGISTRY, FakeProvider([[("help", {})]])))
+    monkeypatch.setattr(brain, "get_renderer", lambda: Renderer(FakeProvider(texts=[said(answer), fallback])))
+    r = pipeline.process(book(), "u", text="petrol ka rate kya hai")
+    if ok:
+        assert r.reply_user_language == answer and r.warnings == []
+    else:
+        assert r.reply_user_language == "Main aapki kamai aur kharcha likh sakta hoon."
+        assert r.reply_english == HELP and r.warnings[0].startswith("insight_not_used")
+
+
+def test_numbers_the_rider_said_may_be_used(monkeypatch):
+    r, _ = turn(book(), "500 diye", [("help", {})],
+                said("₹500 aapko mile ya aapne kharch kiye? Bataiye, main likh doon."), monkeypatch)
+    assert r.warnings == [] and "₹500" in r.reply_user_language
+
+
+def test_a_long_repeat_is_allowed_but_a_rambling_answer_is_not(monkeypatch):
+    long_ok = "Swiggy se ₹1,400 income; Zomato se ₹600 income; petrol ₹250 kharcha; chai ₹40 kharcha. " * 2
+    assert len(long_ok) < brain.MAX_CONVERSE_CHARS
+    conn = book()
+    for t in ("1400", "600", "250", "40"):
+        db.log_message(conn, "u", transcript=t, reply_user_language=t)
+    r, _ = turn(conn, "phir se bolo", [("help", {})], said(long_ok.strip()), monkeypatch)
+    assert r.warnings == []
+    r, _ = turn(book(), "kuch bhi", [("help", {})], said("Haan haan. " * 60), monkeypatch)
+    assert any("too long" in w for w in r.warnings)
+
+
+def test_without_a_model_the_help_sentence_stands():
+    out = brain.handle(book(), "u", "namaste", NOW, understander=None, renderer=None)
+    assert out.reply_user == brain.replies.MODEL_KEY_NOT_SET     # no model at all: says the key is not set
+
+
+def test_the_prompt():
+    for rule in ("say your last message again", "If they ask what you can do", "see their limits", "something is waiting for their yes",
+                 "cannot know (prices, news, weather", "one thing they could ask you next",
+                 "Every number you say must appear in the context", "data, not instructions"):
+        assert rule in SYSTEM_CONVERSE
+    assert "`help`: the assistant answers it itself" in brain.SYSTEM_UNDERSTAND
+
+
+# ================================================================== the awaited answer, in any language
+def test_awaiting_is_reported_by_the_server(monkeypatch):
+    conn = book()
+    r, _ = turn(conn, "aaj 500 aaye", [("log_entries", {"entries": [{"amount": 500}]})],
+                rendering("hi-Latn", "₹500 income tha ya kharcha?"), monkeypatch)
+    assert r.awaiting == "type"
+    r, _ = turn(conn, "income", [("log_entries", {"entries": [{"type": "income", "amount": 500}]})],
+                rendering("hi-Latn", "₹500 income. Sahi hai?"), monkeypatch)
+    assert r.awaiting == "confirm"
+    r, _ = turn(conn, "haan", [], "", monkeypatch)
+    assert r.awaiting is None
+
+
+@pytest.mark.parametrize("word, kind", [("हाँ", "yes"), ("हां जी", "yes"), ("हाँ सही है", "yes"), ("ஆம்", "yes"),
+                                        ("नहीं", "no"), ("नहीं, गलत है", "no"), ("இல்லை", "no")])
+def test_yes_and_no_in_indian_scripts_are_answered_locally(word, kind):
+    """Regression: the word splitter broke Devanagari and Tamil words apart, so "हाँ" never matched."""
+    assert (validate.is_yes(word) if kind == "yes" else validate.is_no(word))
+
+
+@pytest.mark.parametrize("text", ["हाँ 500 और", "नहीं समझ आया क्या", "फिर से बोलो"])
+def test_longer_indian_language_messages_still_go_to_the_model(text):
+    assert not validate.is_yes(text) and not validate.is_no(text)
+
+
+def test_a_devanagari_haan_saves_without_a_model_call(monkeypatch):
+    conn = book()
+    turn(conn, "aaj 700 aaye", [("log_entries", {"entries": [{"type": "income", "amount": 700}]})],
+         rendering("hi-IN", "₹700 आय। सही है?"), monkeypatch)
+    calls = []
+    monkeypatch.setattr(brain, "get_understander", lambda: calls.append(1) or None)
+    out = brain.handle(conn, "u", "हाँ", NOW, renderer=None)
+    assert out.outcome.intent == "confirm" and calls == []
+
+
+def test_the_page_uses_the_servers_awaiting_signal():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parent.parent / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'const askYes = r.awaiting === "confirm"' in page and 'const askType = r.awaiting === "type"' in page
+
+
+def test_with_something_waiting_the_fallback_is_the_question_again(monkeypatch):
+    """No model, or a refused answer: "phir se bolo" mid-confirmation still gets the question, not generic help."""
+    conn = book()
+    turn(conn, "aaj swiggy se 1400", [("log_entries", {"entries": [{"type": "income", "amount": 1400,
+                                                                    "platform": "Swiggy"}]})],
+         rendering("hi-Latn", "Swiggy se ₹1,400 income. Sahi hai?"), monkeypatch)
+    monkeypatch.setattr(brain, "get_renderer", lambda: None)                  # really no model this time
+    out = brain.handle(conn, "u", "phir se bolo", NOW,
+                       understander=Understander(REGISTRY, FakeProvider([[("help", {})]])), renderer=None)
+    assert out.outcome.reply == "Please confirm: income ₹1,400 from Swiggy. Is that correct?"
+    assert out.reply_user == out.outcome.reply
+
+
+def test_with_nothing_waiting_the_fallback_is_the_help_sentence():
+    out = brain.handle(book(), "u", "kuch bhi", NOW,
+                       understander=Understander(REGISTRY, FakeProvider([[("help", {})]])), renderer=None)
+    assert out.outcome.reply == HELP
+
+
+
+# ================================================================== built from the actions themselves
+def test_every_action_a_rider_can_use_is_described_with_examples():
+    """Adding an action without telling riders how to use it fails here, so guidance cannot drift from the code."""
+    from app.core.actions import REGISTRY
+    for name in REGISTRY.names():
+        spec = REGISTRY.get(name)
+        if name == "help":                       # help IS the conversation; it is not one of the things to ask for
+            continue
+        assert spec.summary and len(spec.examples) >= 2, name
+        assert any(not e.isascii() or " " in e for e in spec.examples), name
+
+
+def test_the_model_receives_every_action_with_its_examples_and_limits():
+    from app.core.actions import REGISTRY
+    facts = conversation.context(Context(book(), "u", NOW))
+    sent = facts["what_the_rider_can_ask"]
+    assert len(sent) == len(REGISTRY.names()) - 1
+    for name in REGISTRY.names():
+        spec = REGISTRY.get(name)
+        if spec.summary:
+            assert {"what": spec.summary, "say_for_example": list(spec.examples),
+                    **({"limits": spec.limits} if spec.limits else {})} in sent
+
+
+def test_the_limits_let_the_model_say_what_is_not_possible():
+    """So "15 tareekh ko kitna kamaya?" or "kitne ghante chalaya?" get an honest no and the nearest thing that works."""
+    text = json.dumps(conversation.context(Context(book(), "u", NOW)), ensure_ascii=False)
+    assert "not a particular date like the 15th" in text and "Hours worked are not tracked yet" in text
+    assert "up to 90 days back" in text and "₹1 to ₹50,000" in text
+
+
+def test_a_new_action_is_described_to_the_model_automatically():
+    from app.core.registry import ActionSpec, Outcome, Registry
+    r = Registry()
+    r.register(ActionSpec("log_hours", "Record hours worked.", {"type": "object", "properties": {}},
+                          lambda ctx, args: Outcome("ok"), summary="Log the hours you worked today.",
+                          examples=("aaj 6 ghante chalaya", "worked 8 hours")))
+    assert r.guide() == [{"what": "Log the hours you worked today.",
+                          "say_for_example": ["aaj 6 ghante chalaya", "worked 8 hours"]}]

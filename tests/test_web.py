@@ -43,7 +43,8 @@ def test_the_page_drives_the_real_endpoints():
 # ---------------------------------------------------------------- the key banner
 def test_status_with_no_keys_says_key_not_set():
     s = client().get("/status").json()
-    assert set(s) == {"model", "speech_to_text", "voice"}
+    assert set(s) == {"notice", "sample_data", "model", "speech_to_text", "voice"}
+    assert s["notice"] is None and s["sample_data"] is False
     assert s["model"] == {"provider": "none", "ready": False,
                           "message": "Model not configured (BRAIN=none): messages cannot be understood."}
     assert s["speech_to_text"]["ready"] is False and "key not set" in s["speech_to_text"]["message"]

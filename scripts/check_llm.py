@@ -1,7 +1,10 @@
-"""Smoke-test each configured model provider with five real calls: does it pick the right action with
+"""Smoke-test the model with eleven real calls: does it pick the right action with
 the right arguments, can it reword a reply without changing a number, after a save does it choose an
 insight from our computed facts without inventing a number, does it pick `analyze` for a question about a
-pattern, and does it explain that analysis using only computed numbers?
+pattern, and does it explain that analysis using only computed numbers? Then suggestions: does it pick
+`suggest` for "kya karun", and from the suggestions found does it choose the one the rider asked about?
+Then the free conversation: does "फिर से बोलो" go to `help` and get the last question repeated, and is
+"petrol ka rate kya hai" answered without an invented price?
 
     uv run python scripts/check_llm.py                    # the provider named in BRAIN
     uv run python scripts/check_llm.py --provider sarvam  # even when BRAIN is not set
@@ -131,6 +134,92 @@ def check(provider) -> bool:
         ok = False
     else:
         print("  [ ok ] explained the analysis, every number is one of the computed facts")
+
+    # A request for advice: the model should choose `suggest`, then pick the suggestion that fits the question.
+    question = "petrol bahut lag raha hai, kya karun"
+    t = time.perf_counter()
+    try:
+        calls = provider.choose_actions(brain.SYSTEM_UNDERSTAND % 3, REGISTRY.tool_definitions(),
+                                        f"Today is 2026-11-30.\n\nThe rider says: {question}")
+    except LlmUnavailableError as exc:
+        print(f"  [FAIL] choose_actions for a request for advice: {exc}")
+        return False
+    ms = int((time.perf_counter() - t) * 1000)
+    print(f"  advice request -> {[(c.name, c.args) for c in calls]}  ({ms} ms)")
+    if calls and calls[0].name == "suggest":
+        print("  [ ok ] picked suggest")
+    else:
+        print("  [FAIL] expected suggest")
+        ok = False
+
+    found = [
+        {"id": "platform_per_day", "topic": "platform", "about": "one app earning clearly more per working day",
+         "amount_at_stake_per_week": 1400, "facts": {"best_platform": "Swiggy", "best_platform_per_working_day": 1010,
+         "other_platform": "Zomato", "other_platform_per_working_day": 544, "difference_per_day": 466}},
+        {"id": "rest_day", "topic": "rest", "about": "the weekday that costs least to take off",
+         "amount_at_stake_per_week": 1060, "facts": {"cheapest_day_to_rest": "Monday", "that_day_average_income": 1070,
+         "best_day": "Sunday", "best_day_average_income": 2132, "difference_per_day": 1062}},
+        {"id": "rising_cost", "topic": "costs", "about": "fuel taking a bigger share of earnings",
+         "amount_at_stake_per_week": 320, "facts": {"cost": "fuel", "spent_last_7_days": 1640,
+         "share_of_earnings_last_7_days_percent": 18, "share_of_earnings_before_percent": 15,
+         "more_than_a_usual_week": 320, "based_on": "the last 7 days against the 21 days before"}},
+    ]
+    facts = {"rider_asked_about": "costs", "recently_given": [], "suggestions": found}
+    choices = {"rising_cost": "Fuel took 18% of your earnings in the last 7 days, up from 15% before: ₹320 more "
+                              "than a usual week. Worth a look.",
+               "platform_per_day": "x", "rest_day": "x"}
+    renderer = brain.Renderer(provider)
+    t = time.perf_counter()
+    reply, language, warnings, chosen = renderer.render_suggestion(choices["rising_cost"], facts, choices, question)
+    ms = int((time.perf_counter() - t) * 1000)
+    print(f"  suggestion -> chose {chosen}: [{language}] {reply}  ({ms} ms)")
+    if warnings:
+        print(f"  [FAIL] the model's suggestion was not used: {warnings}")
+        print(f"         model said: {renderer.last_raw[:600]!r}")
+        ok = False
+    elif chosen != "rising_cost":
+        print(f"  [FAIL] the rider asked about petrol, but the model chose {chosen!r} over the fuel suggestion")
+        ok = False
+    else:
+        print("  [ ok ] chose the suggestion about what was asked, every number is one of its facts")
+
+    # Free conversation: the model answers by itself from the context, with the one number check.
+    from datetime import datetime as _dt
+    from app.core import conversation, db as _db, dates as _dates
+    from app.core.registry import Context
+    conn = _db.connect(":memory:")
+    _db.ensure_user(conn, "check")
+    asked = "Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?"
+    _db.log_message(conn, "check", transcript="aaj swiggy se 1400 aaye aur petrol 250 ka dala",
+                    reply_user_language=asked, reply_english="Please confirm: income ₹1,400 from Swiggy; expense ₹250 on fuel. Is that correct?")
+    ctx = Context(conn, "check", _dt(2026, 11, 30, 18, 0, tzinfo=_dates.IST))
+    for message, want in (("फिर से बोलो", "repeat"), ("petrol ka rate kya hai aaj", "no price")):
+        t = time.perf_counter()
+        try:
+            calls = provider.choose_actions(brain.SYSTEM_UNDERSTAND % 3, REGISTRY.tool_definitions(),
+                                            f"Today is 2026-11-30.\n\nThe rider says: {message}")
+        except LlmUnavailableError as exc:
+            print(f"  [FAIL] choose_actions for {message!r}: {exc}")
+            return False
+        print(f"  {message!r} -> {[(c.name, c.args) for c in calls]}  ({int((time.perf_counter() - t) * 1000)} ms)")
+        if not calls or calls[0].name != "help":
+            print("  [FAIL] expected help (the assistant answers it itself)")
+            ok = False
+        renderer = brain.Renderer(provider)
+        t = time.perf_counter()
+        reply, language, warnings = renderer.render_insight(
+            "I can log your earnings and expenses.", conversation.context(ctx), message,
+            brain.SYSTEM_CONVERSE, max_chars=brain.MAX_CONVERSE_CHARS)
+        print(f"  answer -> [{language}] {reply}  ({int((time.perf_counter() - t) * 1000)} ms)")
+        if warnings:
+            print(f"  [FAIL] the answer was not used: {warnings}")
+            print(f"         model said: {renderer.last_raw[:600]!r}")
+            ok = False
+        elif want == "repeat" and not ("1,400" in reply or "1400" in reply or "१,४००" in reply):
+            print("  [FAIL] asked to repeat, but the last question (₹1,400 and ₹250) was not said again")
+            ok = False
+        else:
+            print(f"  [ ok ] {'repeated the last question' if want == 'repeat' else 'answered without an invented number'}")
     return ok
 
 

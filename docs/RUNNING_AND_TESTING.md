@@ -84,12 +84,89 @@ The container runs as a non-root user and has a healthcheck on `/health`
 - The model is **off**, so a typed or spoken message gets: *"The language model key is not set, so I cannot
   understand messages yet. Yes and no still work."*
 
+## 4b. A public live link (Hugging Face Space)
+
+The free Gradio Space runs Munshi's own web page and API unchanged: `deploy/huggingface/space_app.py` starts
+the FastAPI app on port 7860, the port Spaces expect.
+
+1. Create the Space on huggingface.co (SDK **Gradio**, free CPU), or let the script create it. An existing
+   Space is used as it is; its template `app.py` is replaced. Make a **write** token (Settings, Access
+   Tokens) and log in once:
+   ```bash
+   uv run --with huggingface_hub hf auth login
+   ```
+2. Put a fresh `SARVAM_API_KEY` and `HF_SPACE=<your-hf-name>/<space-name>` in `.env` (or pass
+   `--space`, which also accepts the Space's URL), then check what would be sent:
+   ```bash
+   uv run --with huggingface_hub python scripts/deploy_space.py --dry-run
+   ```
+3. Deploy (sets the Space's settings and uploads the app):
+   ```bash
+   uv run --with huggingface_hub python scripts/deploy_space.py
+   ```
+4. Wait for the build (a few minutes) on `https://huggingface.co/spaces/<your-hf-name>/munshi`, then share
+   the **direct link** the script prints, `https://<your-hf-name>-munshi.hf.space`. Use that one for the
+   microphone: browsers may block it inside the framed page on huggingface.co.
+
+What the script sets on the Space: the key as a **secret** (never uploaded as a file), and as variables
+`BRAIN`, `STT_PROVIDER`, `TTS_PROVIDER` = `sarvam`, plus the demo settings:
+
+| Variable | Default on the Space | What it does |
+|---|---|---|
+| `DEMO_MAX_PER_HOUR` | 20 | messages one visitor may send in an hour; then a polite "try later" (HTTP 429) |
+| `DEMO_MAX_PER_DAY` | 300 | messages all visitors together may send per day; bounds your Sarvam spend |
+| `DEMO_NOTICE` | "Public demo: data resets ..." | a line shown at the top of the page |
+
+All three are off when unset, so local runs are unlimited. Change them in the Space's Settings, Variables.
+
+Things to know: the free Space's disk resets when it restarts, so demo data does not last; a Space that has
+been idle sleeps, and the first visit after that takes a minute or two (open it yourself before judging);
+re-run step 3 after every change you want live.
+
+## 4c. Sample data for demos
+
+With `DEMO_DATA=new_users`, every **new** rider's book starts with four weeks of realistic entries ending
+yesterday: Swiggy and Zomato income (weekends pay most, Mondays least, a day off each week), fuel that rises
+in the last week, food, a bike EMI, a recharge, a repair, a Zomato penalty, weekly Swiggy incentives and
+savings, and a ₹1,500 daily target. So "aaj ka hisaab" (for yesterday), "kaunsa din sabse accha jaata hai"
+and the insight after a save all have something to work with before anything is logged. Today stays
+empty, for live logging.
+
+- The page fills the book on first load and says so, with a **Clear sample data** button; **New rider**
+  starts a new book with a new sample. A new rider's first message through the API or the terminal chat
+  gets one too.
+- Sample rows are tagged (`source = 'demo'` in `transactions` and `targets`), so clearing removes only them.
+- The same rider id always gets the same sample, so a demo can be repeated.
+- On the Hugging Face Space the deploy script turns it on.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `DEMO_DATA` | `off` | `new_users` fills each new rider's book |
+| `DEMO_DATA_DAYS` | 28 | days of samples (1 to 90) |
+| `DEMO_DATA_TARGET` | 1500 | the starting daily target (0 = none) |
+| `DEMO_DATA_PROFILE` | none | a JSON file overriding platforms, amounts, weekday pattern, costs ... |
+
+By hand, for any rider and database, whatever `DEMO_DATA` says:
+```bash
+uv run python scripts/seed_demo.py --show-profile
+```
+```bash
+uv run python scripts/seed_demo.py --user cli --db data/chat.db
+```
+```bash
+uv run python scripts/seed_demo.py --user cli --db data/chat.db --clear
+```
+
 ## 5. Using the web page
 
-1. Type a message such as `aaj swiggy se 1400 aaye aur petrol 250 ka dala`, or press the record button and
-   speak, or upload an audio file.
-2. Munshi reads the entry back and asks you to confirm. Reply `haan` / `yes` to save, `nahi` / `no` to
-   discard. The Haan/Nahi buttons do the same.
+1. Tap the microphone once and say `aaj swiggy se 1400 aaye aur petrol 250 ka dala`. Listening stops by
+   itself about a second after you stop talking (tap again to send sooner). The line above the microphone
+   says what is happening: Listening, Thinking, Speaking.
+2. Munshi reads the entry back out loud and asks "Sahi hai?". With **Hands-free answers** on (the default),
+   the microphone opens again by itself when the reply finishes: just say `haan` to save or `nahi` to
+   discard, with no tap. Saying nothing for about 6 seconds closes it. The Haan/Nahi buttons still work,
+   and tapping while Munshi speaks interrupts it and listens. Typing and uploading are under
+   "Type or upload instead"; a typed message never opens the microphone.
 3. Ask questions: `aaj kitna kamaya`, `is hafte ka kharcha`, `target 1000 set karo`, `target kitna bacha`.
    For the reports: `aaj ka hisaab` (the daily summary), `swiggy se profit kitna hua` (one app's own profit),
    `is hafte kaunsa app zyada deta hai` (profit per app, per working day).
@@ -97,6 +174,14 @@ The container runs as a non-root user and has a healthcheck on `/health`
    Patterns, once a few days are logged: `kaunsa din sabse accha jaata hai`, `kis app se kharche ke baad
    zyada bachta hai`, `paisa kahan jaata hai`, `kaunsa hafta sabse kharab tha`. With too little data the
    reply says so ("Not enough entries ... to compare yet").
+   Suggestions: `kya karun`, `koi tip do`, `petrol kaise kam karun`, `kis din chhutti lun`. Code finds the
+   candidates in the rider's own records (rest day, a rising cost, the target, the app that pays more per
+   day, penalties) and the model picks the one that fits the question. They need about a week of entries;
+   with sample data on, they work at once. Too little data gets "I don't have a suggestion yet".
+   Anything else is answered by the model itself: `phir se bolo` (repeats the last reply; if a "Sahi hai?"
+   was waiting, it is asked again and hands-free listens for the answer), `namaste`, `entry kaise delete karun`,
+   `petrol ka rate kya hai` (it says it only knows your own records). "हाँ" and "नहीं" in Devanagari, and
+   "ஆம்" / "இல்லை" in Tamil, confirm without a model call, like "haan" and "nahi".
 4. Every "haan" that saves money is followed by one insight. To hear each kind: set a target
    (`target 1500 rakho`) and log income below it, then above it; log an expense (`petrol 260`) to hear its
    share of the week's earnings. "Better than your usual day" needs income on three earlier days.
@@ -105,7 +190,12 @@ The container runs as a non-root user and has a healthcheck on `/health`
    With a model configured, the model picks which fact to say, so the wording varies; the fixed sentence
    appears only without a model, or when the model's answer used a number that is not a computed fact (a
    warning starting `insight_not_used` is then in the response and the log).
-5. A voice note is answered with a voice note; typed text is answered with text only.
+5. A voice note is answered with a voice note; typed text is answered with text only. The text reply
+   appears first and the voice follows ("Preparing the voice reply…"), so you read while it is made; a tap
+   then skips it and listens. Each reply shows how long the text and the voice took
+   ("replied in 2.1 s · voice 1.2 s").
+6. The microphone needs https or localhost, and permission once. On the Hugging Face Space use the direct
+   `*.hf.space` link.
 
 Rider identity on the page is a locally stored id. Different ids have separate books.
 
@@ -117,6 +207,7 @@ Rider identity on the page is a locally stored id. Different ids have separate b
 | `GET /health` | liveness: `{"status":"ok"}` |
 | `GET /status` | which services are configured (booleans and names, never a key) |
 | `POST /process` | form fields `user_id`, and `text` or an `audio` file; optional `voice` = `auto` (default), `always`, `never` |
+| `POST /voice` | form fields `user_id`, `message_id` (from `/process`); the voice note of that reply, for that rider only. Cached; not counted against the demo limits. `204` when there is no voice (too long, or the voice service failed) |
 | `POST /speak` | form fields `text`, `language` (e.g. `hi-IN`); returns an OGG/Opus voice note |
 | `GET /docs` | interactive API explorer |
 
@@ -140,7 +231,7 @@ All run from the repository root with `uv run python scripts/<name>.py`.
 
 | Script | What it does |
 |---|---|
-| `check_llm.py` | Five real model calls: picks the right action, rewords a reply without changing a number, after a save chooses an insight from computed facts without inventing a number, picks `analyze` for "kaunsa din sabse accha jaata hai", and explains that analysis using only computed numbers. **Run this first after setting a key.** `--provider sarvam` for one. Exits non-zero on failure. |
+| `check_llm.py` | Eleven real model calls: picks the right action, rewords a reply without changing a number, after a save chooses an insight from computed facts without inventing a number, picks `analyze` for "kaunsa din sabse accha jaata hai", explains that analysis using only computed numbers, picks `suggest` for "petrol bahut lag raha hai, kya karun", and from three suggestions chooses the one about fuel; then "फिर से बोलो" goes to `help` and the last question is repeated, and "petrol ka rate kya hai" is answered without an invented price. **Run this first after setting a key.** `--provider sarvam` for one. Exits non-zero on failure. |
 | `transcribe_cli.py note1.ogg` | Speech-to-text only; prints the transcript and language. |
 | `speak_cli.py "text" --lang hi-IN -o reply` | Text-to-speech; writes `reply.ogg` and `reply.wav`. |
 | `chat_cli.py` | Multi-turn terminal chat so confirmations work. `--debug` shows normalised text; `--fresh` empties the database; `--voice` also writes `data/last_reply.wav`. A path to an audio file sends a voice note. `/quit` leaves. |
@@ -158,7 +249,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (688 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (849 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,
@@ -168,6 +259,24 @@ Test a different Python with `uv run --python 3.13 pytest -q`.
 
 What the tests do **not** prove: that Sarvam's live behaviour matches the mocks (use `check_llm.py`), or that
 the Docker image builds (use section 4).
+
+### Browser tests of the voice page (optional)
+
+`tests/browser/` drives the page in Chromium with a fake microphone: one tap completes a whole
+log-confirm-save conversation by voice; silence sends nothing; hands-free off waits for a tap; typing never
+opens the microphone; it still stops by itself over street noise; no sideways scroll on a phone, light and
+dark. It needs Node with Playwright:
+```bash
+uv run python tests/browser/make_audio.py
+```
+```bash
+uv run python tests/browser/server.py
+```
+(Add `SLOW_VOICE=1.5` in front of the server command to check that the text reply appears before the voice.)
+Then, in a second terminal:
+```bash
+node tests/browser/hands_free.js
+```
 
 ## 9. Measuring accuracy (evaluation)
 

@@ -3,7 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
 from datetime import date
 
-from . import analysis, dates, insights, replies, tools, validate
+from . import analysis, conversation, dates, insights, replies, suggestions, tools, validate
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money
 
@@ -293,6 +293,25 @@ def _analyze_run(ctx: Context, args: dict) -> Outcome:
     return Outcome(reply, intent="analyze", facts=analysis.facts(result, group_by, label), facts_for="analysis")
 
 
+# ------------------------------------------------------------------ suggest
+NO_SUGGESTION = ("I don't have a suggestion yet: I need about a week of your entries to find one. Keep logging, "
+                 "and ask me again.")
+
+
+def _suggest_run(ctx: Context, args: dict) -> Outcome:
+    """Code finds the candidates; the model, when there is one, picks which to give (brain.Renderer)."""
+    topic = args.get("topic") or "any"
+    found = suggestions.candidates(ctx.conn, ctx.user_id, ctx.today)
+    if not found:
+        return Outcome(NO_SUGGESTION, intent="suggest")
+    on_topic = [c for c in found if c.topic == topic]
+    default = (on_topic or found)[0]                  # what is said without a model: on the topic, else most at stake
+    choices = {default.id: default.sentence, **{c.id: c.sentence for c in found}}
+    facts = {"rider_asked_about": topic, "recently_given": suggestions.recently_given(ctx.conn, ctx.user_id)[:3],
+             "suggestions": [c.for_model() for c in found]}
+    return Outcome(default.sentence, intent="suggest", facts=facts, facts_for="suggestion", choices=choices)
+
+
 # ------------------------------------------------------------------ set_target / get_target_progress
 def _target_range_msg() -> str:
     return f"A daily target must be between {fmt_money(validate.TARGET_MIN)} and {fmt_money(validate.TARGET_MAX)}."
@@ -347,7 +366,16 @@ def _progress_run(ctx: Context, args: dict) -> Outcome:
 
 # ------------------------------------------------------------------ help
 def _help_run(ctx: Context, args: dict) -> Outcome:
-    return Outcome(replies.HELP, intent="help")
+    """Anything outside the fixed features. The model answers it itself from the context (brain.SYSTEM_CONVERSE);
+    the fixed help sentence is what is said without a model, or if its answer fails the number check."""
+    fallback = replies.HELP
+    if tools.get_pending(ctx.conn, ctx.user_id, ctx.now):
+        # Something waits for a yes: the safest thing to say, with no model or a refused answer, is the question again.
+        last = ctx.conn.execute("SELECT reply_english FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                                (ctx.user_id,)).fetchone()
+        if last and last["reply_english"]:
+            fallback = last["reply_english"]
+    return Outcome(fallback, intent="help", facts=conversation.context(ctx), facts_for="conversation")
 
 
 # ------------------------------------------------------------------ registry
@@ -381,17 +409,29 @@ def build_registry() -> Registry:
                                 "still waiting for confirmation; then send the full corrected list. Leave it out "
                                 "when the rider adds something new: it is added to what is waiting"}},
          "required": ["entries"], "additionalProperties": False},
-        _log_run, read_only=False, commit=_log_commit))
+        _log_run, read_only=False, commit=_log_commit,
+        summary="Log money earned, spent or saved, several amounts at once, for today or a past day up to 90 days back. "
+                "Munshi reads it back and saves it only after the rider says yes; if it is unclear whether money came "
+                "in or went out, it asks.",
+        examples=("aaj Swiggy se 1400 aaye aur petrol 250 ka dala", "kal Zomato se 900 mile", "200 bachaye",
+                  "Got 1400 from Uber, spent 60 on tea"),
+        limits="Each amount from ₹1 to ₹50,000."))
     r.register(ActionSpec(
         "correct_entry", "Change the amount, category, platform or type of the most recent SAVED entry. Needs confirmation.",
         {"type": "object", "properties": {
             "amount": {"type": "number"}, "category": {"type": "string", "enum": CATEGORIES},
             "platform": {"type": "string", "enum": PLATFORMS}, "type": {"type": "string", "enum": ["income", "expense", "saving"]}},
          "additionalProperties": False},
-        _correct_run, read_only=False, commit=_correct_commit))
+        _correct_run, read_only=False, commit=_correct_commit,
+        summary="Change the amount, category, app or type of the last saved entry, after a yes.",
+        examples=("250 nahi 300 tha", "woh Zomato tha, Swiggy nahi", "that was income, not an expense"),
+        limits="Only the last saved entry."))
     r.register(ActionSpec(
         "delete_entry", "Delete the most recent saved entry. Needs confirmation.",
-        {"type": "object", "properties": {}, "additionalProperties": False}, _delete_run, read_only=False, commit=_delete_commit))
+        {"type": "object", "properties": {}, "additionalProperties": False}, _delete_run, read_only=False, commit=_delete_commit,
+        summary="Delete the last saved entry, after a yes.",
+        examples=("last entry delete karo", "pichli entry hatao", "undo"),
+        limits="Only the last saved entry."))
     r.register(ActionSpec(
         "query_summary", "Answer a question about the user's own money for a period (which app or day is BEST is `analyze`). kind=summary is the full report (use it for "
         "'aaj ka hisaab', 'how was my day'); platform_breakdown compares profit per app; profit or summary with a "
@@ -400,7 +440,13 @@ def build_registry() -> Registry:
             "kind": {"type": "string", "enum": _QUERY_KINDS}, "period": {"type": "string", "enum": _PERIODS},
             "category": {"type": ["string", "null"], "enum": CATEGORIES + [None]},
             "platform": {"type": ["string", "null"], "enum": PLATFORMS + [None]}},
-         "required": ["kind"], "additionalProperties": False}, _query_run))
+         "required": ["kind"], "additionalProperties": False}, _query_run,
+        summary="Totals of the rider's own money: earnings (by app, or incentives), spending (by category or app), "
+                "profit, savings, each app's own profit, or the full daily summary. For today, yesterday, this or "
+                "last week, this or last month, the last 30 days, or overall.",
+        examples=("aaj ka hisaab", "is hafte kitna kamaya", "pichhle mahine petrol pe kitna kharcha hua",
+                  "Swiggy se profit kitna hua", "har app ka profit batao"),
+        limits="Named periods only, not a particular date like the 15th. Hours worked are not tracked yet."))
     r.register(ActionSpec(
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost or week is highest or "
         "lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', 'where does "
@@ -412,18 +458,41 @@ def build_registry() -> Registry:
             "measure": {"type": "string", "enum": analysis.MEASURES,
                         "description": "what to compare; leave out for income (costs for category)"},
             "period": {"type": "string", "enum": _PERIODS, "description": "leave out for the last 30 days"}},
-         "required": ["group_by"], "additionalProperties": False}, _analyze_run))
+         "required": ["group_by"], "additionalProperties": False}, _analyze_run,
+        summary="Patterns in the rider's own money: which weekday, app, kind of cost or week is highest or lowest.",
+        examples=("kaunsa din sabse accha jaata hai", "kis app se kharche ke baad zyada bachta hai",
+                  "paisa kahan jaata hai", "kaunsa hafta sabse kharab tha"),
+        limits="Needs a few days of entries; looks at the last 30 days unless asked otherwise."))
+    r.register(ActionSpec(
+        "suggest", "Give the user one suggestion about their own money, found in their records: when to take a day "
+        "off, a cost that is rising, whether their target fits, which app pays more per day, penalties. Use for "
+        "'koi suggestion do', 'kya karun', 'paise kaise bachaun', 'petrol kaise kam karun', 'any tips'.",
+        {"type": "object", "properties": {
+            "topic": {"type": "string", "enum": suggestions.TOPICS,
+                      "description": "what they asked about; leave out (or any) for a general request"}},
+         "additionalProperties": False}, _suggest_run,
+        summary="One suggestion from the rider's own records: the cheapest day to take off, a cost that is rising, "
+                "whether the daily target fits, which app pays more per day, penalties adding up.",
+        examples=("kya karun", "koi tip do", "petrol kaise kam karun", "kis din chhutti lun"),
+        limits="Needs about a week of entries."))
     r.register(ActionSpec(
         "set_target", "Set or change the user's daily INCOME target in rupees (100 to 50000; out-of-range values get a friendly refusal). Needs confirmation.",
         {"type": "object", "properties": {"amount": {"type": "number"}},
          "required": ["amount"], "additionalProperties": False},
-        _set_target_run, read_only=False, commit=_set_target_commit))
+        _set_target_run, read_only=False, commit=_set_target_commit,
+        summary="Set or change the daily income target, after a yes.",
+        examples=("target 1500 rakho", "roz 2000 kamana hai", "set my daily target to 1800"),
+        limits="From ₹100 to ₹50,000 a day."))
     r.register(ActionSpec(
         "get_target_progress", "Say how today's (or yesterday's) income compares with the daily target, plus the streak.",
         {"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}},
-         "additionalProperties": False}, _progress_run))
+         "additionalProperties": False}, _progress_run,
+        summary="How today's or yesterday's income compares with the daily target, and the streak of days it was met.",
+        examples=("target kitna bacha", "kal target poora hua kya")))
     r.register(ActionSpec(
-        "help", "Explain what the assistant can do. Use for greetings and unclear requests.",
+        "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
+        "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "
+        "unclear messages, and questions outside the rider's own money.",
         {"type": "object", "properties": {}, "additionalProperties": False}, _help_run))
     return r
 
