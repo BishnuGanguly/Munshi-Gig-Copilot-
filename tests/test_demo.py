@@ -175,6 +175,14 @@ def test_the_entry_point_serves_on_the_space_port():
     assert '"PORT", "7860"' in text and "from app.main import app" in text
 
 
+def test_the_entry_point_starts_on_zero_gpu_hardware():
+    """Regression: on ZeroGPU the Space was stopped ("No @spaces.GPU function detected during startup"). A
+    placeholder is declared when the `spaces` package is present; elsewhere it is skipped."""
+    text = (ROOT / "deploy" / "huggingface" / "space_app.py").read_text()
+    assert "@spaces.GPU" in text and "except ImportError" in text
+    assert text.index("@spaces.GPU") < text.index("from app.main import app")
+
+
 def test_the_direct_link():
     assert load_deploy().direct_url("Bishnu/Munshi_Demo") == "https://bishnu-munshi-demo.hf.space"
 
