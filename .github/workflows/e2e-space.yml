@@ -25,3 +25,16 @@ jobs:
           echo "::error::The Space did not answer /health within 5 minutes"; exit 1
       - name: End-to-end test
         run: uv run python scripts/e2e_http.py --url https://bishnuganguly-munshi-gig-copilot.hf.space
+      - name: Speech to text with a real voice
+        run: |
+          URL=https://bishnuganguly-munshi-gig-copilot.hf.space
+          curl -s -f -o said.ogg -F "text=Aaj Swiggy se chaudah sau aaye aur petrol pe dhai sau kharch kiye" -F "language=hi-IN" $URL/speak
+          ls -l said.ogg
+          echo "--- a clean clip"
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=e2e-stt-1 -F voice=never -F "audio=@said.ogg;filename=voice.ogg" $URL/process
+          echo "--- the same clip in a webm container, as Chrome records"
+          ffmpeg -loglevel error -i said.ogg -c:a libopus said.webm
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=e2e-stt-2 -F voice=never -F "audio=@said.webm;filename=voice.webm" $URL/process
+          echo "--- with 40 seconds of quiet room noise after it, as a long listen sends"
+          ffmpeg -loglevel error -i said.ogg -f lavfi -t 40 -i "anoisesrc=a=0.01:c=pink:r=48000" -filter_complex "[0:a]aresample=48000,aformat=channel_layouts=mono[a];[1:a]aformat=channel_layouts=mono[b];[a][b]concat=n=2:v=0:a=1" -c:a libopus long.webm
+          curl -s -w "\nHTTP %{http_code}\n" -F user_id=e2e-stt-3 -F voice=never -F "audio=@long.webm;filename=voice.webm" $URL/process
