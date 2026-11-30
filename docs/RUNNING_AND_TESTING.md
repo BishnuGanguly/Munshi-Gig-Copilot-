@@ -136,6 +136,9 @@ savings, and a ₹1,500 daily target. So "aaj ka hisaab" (for yesterday), "kauns
 and the insight after a save all have something to work with before anything is logged. Today stays
 empty, for live logging.
 
+- There are four sample riders — Ravi (Swiggy and Zomato, petrol scooter, Bengaluru), Imran (Blinkit and Zepto,
+  electric scooter, Delhi), Suresh (Rapido and Uber bike taxi, Hyderabad) and Lakshmi (Uber and Ola cab, CNG,
+  Chennai) — each with their own apps, earnings, costs, EMI and target; the page names the rider.
 - The page fills the book on first load and says so, with a **Clear sample data** button; **New rider**
   starts a new book with a new sample. A new rider's first message through the API or the terminal chat
   gets one too.
@@ -299,7 +302,7 @@ uv run pytest -k "confirm" -q           # by name
 uv run pytest -x -q                     # stop at the first failure
 ```
 
-The suite (912 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
+The suite (924 tests at the time of writing) is isolated from your `.env`: `tests/conftest.py` forces mock
 speech and voice and `BRAIN=none`, so it never calls a real service and never spends money. It covers audio
 handling, spoken-amount and script normalisation, every action and confirmation flow, the model guards
 (invented numbers, unknown actions, another rider's id), provider configuration and failover, migrations,

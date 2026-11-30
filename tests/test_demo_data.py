@@ -25,15 +25,18 @@ def fresh(user="rider"):
     return conn
 
 
+RAVI = demo_data.PERSONAS[0]          # the shape tests below describe Ravi's book; other riders are tested further down
+
+
 def seeded(user="rider", profile=None):
     conn = fresh(user)
-    demo_data.seed(conn, user, TODAY, profile)
+    demo_data.seed(conn, user, TODAY, profile or RAVI)
     return conn
 
 
 # ================================================================== the generator
 def test_the_sample_covers_the_days_before_today_and_never_today():
-    rows, target, first = demo_data.generate("rider", TODAY)
+    rows, target, first = demo_data.generate("rider", TODAY, RAVI)
     days = sorted({r[4] for r in rows})
     assert first == TODAY - timedelta(days=28) and days[0] == first.isoformat()
     assert days[-1] == (TODAY - timedelta(days=1)).isoformat() and TODAY.isoformat() not in days
@@ -131,8 +134,8 @@ def test_logging_today_on_top_of_the_sample_gives_a_usual_day_comparison():
 # ================================================================== writing, tagging, clearing
 def test_seeding_happens_once_and_is_tagged():
     conn = fresh()
-    n = demo_data.seed(conn, "rider", TODAY)
-    assert n > 50 and demo_data.seed(conn, "rider", TODAY) == 0
+    n = demo_data.seed(conn, "rider", TODAY, RAVI)
+    assert n > 50 and demo_data.seed(conn, "rider", TODAY, RAVI) == 0
     sources = {r[0] for r in conn.execute("SELECT source FROM transactions")}
     assert sources == {"demo"}
     assert conn.execute("SELECT source, amount FROM targets").fetchall()[0][:] == ("demo", 1500)
@@ -286,7 +289,7 @@ def run_script(monkeypatch, capsys, *args):
 def test_the_script_seeds_and_clears_a_chosen_rider(monkeypatch, capsys, tmp_path):
     path = str(tmp_path / "m.db")
     code, out = run_script(monkeypatch, capsys, "--user", "cli", "--db", path, "--days", "21", "--target", "2000")
-    assert code == 0 and "sample entries for cli over 21 days" in out and "target ₹2,000" in out
+    assert code == 0 and "sample entries for cli (" in out and "over 21 days" in out and "target ₹2,000" in out
     code, out = run_script(monkeypatch, capsys, "--user", "cli", "--db", path)
     assert code == 1 and "already has sample entries" in out
     code, out = run_script(monkeypatch, capsys, "--user", "cli", "--db", path, "--clear")
@@ -303,3 +306,64 @@ def test_migration_6_adds_the_source_column():
     for table in ("transactions", "targets"):
         assert "source" in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
     assert db.SCHEMA_VERSION == 6
+
+
+
+# ================================================================== different riders
+def test_new_riders_get_different_people():
+    names = {demo_data.persona_for(f"web-{i}").name for i in range(40)}
+    assert names == {p.name for p in demo_data.PERSONAS} and len(names) == 4
+
+
+def test_the_same_rider_is_always_the_same_person():
+    assert demo_data.persona_for("web-abc") is demo_data.persona_for("web-abc")
+
+
+@pytest.mark.parametrize("persona", demo_data.PERSONAS, ids=lambda p: p.name)
+def test_every_rider_is_valid_and_their_book_has_something_to_say(persona):
+    persona.check()
+    conn = fresh("x")
+    demo_data.seed(conn, "x", TODAY, persona)
+    s = tools.get_summary(conn, "x", None, None)
+    assert set(s["income_by_platform"]) == set(persona.platforms)
+    assert analysis.analyze(conn, "x", "platform", "income", None, None)["rows"][0]["name"] == list(persona.platforms)[0]
+    from app.core import suggestions
+    assert len(suggestions.candidates(conn, "x", TODAY)) >= 3
+    assert tools.get_target(conn, "x", TODAY) == persona.target
+
+
+def test_riders_really_differ():
+    apps = {tuple(p.platforms) for p in demo_data.PERSONAS}
+    assert len(apps) == len(demo_data.PERSONAS)
+    assert len({p.target for p in demo_data.PERSONAS}) == len(demo_data.PERSONAS)
+
+
+def test_the_page_is_told_who_the_rider_is(monkeypatch):
+    c = client(monkeypatch)
+    r = c.post("/demo/start", data={"user_id": "web-7"}).json()
+    rider = demo_data.persona_for("web-7")
+    assert r["rider"] == {"name": rider.name, "about": rider.about}
+    apps = {row[0] for row in c.app.state.db.execute(
+        "SELECT DISTINCT platform FROM transactions WHERE user_id = 'web-7' AND type = 'income'")}
+    assert apps == set(rider.platforms)
+
+
+def test_a_profile_file_still_applies_to_everyone(monkeypatch, tmp_path):
+    f = tmp_path / "p.json"
+    f.write_text(json.dumps({"name": "Test", "platforms": {"Porter": [500, 900]}, "penalties": {},
+                             "weekly_incentive": {}}))
+    monkeypatch.setenv("DEMO_DATA_PROFILE", str(f))
+    assert demo_data.profile_from_env("web-1").name == demo_data.profile_from_env("web-2").name == "Test"
+
+
+def test_the_page_can_pick_a_different_rider(monkeypatch):
+    """The page's "New rider" skips ids that map to the same person; it mirrors this mapping (SHA-256 of the id,
+    modulo the number of riders), so the server reports which rider this is and how many there are."""
+    import hashlib
+    c = client(monkeypatch)
+    r = c.post("/demo/start", data={"user_id": "web-42"}).json()
+    expected = int(hashlib.sha256(b"web-42").hexdigest(), 16) % len(demo_data.PERSONAS)
+    assert (r["rider_index"], r["rider_count"]) == (expected, 4)
+    assert demo_data.PERSONAS[r["rider_index"]].name == r["rider"]["name"]
+    page = (ROOT / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'crypto.subtle.digest("SHA-256"' in page and "% BigInt(count)" in page

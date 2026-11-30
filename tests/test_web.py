@@ -151,3 +151,20 @@ def test_a_slow_request_does_not_hold_up_another(tmp_path, monkeypatch):
     took, rs = asyncio.run(both())
     assert all(r.status_code == 200 for r in rs)
     assert took < 0.9, f"two 0.5 s requests took {took:.2f} s: they ran one after the other"
+
+
+def test_today_strip_figures():
+    c = client()
+    assert c.get("/today", params={"user_id": "nobody"}).json() == {"income": 0.0, "expense": 0.0, "kept": 0.0,
+                                                                     "target": None}
+    from app.core import tools
+    from app.core.dates import now_ist
+    conn, day = c.app.state.db, now_ist().date()
+    from app.core import db as _db
+    _db.ensure_user(conn, "r")
+    tools.add_transaction(conn, "r", "income", 1400, "earnings", "Swiggy", day.isoformat())
+    tools.add_transaction(conn, "r", "expense", 250, "fuel", None, day.isoformat())
+    tools.set_target(conn, "r", 1500, day)
+    assert c.get("/today", params={"user_id": "r"}).json() == {"income": 1400.0, "expense": 250.0, "kept": 1150.0,
+                                                               "target": 1500.0, "target_percent": 93}
+    assert c.get("/today", params={"user_id": "someone-else"}).json()["income"] == 0.0

@@ -26,6 +26,8 @@ SOURCE = "demo"
 
 @dataclass
 class Profile:
+    name: str = "Ravi"                      # who this sample book belongs to, shown on the page
+    about: str = "Swiggy and Zomato delivery rider · petrol scooter · Bengaluru"
     days: int = 28
     target: float = 1500
     # Income per working day from each platform: a (low, high) range in rupees, before the weekday factor.
@@ -56,12 +58,43 @@ class Profile:
         return self
 
 
+# Different riders, so "New rider" on the page brings a genuinely different book: other apps, earnings,
+# vehicle, costs and target. Every one keeps the same weekly rhythm (weekends best, Mondays least), a rising
+# fuel or charging cost in the last week and a day off a week, so the summaries, patterns and suggestions all
+# have something to say.
+PERSONAS: list[Profile] = [
+    Profile(),
+    Profile(name="Imran", about="Blinkit and Zepto quick-commerce rider · electric scooter · Delhi",
+            target=1300, platforms={"Blinkit": [650, 1000], "Zepto": [300, 600]},
+            fuel_per_day=[60, 95],                                  # charging the scooter
+            weekly_incentive={"Blinkit": [250, 500]}, penalties={"Zepto": [100, 150]},
+            one_off_costs=[["recharge", 249], ["rent", 1800], ["repair", 400]], weekly_saving=150),
+    Profile(name="Suresh", about="Rapido and Uber bike-taxi rider · petrol bike · Hyderabad",
+            target=1200, platforms={"Rapido": [600, 1000], "Uber": [250, 550]},
+            fuel_per_day=[150, 220], weekly_incentive={"Rapido": [200, 450]}, penalties={"Uber": [100, 120]},
+            one_off_costs=[["recharge", 299], ["emi", 2800], ["repair", 550]], weekly_saving=100),
+    Profile(name="Lakshmi", about="Uber and Ola cab driver · CNG car · Chennai",
+            target=2800, platforms={"Uber": [1400, 2300], "Ola": [700, 1300]},
+            fuel_per_day=[450, 650], food=[60, 150], weekly_incentive={"Uber": [500, 900]},
+            penalties={"Ola": [100, 200]},
+            one_off_costs=[["recharge", 399], ["emi", 11000], ["repair", 1500]], weekly_saving=500),
+]
+
+
+def persona_for(user_id: str) -> Profile:
+    """The sample rider for this id: always the same one for the same id, spread evenly across ids."""
+    import hashlib
+    return PERSONAS[int(hashlib.sha256(user_id.encode()).hexdigest(), 16) % len(PERSONAS)]
+
+
 def enabled() -> bool:
     return os.getenv("DEMO_DATA", "off").strip().lower() in ("new_users", "on", "true", "1")
 
 
-def profile_from_env() -> Profile:
-    data: dict = {}
+def profile_from_env(user_id: str | None = None) -> Profile:
+    """The profile to seed with: a JSON file (DEMO_DATA_PROFILE) for everyone if set, otherwise this rider's
+    persona (or the first, without a rider); DEMO_DATA_DAYS and DEMO_DATA_TARGET then override."""
+    from dataclasses import replace
     path = os.getenv("DEMO_DATA_PROFILE", "").strip()
     if path:
         with open(path, encoding="utf-8") as f:
@@ -70,17 +103,21 @@ def profile_from_env() -> Profile:
         unknown = set(data) - known
         if unknown:
             raise ValueError(f"DEMO_DATA_PROFILE has unknown fields: {', '.join(sorted(unknown))}")
+        profile = Profile(**data)
+    else:
+        profile = persona_for(user_id) if user_id else PERSONAS[0]
+    overrides: dict = {}                       # none set: the persona itself is returned (the page matches on it)
     if os.getenv("DEMO_DATA_DAYS"):
-        data["days"] = int(os.getenv("DEMO_DATA_DAYS"))
+        overrides["days"] = int(os.getenv("DEMO_DATA_DAYS"))
     if os.getenv("DEMO_DATA_TARGET"):
-        data["target"] = float(os.getenv("DEMO_DATA_TARGET"))
-    return Profile(**data).check()
+        overrides["target"] = float(os.getenv("DEMO_DATA_TARGET"))
+    return replace(profile, **overrides).check() if overrides else profile.check()
 
 
 def generate(user_id: str, today: date, profile: Profile | None = None) -> tuple[list[tuple], float | None, date]:
     """The sample entries for one rider: [(type, amount, category, platform, day_iso)], the target, its start.
     Pure: nothing is written."""
-    p = profile or Profile()
+    p = profile or persona_for(user_id)
     rng = random.Random(f"munshi-demo:{user_id}")
     first = today - timedelta(days=p.days)
     last_week_from = today - timedelta(days=7)
@@ -155,7 +192,7 @@ def for_new_user(conn, user_id: str, created: bool, today: date) -> int:
     """Fill a just-created rider's book when DEMO_DATA is on. Returns how many entries were added."""
     if not (created and enabled()):
         return 0
-    return seed(conn, user_id, today, profile_from_env())
+    return seed(conn, user_id, today, profile_from_env(user_id))
 
 
 def describe(profile: Profile) -> dict:

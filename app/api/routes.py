@@ -111,6 +111,21 @@ def voice(request: Request, user_id: str = Form(...), message_id: int = Form(...
     return Response(content=audio, media_type=VOICE_MEDIA[format])
 
 
+@router.get("/today")
+def today(request: Request, user_id: str) -> dict:
+    """Today's figures for the strip at the top of the page: earned, spent, kept, and the target. Computed
+    from the rider's own entries (SQL, no model); refreshed by the page after every reply."""
+    from app.core import tools
+    day = now_ist().date()
+    with request_db(request.app) as conn:
+        s = tools.get_summary(conn, user_id, day, day)
+        target = tools.get_target(conn, user_id, day)
+    out = {"income": s["income"], "expense": s["expense"], "kept": s["profit"], "target": target}
+    if target:
+        out["target_percent"] = min(100, round(100 * s["income"] / target))
+    return out
+
+
 @router.post("/demo/start")
 def demo_start(request: Request, user_id: str = Form(...)) -> dict:
     """Called by the page on load: with DEMO_DATA on, a new rider's book is filled with sample entries.
@@ -124,8 +139,12 @@ def demo_start(request: Request, user_id: str = Form(...)) -> dict:
             if blocked:
                 raise HTTPException(status_code=429, detail=blocked)
         added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
+        rider = demo_data.profile_from_env(user_id)
         return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,
-                "days": demo_data.profile_from_env().days}
+                "days": rider.days, "rider": {"name": rider.name, "about": rider.about},
+                # which of the sample riders this is, so the page's "New rider" can pick a different person
+                "rider_index": next((i for i, p in enumerate(demo_data.PERSONAS) if p is rider), None),
+                "rider_count": len(demo_data.PERSONAS)}
 
 
 @router.post("/demo/clear")
