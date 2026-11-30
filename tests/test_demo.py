@@ -172,7 +172,7 @@ def test_requirements_can_be_read_without_tomllib(monkeypatch):
 
 def test_the_entry_point_serves_on_the_space_port():
     text = (ROOT / "deploy" / "huggingface" / "space_app.py").read_text()
-    assert '"PORT", "7860"' in text and "from app.main import app" in text
+    assert '"PORT", "7860"' in text and "from app.main import app as munshi" in text
 
 
 def test_the_entry_point_starts_on_zero_gpu_hardware():
@@ -180,7 +180,10 @@ def test_the_entry_point_starts_on_zero_gpu_hardware():
     placeholder is declared when the `spaces` package is present; elsewhere it is skipped."""
     text = (ROOT / "deploy" / "huggingface" / "space_app.py").read_text()
     assert "@spaces.GPU" in text and "except ImportError" in text
-    assert text.index("@spaces.GPU") < text.index("from app.main import app")
+    # ZeroGPU waits for a startup report, which Gradio's server sends; Munshi's FastAPI app is wrapped in the
+    # middleware that sends it (a decorated function alone was not enough: the Space was still stopped).
+    assert "app = ZeroGPUMiddleware(munshi) if ZeroGPUMiddleware else munshi" in text
+    assert 'uvicorn.run(app,' in text
 
 
 def test_the_direct_link():
