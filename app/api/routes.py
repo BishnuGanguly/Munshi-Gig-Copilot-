@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from app import pipeline
 from app.core import db, demo_data
 from app.core.dates import now_ist
-from app.limits import visitor_of
+from app.limits import SAMPLES, visitor_of
 from app.status import status as service_status
 from app.audio import to_voice_note
 from app.tts import get_tts
@@ -129,15 +129,15 @@ def today(request: Request, user_id: str) -> dict:
 @router.post("/demo/start")
 def demo_start(request: Request, user_id: str = Form(...)) -> dict:
     """Called by the page on load: with DEMO_DATA on, a new rider's book is filled with sample entries.
-    Counted against the demo limits only when a new book is made."""
+    Only a new book counts, and against its own limit (DEMO_MAX_SAMPLES_PER_HOUR), never against messages:
+    clicking "New rider" many times must not stop the visitor from talking to Munshi."""
     if not demo_data.enabled():
         return {"enabled": False, "sample": False, "added": 0}
     with request_db(request.app) as conn:
         new = conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None
         if new:
-            blocked = request.app.state.limiter.check(visitor_of(request))
-            if blocked:
-                raise HTTPException(status_code=429, detail=blocked)
+            if request.app.state.sample_limiter.check(visitor_of(request)):
+                raise HTTPException(status_code=429, detail=SAMPLES)
         added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
         rider = demo_data.profile_from_env(user_id)
         return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,

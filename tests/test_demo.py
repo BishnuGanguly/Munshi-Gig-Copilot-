@@ -215,7 +215,7 @@ def test_deploy_sets_the_key_as_a_secret_and_never_prints_it(monkeypatch, capsys
     secrets = [c[1] for c in api.calls if c[0] == "add_space_secret"]
     assert secrets == [("me/munshi", "SARVAM_API_KEY", "sk_live_SECRET_123")]
     variables = {c[1][1]: c[1][2] for c in api.calls if c[0] == "add_space_variable"}
-    assert variables["BRAIN"] == "sarvam" and variables["DEMO_MAX_PER_HOUR"] == "20" and "SARVAM_API_KEY" not in variables
+    assert variables["BRAIN"] == "sarvam" and variables["DEMO_MAX_PER_HOUR"] == "120" and variables["DEMO_MAX_SAMPLES_PER_HOUR"] == "60" and "SARVAM_API_KEY" not in variables
     assert "https://me-munshi.hf.space" in out
 
 

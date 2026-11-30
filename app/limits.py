@@ -1,7 +1,10 @@
 """Limits for a public demo, so a shared link cannot run up the speech, voice and model bill.
 
-    DEMO_MAX_PER_HOUR=20     messages one visitor may send in any hour (0 = no limit, the default)
+    DEMO_MAX_PER_HOUR=120    messages one visitor may send in any hour (0 = no limit, the default)
     DEMO_MAX_PER_DAY=300     messages everyone together may send per day, IST (0 = no limit)
+    DEMO_MAX_SAMPLES_PER_HOUR=60   new sample books ("New rider") one visitor may make in an hour (0 = no limit).
+                             Counted apart from messages: a sample book costs no speech or model call, so trying
+                             riders must never use up the messages a visitor came to send.
 
 Kept in memory: a restart clears the counts, which is fine for a demo. A visitor is told apart by IP address
 (the first X-Forwarded-For entry behind a proxy such as Hugging Face's). That can be spoofed, which is why the
@@ -14,6 +17,8 @@ from collections import deque
 
 from app.core.dates import now_ist
 
+SAMPLES = ("You have tried many new riders in the last hour. Please carry on with this one, or try again "
+           "a little later.")
 HOURLY = ("This is a public demo, and you have sent the most messages allowed in an hour. "
           "Please try again a little later.")
 DAILY = ("The public demo has reached today's message limit. Please try again tomorrow, or run Munshi "
@@ -37,6 +42,14 @@ class Limiter:
             except ValueError:
                 return 0
         return cls(num("DEMO_MAX_PER_HOUR"), num("DEMO_MAX_PER_DAY"))
+
+    @classmethod
+    def samples_from_env(cls) -> "Limiter":
+        try:
+            per_hour = max(0, int(os.getenv("DEMO_MAX_SAMPLES_PER_HOUR", "0") or 0))
+        except ValueError:
+            per_hour = 0
+        return cls(per_hour=per_hour)
 
     @property
     def active(self) -> bool:
