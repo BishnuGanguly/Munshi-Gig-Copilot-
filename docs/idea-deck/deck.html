@@ -60,6 +60,8 @@
   .title-slide .tagline { font-size: 34px; font-weight: 600; margin-top: 10px; color: #fff; }
   .title-slide .sub { font-size: 22px; margin-top: 26px; color: #d6efea; max-width: 860px; line-height: 1.45; }
   .title-slide .foot { color: #bfe6df; }
+  .shots { position: absolute; right: 56px; top: 64px; display: flex; gap: 14px; }
+  .shots img { width: 236px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
   .shot { position: absolute; right: 72px; top: 56px; width: 300px; border-radius: 22px; border: 1px solid var(--line);
           box-shadow: 0 12px 30px rgba(0,0,0,.14); }
   .check { color: var(--brand); font-weight: 700; } .cross { color: var(--accent); font-weight: 700; }
@@ -140,16 +142,19 @@
 
 <section class="slide">
   <div class="kicker">The solution</div>
-  <h1 style="max-width:780px">One tap. Speak. Hear back what you really kept.</h1>
-  <div style="display:flex; flex-direction:column; gap:10px; margin-top:26px; max-width:760px">
+  <h1 style="max-width:640px">One tap. Speak. Hear back what you really kept.</h1>
+  <div style="display:flex; flex-direction:column; gap:10px; margin-top:26px; max-width:620px">
     <div class="bubble you"><div class="who">Rider</div>aaj Swiggy se 1400 aaye aur petrol 250 ka dala</div>
     <div class="bubble munshi"><div class="who">Munshi, out loud</div>Swiggy se ₹1,400 income, petrol ₹250 kharcha. Sahi hai?</div>
     <div class="bubble you"><div class="who">Rider, no tap: Munshi is already listening</div>haan</div>
     <div class="bubble munshi"><div class="who">Munshi, out loud</div>Save ho gaya. Kharche ke baad ₹1,150 bache. ₹1,500 ke target ke liye ₹100 aur.</div>
   </div>
-  <p class="small muted" style="margin-top:20px; max-width:760px">Speak in Hindi, Hinglish, English, Tamil or another
+  <p class="small muted" style="margin-top:20px; max-width:620px">Speak in Hindi, Hinglish, English, Tamil or another
     Indian language. Nothing is saved without a yes. Every answer comes back as a voice note.</p>
-  <img class="shot" src="assets/hands-free.png" alt="Munshi listening for the rider's answer">
+  <div class="shots">
+    <img src="assets/today.png" alt="Today strip: earned, spent, really kept, daily target">
+    <img src="assets/saved.png" alt="Munshi's spoken reply after the rider said haan">
+  </div>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>4</span></div>
 </section>
 
@@ -210,7 +215,7 @@
       </ul>
     </div>
   </div>
-  <p class="small muted" style="margin-top:14px">Built and tested today: 9 checked actions · 892 automated tests · 59
+  <p class="small muted" style="margin-top:14px">Built and tested today: 9 checked actions · 926 automated tests · 59
     labelled messages in 4 languages · live demo</p>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>6</span></div>
 </section>
@@ -291,11 +296,11 @@
   <table class="tight" style="margin-top:14px">
     <tr><th style="width:19%">Dependency</th><th style="width:20%">Cost (list price)</th><th style="width:25%">Risk</th><th>Mitigation</th></tr>
     <tr><td><b>Sarvam speech-to-text</b></td><td>₹0.49 a minute</td><td>Single vendor; accuracy in traffic noise</td>
-      <td>Provider interface in code; every entry read back and saved only after "haan"</td></tr>
+      <td>Provider interface in code; every entry read back and saved only after "haan"; exploring local speech-to-text</td></tr>
     <tr><td><b>Sarvam language model</b></td><td>~₹15 / ₹60 per million tokens in / out <span class="tiny">(third-party figure, to verify)</span></td>
       <td>Price not yet confirmed; latency; answer-format drift</td><td>Fixed fallback sentences; configurable token budgets; any provider behind one interface</td></tr>
     <tr><td><b>Sarvam text-to-speech</b></td><td>₹3 per 1,000 characters</td><td><b>Largest cost per rider</b></td>
-      <td>Shorter spoken replies; common phrases cached or spoken on the phone</td></tr>
+      <td>Exploring local text-to-speech for common replies; shorter, cached replies</td></tr>
     <tr><td><b>Mobile platform</b> (Android first)</td><td>Free; one-time store fee</td><td>Limits on background listening; battery savers closing the app</td>
       <td>Foreground service with a visible notification; headset button; on-device wake word</td></tr>
     <tr><td><b>Hosting and network</b></td><td>Free demo now; a small cloud server for the pilot</td><td>Dead zones in basements and lifts</td>
@@ -305,7 +310,7 @@
     <div class="card accent" style="padding:16px 20px">
       <p class="small"><b>Cost per active rider: about ₹110 a month at list prices</b> (10 voice exchanges a day:
         speech ₹10, voice replies ₹81, model ~₹20). <b>Target about ₹50</b>, about 0.2% of a rider's monthly gross:
-        yes/no recognised on the phone, shorter and cached replies, volume pricing.</p>
+        local speech-to-text and text-to-speech where quality allows, yes/no on the phone, cached replies, volume pricing.</p>
     </div>
     <div class="card" style="padding:16px 20px">
       <p class="small"><b>Other risks:</b> riders not forming the habit (value on every save, an evening check-in) ·
@@ -320,27 +325,30 @@
   <h1>One product: a hands-free, voice-first money app</h1>
   <p class="lead" style="font-size:20px; margin-top:10px">We build one application, Munshi, and take it from today's
     working prototype to a phone app a rider uses without touching the screen.</p>
-  <div class="grid g3" style="margin-top:26px; gap:26px">
+  <div class="grid g3" style="margin-top:18px; gap:26px">
     <div class="phase now">
       <span class="pill accent">Months 0–3</span>
-      <h2 style="margin-top:8px">Build the hands-free app</h2>
+      <h2 style="margin-top:8px">Build the dedicated hands-free app</h2>
       <ul class="small"><li>Android first, from today's working prototype</li><li>Say "Munshi" or press the headset button to start</li>
-        <li>Works with the phone locked or mounted</li><li>Offline queue; yes/no recognised on the phone</li></ul>
+        <li>Works with the phone locked or mounted; offline queue</li>
+        <li>Role-based access (RBAC): rider, fleet manager, admin; each rider's book private</li></ul>
     </div>
     <div class="phase">
       <span class="pill">Months 3–6</span>
       <h2 style="margin-top:8px">Pilot with real riders</h2>
       <ul class="small"><li>200 riders in Bengaluru and Hyderabad, 6 weeks</li><li>Evening voice check-in</li>
-        <li>Hours worked, earnings per hour</li><li>Measure, fix, repeat</li></ul>
+        <li>Trial local speech-to-text and text-to-speech against Sarvam to cut cost per rider</li><li>Measure, fix, repeat</li></ul>
     </div>
     <div class="phase">
       <span class="pill">Months 6–12</span>
       <h2 style="margin-top:8px">Scale the same app</h2>
-      <ul class="small"><li>10+ cities, more Indian languages</li><li>iOS</li>
-        <li>Other daily-paid workers: auto drivers, domestic workers, vendors</li></ul>
+      <ul class="small"><li>10+ cities, more Indian languages; iOS</li>
+        <li>Insights by location: which area and hour pays best</li>
+        <li>Deeper platform comparisons: earnings per hour and costs by app</li>
+        <li>Other daily-paid workers: auto drivers, vendors</li></ul>
     </div>
   </div>
-  <div class="card" style="margin-top:26px">
+  <div class="card" style="margin-top:14px; padding:14px 22px">
     <p class="small"><b>Pilot success measures:</b> share of entries made fully hands-free · entries per rider per day ·
       riders still active in week 4 · amounts recognised correctly · riders who can say their real monthly earnings
       after costs.</p>
@@ -391,20 +399,21 @@
       <ul class="small">
         <li>Voice-first prototype: one tap, hands-free answers, spoken replies, on Sarvam AI</li>
         <li>Logging, insights, target, summaries, patterns, suggestions, conversation</li>
-        <li>892 tests; multilingual evaluation; public demo with sample data</li>
+        <li>926 tests; multilingual evaluation; public demo with sample data</li>
       </ul>
     </div>
     <div class="card">
       <h2>Needed next</h2>
       <ul class="small">
-        <li>Mobile engineering for the hands-free app</li>
+        <li>Mobile engineering for the dedicated hands-free app, with role-based access</li>
+        <li>Exploring local speech-to-text and text-to-speech to lower cost</li>
         <li>Pilot partners: rider collectives, fleet and EV-rental operators</li>
         <li>200 riders in two cities; Sarvam credits for the pilot</li>
       </ul>
     </div>
   </div>
   <p class="small" style="margin-top:16px"><b>Code:</b> github.com/BishnuGanguly/Munshi-Gig-Copilot- &nbsp;·&nbsp;
-    <b>Live demo:</b> [add the link] &nbsp;·&nbsp; <b>Demo video:</b> [add the link] &nbsp;·&nbsp; <b>Team:</b> [add names]</p>
+    <b>Live demo:</b> huggingface.co/spaces/BishnuGanguly/Munshi_Gig_Copilot &nbsp;·&nbsp; <b>Demo video:</b> [add the link] &nbsp;·&nbsp; <b>Team:</b> [add names]</p>
   <div style="margin-top:16px; border-top:1px solid var(--line); padding-top:10px">
     <p class="tiny"><b>Sources.</b> Costs vs gross (₹35,075; ₹18,470) and gross seen as net: Dvara Research diary study,
       reported by NCAER. 62.2 hours a week, ~₹75 an hour after costs: IDinsight, reported by The Morning Voice.
