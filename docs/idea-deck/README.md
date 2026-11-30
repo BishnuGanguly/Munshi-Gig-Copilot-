@@ -1,7 +1,7 @@
 # Munshi idea deck
 
-`Munshi_Idea_Deck_v1.pdf` is the hackathon idea deck (16 slides, 16:9): problem, target users, solution, how it
-works, addressable market, downstream dependencies with cost and availability risks, unit cost, why a hands-free
+`Munshi_Idea_Deck_v1.pdf` is the hackathon idea deck (17 slides, 16:9): problem, target users, solution, how it
+works, our AI provider (Sarvam), addressable market, downstream dependencies with cost and availability risks, unit cost, why a hands-free
 mobile app rather than a WhatsApp bot, rollout plan, go-to-market, risks, the ask, and sources.
 
 To edit: change `deck.html` (plain HTML and CSS, one `<section class="slide">` per slide), then rebuild the PDF:
