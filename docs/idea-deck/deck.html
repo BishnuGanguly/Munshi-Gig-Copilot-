@@ -60,8 +60,11 @@
   .title-slide .tagline { font-size: 34px; font-weight: 600; margin-top: 10px; color: #fff; }
   .title-slide .sub { font-size: 22px; margin-top: 26px; color: #d6efea; max-width: 860px; line-height: 1.45; }
   .title-slide .foot { color: #bfe6df; }
-  .shots { position: absolute; right: 56px; top: 64px; display: flex; gap: 14px; }
-  .shots img { width: 236px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+  .title-slide .sub { max-width: 640px; }
+  .title-shot { position: absolute; right: 90px; top: 70px; width: 290px; border-radius: 24px;
+                box-shadow: 0 18px 44px rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.25); }
+  .shots { position: absolute; right: 60px; top: 56px; display: flex; gap: 14px; }
+  .shots img { width: 268px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
   .shot { position: absolute; right: 72px; top: 56px; width: 300px; border-radius: 22px; border: 1px solid var(--line);
           box-shadow: 0 12px 30px rgba(0,0,0,.14); }
   .check { color: var(--brand); font-weight: 700; } .cross { color: var(--accent); font-weight: 700; }
@@ -78,6 +81,7 @@
   <div class="sub">A hands-free money assistant for India's delivery and ride-hailing riders: speak what you earned and
     spent, in your own language, and hear back what you really kept.</div>
   <div class="sub" style="margin-top:14px; font-size:19px; color:#bfe6df">Built on Sarvam AI: speech, language and voice.</div>
+  <img class="title-shot" src="assets/today.png" alt="Munshi's page: today's earnings, costs and what was really kept">
   <div class="foot"><span>Scaler × Wispr Flow · India Runs on Voice hackathon</span><span>30 November 2026</span></div>
 </section>
 
@@ -142,14 +146,14 @@
 
 <section class="slide">
   <div class="kicker">The solution</div>
-  <h1 style="max-width:640px">One tap. Speak. Hear back what you really kept.</h1>
-  <div style="display:flex; flex-direction:column; gap:10px; margin-top:26px; max-width:620px">
+  <h1 style="max-width:540px; font-size:44px">One tap. Speak. Hear back what you really kept.</h1>
+  <div style="display:flex; flex-direction:column; gap:10px; margin-top:22px; max-width:540px">
     <div class="bubble you"><div class="who">Rider</div>aaj Swiggy se 1400 aaye aur petrol 250 ka dala</div>
     <div class="bubble munshi"><div class="who">Munshi, out loud</div>Swiggy se ₹1,400 income, petrol ₹250 kharcha. Sahi hai?</div>
     <div class="bubble you"><div class="who">Rider, no tap: Munshi is already listening</div>haan</div>
     <div class="bubble munshi"><div class="who">Munshi, out loud</div>Save ho gaya. Kharche ke baad ₹1,150 bache. ₹1,500 ke target ke liye ₹100 aur.</div>
   </div>
-  <p class="small muted" style="margin-top:20px; max-width:620px">Speak in Hindi, Hinglish, English, Tamil or another
+  <p class="small muted" style="margin-top:18px; max-width:540px">Speak in Hindi, Hinglish, English, Tamil or another
     Indian language. Nothing is saved without a yes. Every answer comes back as a voice note.</p>
   <div class="shots">
     <img src="assets/today.png" alt="Today strip: earned, spent, really kept, daily target">
@@ -215,7 +219,7 @@
       </ul>
     </div>
   </div>
-  <p class="small muted" style="margin-top:14px">Built and tested today: 9 checked actions · 926 automated tests · 59
+  <p class="small muted" style="margin-top:14px">Built and tested today: 9 checked actions · 929 automated tests · 59
     labelled messages in 4 languages · live demo</p>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>6</span></div>
 </section>
@@ -251,8 +255,8 @@
   <div class="card brand" style="margin-top:20px">
     <p class="small"><b>Why Sarvam:</b> built for Indian languages, including code-mixed speech like Hinglish ·
       India-hosted, so riders' data stays in India · billed in rupees · listening, understanding and speaking from one
-      provider. <b>Status:</b> speech-to-text and the language model verified live against Sarvam; voice replies
-      integrated. The app keeps Sarvam behind its own interface, so a provider can be added or swapped without
+      provider. <b>Status:</b> all three verified live against Sarvam on the public demo, voice replies in Hindi,
+      Hinglish, English, Tamil and Bengali. The app keeps Sarvam behind its own interface, so a provider can be added or swapped without
       changing the rest.</p>
   </div>
   <div class="foot"><span>Munshi · Idea deck v1</span><span>7</span></div>
@@ -299,7 +303,7 @@
       <td>Provider interface in code; every entry read back and saved only after "haan"; exploring local speech-to-text</td></tr>
     <tr><td><b>Sarvam language model</b></td><td>~₹15 / ₹60 per million tokens in / out <span class="tiny">(third-party figure, to verify)</span></td>
       <td>Price not yet confirmed; latency; answer-format drift</td><td>Fixed fallback sentences; configurable token budgets; any provider behind one interface</td></tr>
-    <tr><td><b>Sarvam text-to-speech</b></td><td>₹3 per 1,000 characters</td><td><b>Largest cost per rider</b></td>
+    <tr><td><b>Sarvam text-to-speech</b></td><td>₹3 per 1,000 characters <span class="tiny">(Bulbul v3 list price; v4 Flash to verify)</span></td><td><b>Largest cost per rider</b></td>
       <td>Exploring local text-to-speech for common replies; shorter, cached replies</td></tr>
     <tr><td><b>Mobile platform</b> (Android first)</td><td>Free; one-time store fee</td><td>Limits on background listening; battery savers closing the app</td>
       <td>Foreground service with a visible notification; headset button; on-device wake word</td></tr>
@@ -399,7 +403,8 @@
       <ul class="small">
         <li>Voice-first prototype: one tap, hands-free answers, spoken replies, on Sarvam AI</li>
         <li>Logging, insights, target, summaries, patterns, suggestions, conversation</li>
-        <li>926 tests; multilingual evaluation; public demo with sample data</li>
+        <li>929 tests; multilingual evaluation; voice verified live in five languages</li>
+        <li>Public demo with four sample riders, open to try now</li>
       </ul>
     </div>
     <div class="card">
@@ -413,7 +418,7 @@
     </div>
   </div>
   <p class="small" style="margin-top:16px"><b>Code:</b> github.com/BishnuGanguly/Munshi-Gig-Copilot- &nbsp;·&nbsp;
-    <b>Live demo:</b> huggingface.co/spaces/BishnuGanguly/Munshi_Gig_Copilot &nbsp;·&nbsp; <b>Demo video:</b> [add the link] &nbsp;·&nbsp; <b>Team:</b> [add names]</p>
+    <b>Live demo:</b> huggingface.co/spaces/BishnuGanguly/Munshi_Gig_Copilot</p>
   <div style="margin-top:16px; border-top:1px solid var(--line); padding-top:10px">
     <p class="tiny"><b>Sources.</b> Costs vs gross (₹35,075; ₹18,470) and gross seen as net: Dvara Research diary study,
       reported by NCAER. 62.2 hours a week, ~₹75 an hour after costs: IDinsight, reported by The Morning Voice.
