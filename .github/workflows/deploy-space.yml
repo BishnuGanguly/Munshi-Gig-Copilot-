@@ -1,4 +1,4 @@
-# Publishes the app to the Hugging Face Space whenever this branch is pushed.
+# Publishes the app to the Hugging Face Space whenever main is pushed (including a merged pull request).
 # Needs one repository secret: HF_TOKEN, a Hugging Face token with write access to the Space
 # (GitHub: Settings → Secrets and variables → Actions → New repository secret).
 # The Sarvam key is NOT stored here: it is the SARVAM_API_KEY secret in the Space's own settings.
@@ -6,7 +6,7 @@ name: Deploy to Hugging Face Space
 
 on:
   push:
-    branches: [claude/init-scaffold]
+    branches: [main]
 
 jobs:
   deploy:
