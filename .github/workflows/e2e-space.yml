@@ -25,3 +25,16 @@ jobs:
           echo "::error::The Space did not answer /health within 5 minutes"; exit 1
       - name: End-to-end test
         run: uv run python scripts/e2e_http.py --url https://bishnuganguly-munshi-gig-copilot.hf.space
+      - name: Voice in several languages, and what the Space logged
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          URL=https://bishnuganguly-munshi-gig-copilot.hf.space
+          for pair in "hi-IN|Aaj Swiggy se ₹1,400 aaye. Sahi hai?" "hi-IN|आज का मुनाफ़ा ₹1,150 है" "en-IN|You kept ₹1,150 today" "ta-IN|இன்று ₹1,150 மீதம்" "bn-IN|আজ ₹১,১৫০ বাকি"; do
+            lang=${pair%%|*}; text=${pair#*|}
+            curl -s -o v.ogg -w "$lang HTTP %{http_code} %{size_download} bytes  " -F "text=$text" -F "language=$lang" $URL/speak
+            ffprobe -v error -show_entries format=duration -of csv=p=0 v.ogg 2>/dev/null || head -c 300 v.ogg; echo
+          done
+          echo "--- Space log lines about the voice"
+          curl -s -N --max-time 20 -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/spaces/BishnuGanguly/Munshi_Gig_Copilot/logs/run | grep -iE "tts|bulbul|speaker|voice" | tail -20 || true
