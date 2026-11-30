@@ -39,7 +39,8 @@ def test_sarvam_tts_request_and_decoding():
 
     wav = sarvam(handler).synthesize("आज का मुनाफ़ा 1150 है", "hi-IN")
     assert wav[:4] == b"RIFF" and seen["key"] == "k"
-    assert seen["body"] == {"text": "आज का मुनाफ़ा 1150 है", "target_language_code": "hi-IN", "speaker": "priya", "model": "bulbul:v3"}
+    assert seen["body"] == {"text": "आज का मुनाफ़ा 1150 है", "target_language_code": "hi-IN", "speaker": "ritu_hi_customer",
+                            "model": "bulbul:v4-flash"}
 
 
 def test_sarvam_tts_retries_with_other_language_field_name():
@@ -207,7 +208,49 @@ def test_a_refused_speaker_is_left_out_so_sarvam_uses_its_default_voice():
         return httpx.Response(200, json={"audios": [b64wav()]})
     tts = SarvamTts(api_key="k", model="bulbul:v3", speaker="anushka", retries=0, transport=httpx.MockTransport(handler))
     assert tts.synthesize("hello", "hi-IN")[:4] == b"RIFF"
-    assert "speaker" not in bodies[1] and tts.speaker is None
+    assert "speaker" not in bodies[1] and tts.no_speaker == {"hi-IN"}
+
+
+def test_a_speaker_refused_for_one_language_is_kept_for_the_others():
+    """v4 Flash voices belong to a language: a Hindi voice refused for Tamil must not cost Hindi its voice."""
+    bodies = []
+
+    def handler(request):
+        b = json.loads(request.content)
+        bodies.append(b)
+        if b.get("speaker") and b["target_language_code"] == "ta-IN":
+            return httpx.Response(400, text='{"error":{"message":"speaker ritu_hi_customer does not support ta-IN"}}')
+        return httpx.Response(200, json={"audios": [b64wav()]})
+    tts = SarvamTts(api_key="k", retries=0, transport=httpx.MockTransport(handler))
+    tts.synthesize("vanakkam", "ta-IN")
+    tts.synthesize("namaste", "hi-IN")
+    tts.synthesize("vanakkam", "ta-IN")
+    assert [(b["target_language_code"], b.get("speaker")) for b in bodies] == [
+        ("ta-IN", "ritu_hi_customer"), ("ta-IN", None), ("hi-IN", "ritu_hi_customer"), ("ta-IN", None)]
+
+
+def test_a_refused_model_falls_back_to_v3_and_its_voice():
+    """If the account cannot use v4 Flash, replies are still spoken, with bulbul:v3 and a v3 voice."""
+    bodies = []
+
+    def handler(request):
+        b = json.loads(request.content)
+        bodies.append(b)
+        if b["model"] == "bulbul:v4-flash":
+            return httpx.Response(400, text='{"error":{"message":"Invalid model: bulbul:v4-flash"}}')
+        return httpx.Response(200, json={"audios": [b64wav()]})
+    tts = SarvamTts(api_key="k", retries=0, transport=httpx.MockTransport(handler))
+    assert tts.synthesize("namaste", "hi-IN")[:4] == b"RIFF"
+    tts.synthesize("namaste", "hi-IN")
+    assert [(b["model"], b.get("speaker")) for b in bodies] == [
+        ("bulbul:v4-flash", "ritu_hi_customer"), ("bulbul:v3", "priya"), ("bulbul:v3", "priya")]
+
+
+def test_the_voice_model_and_speaker_can_be_configured(monkeypatch):
+    monkeypatch.setenv("SARVAM_TTS_MODEL", "bulbul:v3")
+    monkeypatch.setenv("SARVAM_TTS_SPEAKER", "priya")
+    tts = SarvamTts(api_key="k")
+    assert (tts.model, tts.speaker) == ("bulbul:v3", "priya")
 
 
 def test_old_settings_recover_in_one_reply():
