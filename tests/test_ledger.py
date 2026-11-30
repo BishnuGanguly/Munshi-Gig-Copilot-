@@ -253,3 +253,13 @@ def test_migration_5_adds_the_index(app):
     names = {r[0] for r in app.conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     assert "idx_transactions_user_day" in names
     assert app.conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 5
+
+
+
+def test_the_daily_average_is_said_in_whole_rupees(app):
+    """Found on the live Space: "recent daily average ₹1,503.33 ... ₹956.67 upar" is clumsy when spoken."""
+    for n, amount in ((1, 1000), (2, 1000), (4, 1010)):       # average 1,003.33
+        app.log({"type": "income", "amount": amount, "date": ago(n)})
+    app.log({"type": "income", "amount": 1500})
+    text = query(app, kind="summary")
+    assert text.endswith("Income is ₹497 above your recent daily average of ₹1,003.") and ".33" not in text
