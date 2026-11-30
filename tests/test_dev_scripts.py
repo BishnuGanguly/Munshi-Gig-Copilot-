@@ -35,6 +35,7 @@ SCRIPT = {
     "kya karun": [("suggest", {})],
     "petrol kaise kam karun": [("suggest", {"topic": "costs"})],
     "आज स्विगी से 800 रुपये मिले": [("log_entries", {"entries": [{"type": INCOME, "amount": 800, "platform": "Swiggy"}]})],
+    "Got 1200 from Uber": [("log_entries", {"entries": [{"type": INCOME, "amount": 1200, "platform": "Uber"}]})],
     "Got 1200 from Uber and spent 80 on tea": [("log_entries", {"entries": [
         {"type": INCOME, "amount": 1200, "platform": "Uber"}, {"type": EXPENSE, "amount": 80, "category": "food"}]})],
 }
@@ -195,7 +196,8 @@ def test_the_http_run_passes_against_a_working_server(model, monkeypatch):
     text = "\n".join(lines)
     assert code == 0, text
     for name in ("health", "status", "sample data", "log two entries", "voice of that reply", "repeat in the middle",
-                 "say haan", "a summary", "a suggestion", "free conversation"):
+                 "say haan", "a summary", "a suggestion", "free conversation", "Hindi in Devanagari",
+                 "its voice, as MP3", "English", "say nahi"):
         assert any(l.startswith("PASS") and name in l for l in lines), (name, text)
     assert "skip  a voice note" in text
 

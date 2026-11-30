@@ -7,7 +7,8 @@
 
 It plays one rider's session the way the web page does - status, sample data, log, the voice reply, "haan",
 a summary, a suggestion, "phir se bolo" - and prints each step with its time and a pass/fail table. The test
-rider gets a fresh id each run. On the public Space it uses about 7 of the hourly message allowance.
+rider gets a fresh id each run. On the public Space it uses about 10 of the 20 messages a visitor may send in an
+hour.
 """
 import argparse
 import sys
@@ -84,7 +85,7 @@ def _voice(s):
     r = s.post("/voice", {"message_id": str(mid)})
     took = time.perf_counter() - t
     if r.status_code == 204:
-        return None, f"no voice ({r.headers.get('x-voice-warnings')})"
+        return False, f"no voice: {r.headers.get('x-voice-warnings')}"
     return r.status_code == 200 and r.content[:4] == b"OggS", f"{len(r.content)} bytes of OGG in {took:.1f}s"
 
 
@@ -116,6 +117,37 @@ def _suggest(s):
 def _chat(s):
     j = s.say("petrol ka rate kya hai aaj")
     return j.get("intent") == "help", _reply(j)
+
+
+@step("Hindi in Devanagari")
+def _hindi(s):
+    j = s.say("आज स्विगी से 800 रुपये मिले")
+    s.state["hindi"] = j
+    return j.get("awaiting") == "confirm" and 800 in {e.get("amount") for e in j.get("entries", [])}, _reply(j)
+
+
+@step("its voice, as MP3")
+def _voice_mp3(s):
+    mid = s.state.get("hindi", {}).get("message_id")
+    if not mid:
+        return False, "no message id from the previous step"
+    r = s.post("/voice", {"message_id": str(mid), "format": "mp3"})
+    if r.status_code == 204:
+        return False, f"no voice: {r.headers.get('x-voice-warnings')}"
+    ok = r.status_code == 200 and r.headers.get("content-type", "").startswith("audio/mpeg")
+    return ok, f"{len(r.content)} bytes of MP3"
+
+
+@step("English")
+def _english(s):
+    j = s.say("Got 1200 from Uber")
+    return j.get("awaiting") == "confirm" and 1200 in {e.get("amount") for e in j.get("entries", [])}, _reply(j)
+
+
+@step("say nahi")
+def _no(s):
+    j = s.say("nahi")
+    return j.get("intent") == "reject" and j.get("awaiting") is None, _reply(j)
 
 
 @step("a voice note")
