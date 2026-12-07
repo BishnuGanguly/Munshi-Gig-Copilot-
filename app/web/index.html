@@ -348,6 +348,16 @@
     const b = bubble("", "Munshi");
     b.append(el("div", "", r.reply_user_language || r.reply_english));
     if (r.reply_english && r.reply_english !== r.reply_user_language) b.append(el("div", "english", r.reply_english));
+    if (r.sources && r.sources.length) {               // a general answer: where it came from, and when it was checked
+      const src = el("div", "english", "Source: ");
+      r.sources.forEach((x, i) => {
+        if (i) src.append(document.createTextNode("; "));
+        const a = x.source_url ? el("a", "", x.source_name) : el("span", "", x.source_name);
+        if (x.source_url) { a.href = x.source_url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+        src.append(a, document.createTextNode(" (checked " + x.checked_on + ")"));
+      });
+      b.append(src);
+    }
     if (r.entries && r.entries.length) {
       const chips = el("div", "chips");
       for (const e of r.entries) {

@@ -46,4 +46,15 @@ def status() -> dict:
             "sample_data": sample_data_on(),
             "model": model_status(),
             "speech_to_text": _service("Speech-to-text", "STT_PROVIDER"),
-            "voice": _service("Voice replies", "TTS_PROVIDER")}
+            "voice": _service("Voice replies", "TTS_PROVIDER"),
+            "knowledge": knowledge_status()}
+
+
+def knowledge_status() -> dict:
+    from app import knowledge
+    if not knowledge.enabled():
+        return {"ready": False, "documents": 0, "message": "Knowledge base switched off (KNOWLEDGE=off)."}
+    service = knowledge.get_service()
+    if service is None:
+        return {"ready": False, "documents": 0, "message": "Knowledge base could not start; see the server log."}
+    return service.status()

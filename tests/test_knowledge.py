@@ -1,0 +1,354 @@
+"""The knowledge base (RAG for general questions): content validation, indexing, hybrid retrieval, the relevance
+gate, the checks on generated answers, the service, and how it plugs into Munshi's replies."""
+import json
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import knowledge
+from app.core import brain, dates, db
+from app.core.actions import REGISTRY
+from app.core.brain import Understander
+from app.knowledge import chunking, documents, generation, text as T
+from app.knowledge.evaluation import evaluate
+from app.knowledge.ingest import CONTENT_DIR, ingest
+from app.knowledge.retrieval import Retriever
+from app.knowledge.service import ANSWERED, NO_MATCH, NOT_GENERAL, UNANSWERED, KnowledgeService
+from app.knowledge.store import KnowledgeStore
+from app.main import create_app
+from tests.fakes import FakeProvider
+
+TODAY = date(2026, 12, 7)
+NOW = datetime(2026, 12, 7, 10, 0, tzinfo=dates.IST)
+
+
+def article(id_="e-shram", title="e-Shram card", status="published", url="https://eshram.gov.in",
+            checked="2026-12-07", review="2027-03-07", questions=("e-Shram card kaise banaye", "ई-श्रम कार्ड कैसे बनाएं"),
+            body="## What it is\ne-Shram is the national register of unorganised workers. Registration is free.\n\n"
+                 "## Who can register\nWorkers aged 16 to 59 can register."):
+    qs = "".join(f"\n  - {q}" for q in questions)
+    src = f"source_url: {url}\n" if url else ""
+    return (f"---\nid: {id_}\ntitle: {title}\nstatus: {status}\nsource_name: Labour Ministry\n{src}"
+            f"checked_on: {checked}\nreview_by: {review}\ntags: [scheme]\nquestions:{qs}\n---\n{body}\n")
+
+
+@pytest.fixture
+def folder(tmp_path):
+    (tmp_path / "e-shram.md").write_text(article(), encoding="utf-8")
+    (tmp_path / "heat.md").write_text(article(
+        "heat-safety", "Riding in a heatwave", url="https://ndma.gov.in", questions=("garmi mein kaise ride karein",),
+        body="## Warning signs\nDizziness and headache are signs of heat exhaustion. Drink water and rest in shade."),
+        encoding="utf-8")
+    (tmp_path / "README.md").write_text("not an article", encoding="utf-8")
+    return tmp_path
+
+
+@pytest.fixture
+def store(folder):
+    s = KnowledgeStore(":memory:")
+    ingest(s, folder)
+    return s
+
+
+def good_answer(text="e-Shram portal ke hisaab se registration free hai.", cites=(1,), language="hi-Latn"):
+    return json.dumps({"answerable": True, "language": language, "answer": text, "citations": list(cites)})
+
+
+# ---------------------------------------------------------------- content
+def test_a_valid_article_parses_with_its_metadata():
+    d = documents.parse(article())
+    assert (d.id, d.status, d.source_url, d.checked_on, d.review_by) == (
+        "e-shram", "published", "https://eshram.gov.in", date(2026, 12, 7), date(2027, 3, 7))
+    assert d.tags == ["scheme"] and d.questions == ["e-Shram card kaise banaye", "ई-श्रम कार्ड कैसे बनाएं"]
+
+
+@pytest.mark.parametrize("text,problem", [
+    ("no header here", "must start with a header"),
+    (article().replace("title: e-Shram card\n", ""), "missing title"),
+    (article(id_="E Shram!"), "id must be"),
+    (article(status="live"), "status must be"),
+    (article(url="http://eshram.gov.in"), "https://"),
+    (article(url=None), "source_url is required"),
+    (article(checked="2027-01-01", review="2026-12-01"), "review_by is before checked_on"),
+    (article(checked="7 Dec"), "must be a date"),
+    (article(body=""), "body is empty"),
+])
+def test_invalid_articles_are_refused_with_the_reason(text, problem):
+    with pytest.raises(documents.DocumentError, match=problem):
+        documents.parse(text)
+
+
+def test_munshi_s_own_articles_need_no_outside_link():
+    assert documents.parse(article(url=None).replace("source_name: Labour Ministry", "source_name: Munshi")).source_url is None
+
+
+def test_a_folder_reports_bad_and_duplicate_files_and_skips_the_readme(tmp_path):
+    (tmp_path / "a.md").write_text(article(), encoding="utf-8")
+    (tmp_path / "b.md").write_text(article(), encoding="utf-8")            # same id
+    (tmp_path / "c.md").write_text("broken", encoding="utf-8")
+    (tmp_path / "README.md").write_text("docs", encoding="utf-8")
+    loaded = documents.load_dir(tmp_path)
+    assert [d.path for d in loaded.documents] == ["a.md"]
+    assert set(loaded.errors) == {"b.md", "c.md"} and "already used" in loaded.errors["b.md"]
+
+
+def test_every_shipped_article_is_valid_published_sourced_and_current():
+    loaded = documents.load_dir(CONTENT_DIR)
+    assert not loaded.errors, loaded.errors
+    assert len(loaded.documents) >= 10
+    for d in loaded.documents:
+        assert d.status == "published" and d.is_servable(d.checked_on), d.id
+        assert d.source_name == "Munshi" or d.source_url.startswith("https://"), d.id
+        assert d.questions, f"{d.id} has no rider phrasings to search"
+
+
+# ---------------------------------------------------------------- text and chunking
+def test_words_in_indian_scripts_are_kept_whole():
+    assert T.tokens("ई-श्रम कार्ड कैसे बनाएं") == ["ई", "श्रम", "कार्ड", "कैसे", "बनाएं"]
+    assert T.content_tokens("e-Shram card kaise banaye?") == ["shram", "card", "banaye"]
+
+
+def test_greetings_and_fillers_leave_nothing_to_search():
+    for q in ("namaste", "thank you", "phir se bolo", "नमस्ते", "kya hai"):
+        assert T.content_tokens(q) == [], q
+
+
+def test_misspelt_and_inflected_words_still_match():
+    vocab = {"e", "shram", "registration", "pension", "बनाना"}
+    assert T.matches("eshram", vocab) and T.matches("registrations", vocab) and T.matches("pensn", vocab)
+    assert not T.matches("cricket", vocab)
+
+
+def test_passages_carry_their_heading_and_are_split_with_overlap():
+    doc = documents.parse(article(body="## Long\n" + "\n\n".join(f"Paragraph {i} " + "x" * 300 for i in range(5))))
+    parts = chunking.chunk(doc)
+    assert [c.id for c in parts] == [f"e-shram#{i}" for i in range(1, len(parts) + 1)] and len(parts) > 1
+    assert all(c.heading == "Long" and len(c.text) <= chunking.MAX_CHARS for c in parts)
+    assert parts[1].text.split("\n\n")[0] == parts[0].text.split("\n\n")[-1]       # one paragraph repeated
+
+
+# ---------------------------------------------------------------- indexing
+def test_ingest_is_incremental_and_removes_deleted_articles(folder):
+    s = KnowledgeStore(":memory:")
+    first = ingest(s, folder)
+    assert sorted(first.added) == ["e-shram", "heat-safety"] and first.ok
+    assert sorted(ingest(s, folder).unchanged) == ["e-shram", "heat-safety"]
+    (folder / "e-shram.md").write_text(article(body="## New\nRegistration is free for every worker."), encoding="utf-8")
+    assert ingest(s, folder).updated == ["e-shram"]
+    (folder / "heat.md").unlink()
+    assert ingest(s, folder).removed == ["heat-safety"]
+    assert s.stats()["documents"] == 1
+    assert Retriever(s).search("garmi mein kaise ride karein", today=TODAY).hits == []
+
+
+def test_an_article_that_becomes_invalid_is_taken_out_of_answers(folder, store):
+    (folder / "heat.md").write_text("---\nid: heat-safety\n---\nbroken", encoding="utf-8")
+    report = ingest(store, folder)
+    assert "heat.md" in report.errors and report.removed == ["heat-safety"]
+
+
+def test_drafts_and_stale_articles_are_never_served(folder):
+    (folder / "heat.md").write_text(article("heat-safety", "Heat", status="draft", url="https://ndma.gov.in",
+                                            questions=("garmi mein kaise ride karein",)), encoding="utf-8")
+    s = KnowledgeStore(":memory:")
+    ingest(s, folder)
+    assert Retriever(s).search("garmi mein kaise ride karein", today=TODAY).hits == []
+    late = date(2027, 4, 1)                                                  # e-Shram's review date has passed
+    assert Retriever(s).search("e-Shram card kaise banaye", today=late).hits == []
+    assert Retriever(s, serve_stale=True).search("e-Shram card kaise banaye", today=late).hits
+
+
+def test_the_index_rebuilds_itself_after_a_schema_change(tmp_path, folder):
+    path = str(tmp_path / "kb.db")
+    s = KnowledgeStore(path)
+    ingest(s, folder)
+    s.conn.execute("UPDATE kb_meta SET value = 'old' WHERE key = 'schema_version'")
+    s.conn.commit()
+    s2 = KnowledgeStore(path)
+    assert s2.stats()["documents"] == 0                  # derived data dropped ...
+    assert ingest(s2, folder).added                       # ... and rebuilt from the articles
+
+
+# ---------------------------------------------------------------- retrieval
+@pytest.mark.parametrize("q", ["e-Shram card kaise banaye", "ई-श्रम कार्ड", "eshram registration", "who can register for e-Shram"])
+def test_questions_in_several_languages_find_the_article(store, q):
+    hits = Retriever(store).search(q, today=TODAY).hits
+    assert hits and hits[0].doc_id == "e-shram", q
+
+
+def test_the_relevance_gate_refuses_unrelated_questions(store):
+    for q in ("cricket score batao", "petrol ka rate", "namaste"):
+        r = Retriever(store).search(q, today=TODAY)
+        assert r.hits == [], q
+
+
+def test_a_two_word_question_needs_both_words(store):
+    assert Retriever(store).search("shram cricket", today=TODAY).hits == []
+
+
+class FakeEmbedder:
+    model = "fake-1"
+
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, 0
+
+    def embed(self, texts):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("down")
+        return [[1.0, 0.0] if ("heat" in t.lower() or "garmi" in t.lower() or "paseena" in t.lower()) else [0.0, 1.0]
+                for t in texts]
+
+
+def test_meaning_search_finds_a_passage_that_shares_no_words(folder):
+    s = KnowledgeStore(":memory:")
+    emb = FakeEmbedder()
+    assert ingest(s, folder, emb).embedded == 3
+    r = Retriever(s, emb).search("bahut paseena aa raha", today=TODAY)
+    assert r.hits and r.hits[0].doc_id == "heat-safety" and r.hits[0].ranks.get("dense") == 1
+
+
+def test_embeddings_are_reused_and_a_failure_falls_back_to_keywords(folder):
+    s = KnowledgeStore(":memory:")
+    emb = FakeEmbedder()
+    ingest(s, folder, emb)
+    ingest(s, folder, emb)
+    assert emb.calls == 1                                  # unchanged passages are not embedded again
+    broken = KnowledgeStore(":memory:")
+    report = ingest(broken, folder, FakeEmbedder(fail=True))
+    assert report.embedded == 0 and "(embeddings)" in report.errors
+    assert Retriever(broken, FakeEmbedder(fail=True)).search("e-Shram card", today=TODAY).hits
+
+
+def test_the_shipped_knowledge_base_meets_the_retrieval_bar():
+    """The golden questions: the regression gate for content and retrieval changes."""
+    s = KnowledgeStore(":memory:")
+    assert ingest(s).ok
+    rep = evaluate(Retriever(s))
+    assert rep.hit3 / rep.answerable >= 0.95, rep.lines()
+    assert rep.hit1 / rep.answerable >= 0.85, rep.lines()
+    assert rep.abstain_ok == rep.abstain_total, rep.lines()
+
+
+# ---------------------------------------------------------------- checks on the generated answer
+@pytest.fixture
+def hits(store):
+    return Retriever(store).search("e-Shram card kaise banaye", today=TODAY).hits
+
+
+def test_a_grounded_cited_answer_passes_and_markers_are_removed(hits):
+    a = generation.check(good_answer("e-Shram mein 16 se 59 saal ke workers register kar sakte hain [2]."), "q", hits)
+    assert a.ok and a.answer == "e-Shram mein 16 se 59 saal ke workers register kar sakte hain." and a.cited == [hits[0]]
+
+
+@pytest.mark.parametrize("raw,problem", [
+    ("I think it is free", "no JSON"),
+    (json.dumps({"answerable": False, "answer": ""}), "do not answer"),
+    (good_answer(cites=()), "no citations"),
+    (good_answer(cites=(9,)), "not given"),
+    (good_answer("Registration costs Rs 50."), "numbers not in the sources: 50"),
+    (good_answer("x" * 500), "too long"),
+])
+def test_answers_that_break_a_rule_are_rejected(hits, raw, problem):
+    a = generation.check(raw, "e-Shram card kaise banaye", hits)
+    assert not a.ok and problem in a.problem
+
+
+# ---------------------------------------------------------------- the service
+def test_the_service_answers_with_sources_and_records_a_trace(store):
+    provider = FakeProvider(text=good_answer())
+    a = KnowledgeService(store, provider).answer("e-Shram card kaise banaye", TODAY)
+    assert a.status == ANSWERED and a.reply.startswith("e-Shram portal") and a.language == "hi-Latn"
+    assert a.sources == [{"id": "e-shram", "title": "e-Shram card", "source_name": "Labour Ministry",
+                          "source_url": "https://eshram.gov.in", "checked_on": "2026-12-07"}]
+    t = store.recent_traces(1)[0]
+    assert t["status"] == ANSWERED and json.loads(t["cited"]) == ["e-shram"] and "generate_ms" in json.loads(t["timings"])
+    assert "Sources:" in provider.completes[0]["user"] and "[1] e-Shram card" in provider.completes[0]["user"]
+
+
+def test_a_question_in_another_script_is_searched_again_in_english(store):
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}), good_answer()])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == ANSWERED and len(provider.completes) == 2
+    assert store.recent_traces(1)[0]["search_query"] == "e-Shram card registration"
+
+
+def test_small_talk_and_unknown_topics_are_left_to_the_usual_reply(store):
+    small_talk = FakeProvider(text=json.dumps({"general": False, "query": ""}))
+    assert KnowledgeService(store, small_talk).answer("kaise ho bhai sab badhiya", TODAY).status == NOT_GENERAL
+    nothing = FakeProvider(text=json.dumps({"general": True, "query": "cricket score today"}))
+    assert KnowledgeService(store, nothing).answer("cricket score batao", TODAY).status == NO_MATCH
+    assert KnowledgeService(store, None).answer("namaste", TODAY).status == NO_MATCH      # nothing to search
+
+
+def test_a_rejected_or_failed_answer_never_reaches_the_rider(store):
+    invented = KnowledgeService(store, FakeProvider(text=good_answer("Fee is Rs 500."))).answer("e-Shram card kaise banaye", TODAY)
+    assert invented.status == UNANSWERED and invented.reply == "" and "numbers not in the sources" in invented.warnings[0]
+    down = KnowledgeService(store, FakeProvider(raises=RuntimeError("timeout"))).answer("e-Shram card kaise banaye", TODAY)
+    assert down.status == UNANSWERED and down.reply == ""
+
+
+def test_traces_can_be_kept_without_the_question_text(store):
+    KnowledgeService(store, None, trace_questions=False).answer("e-Shram card kaise banaye", TODAY)
+    t = store.recent_traces(1)[0]
+    assert t["question"] is None and t["search_query"] is None
+
+
+# ---------------------------------------------------------------- inside Munshi
+@pytest.fixture
+def kb_on(monkeypatch, store):
+    """Munshi with the knowledge base on, backed by the test index and a fake model."""
+    def use(provider):
+        svc = KnowledgeService(store, provider)
+        monkeypatch.setattr(knowledge, "get_service", lambda: svc)
+        return svc
+    return use
+
+
+def test_a_general_question_is_answered_from_the_knowledge_base(kb_on):
+    kb_on(FakeProvider(text=good_answer()))
+    conn = db.connect(":memory:")
+    understander = Understander(REGISTRY, FakeProvider(turns=[[("help", {})]]))
+    r = brain.handle(conn, "u", "e-Shram card kaise banaye", NOW, understander=understander)
+    assert r.reply_user.startswith("e-Shram portal") and r.reply_language == "hi-Latn"
+    assert [s["id"] for s in r.sources] == ["e-shram"]
+    assert r.outcome.actions[-1]["name"] == "knowledge"
+
+
+def test_money_questions_never_go_to_the_knowledge_base(kb_on, monkeypatch):
+    svc = kb_on(FakeProvider(text=good_answer()))
+    asked = []
+    monkeypatch.setattr(svc, "answer", lambda q, today=None: asked.append(q))
+    conn = db.connect(":memory:")
+    understander = Understander(REGISTRY, FakeProvider(turns=[[("query_summary", {"kind": "summary"})]]))
+    brain.handle(conn, "u", "aaj ka hisaab", NOW, understander=understander)
+    assert asked == []
+
+
+def test_without_a_match_munshi_gives_its_usual_reply(kb_on):
+    kb_on(FakeProvider(text=json.dumps({"general": True, "query": "cricket score"})))
+    conn = db.connect(":memory:")
+    understander = Understander(REGISTRY, FakeProvider(turns=[[("help", {})]]))
+    r = brain.handle(conn, "u", "cricket score batao", NOW, understander=understander)
+    assert r.sources == [] and r.outcome.intent == "help" and r.reply_user
+
+
+def test_switched_off_the_app_behaves_as_before(monkeypatch):
+    monkeypatch.setenv("KNOWLEDGE", "off")
+    knowledge.reset()
+    assert knowledge.get_service() is None
+    assert TestClient(create_app(":memory:")).get("/status").json()["knowledge"]["ready"] is False
+
+
+def test_the_app_indexes_the_articles_and_reports_them(monkeypatch, tmp_path):
+    monkeypatch.setenv("KNOWLEDGE", "on")
+    monkeypatch.setenv("KNOWLEDGE_DB_PATH", str(tmp_path / "kb.db"))
+    knowledge.reset()
+    try:
+        status = TestClient(create_app(":memory:")).get("/status").json()["knowledge"]
+        assert status["ready"] and status["documents"] >= 10
+        assert Path(tmp_path / "kb.db").exists()
+    finally:
+        knowledge.reset()

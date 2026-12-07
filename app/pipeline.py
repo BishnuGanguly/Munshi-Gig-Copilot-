@@ -41,6 +41,7 @@ class ProcessResult:
     reply_audio: bytes | None = field(default=None, repr=False)   # OGG/Opus voice note, when one was made
     awaiting: str | None = None     # after this message: "confirm" (a yes is awaited), "type" (income or expense?), or None
     message_id: int | None = None   # the logged exchange; POST /voice speaks its reply later (text first, voice after)
+    sources: list = field(default_factory=list)   # knowledge articles behind a general answer: title, source, link
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -114,4 +115,5 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
              timings, warnings)
 
     return ProcessResult(transcript, language, result.normalized_text, outcome.entries, outcome.reply,
-                         result.reply_user, warnings, outcome.intent, reply_audio, awaiting, message_id)
+                         result.reply_user, warnings, outcome.intent, reply_audio, awaiting, message_id,
+                         result.sources)
