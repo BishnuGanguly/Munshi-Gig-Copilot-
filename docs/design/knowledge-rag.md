@@ -16,10 +16,13 @@ This document describes the design. It also explains each production-RAG idea as
               brain: intent = help? (money intents never come here)
                           |
    +----------------------v--------------------------------------------+
-   | KnowledgeService.answer                                           |
+   | KnowledgeService.answer   (all within KNOWLEDGE_TIMEOUT seconds)   |
    |                                                                    |
+   |  0. last turn was general? model resolves a follow-up into a full  |
+   |     query using the conversation                                   |
    |  1. retrieve -----> words BM25 + trigram BM25 (+ embeddings)       |
-   |                     -> RRF fusion -> freshness filter -> gate      |
+   |                     -> RRF fusion -> freshness + region filter     |
+   |                     -> relevance gate                              |
    |        no hits? --> 2. rewrite: model makes an English query,      |
    |                        or says "not a general question" -> stop    |
    |  3. generate -----> model answers from numbered passages, JSON     |
@@ -39,6 +42,10 @@ This document describes the design. It also explains each production-RAG idea as
   - This is the rule that keeps the knowledge base from answering number questions.
 - **It fails closed.** Errors, timeouts, "off", and no match all return `None`, and the existing reply runs unchanged. The knowledge base can make Munshi more helpful, but never break it.
 - **A feature flag.** `KNOWLEDGE=on|off`. Tests run with it off, except in `tests/test_knowledge.py`.
+- **What the brain passes in:**
+  - the question;
+  - the recent general turns, when the last exchange was one (see section 4b);
+  - the rider's state, when the app has told Munshi (see section 3b).
 
 ## 1. Content: the part that matters most
 
@@ -56,6 +63,7 @@ source_url: https://eshram.gov.in   # required (https) unless source_name is Mun
 checked_on: 2026-12-07              # when a person last checked it against the source
 review_by: 2027-03-07               # after this, it is not served (stale)
 tags: [scheme, registration]
+regions: [karnataka]                # optional; only for state-specific articles
 questions:                          # how riders actually ask, in their languages
   - e-Shram card kaise banaye
   - ई-श्रम कार्ड कैसे बनाएं
@@ -125,6 +133,27 @@ There is also a **schema version** in `kb_meta`. When the code's index layout ch
    Rejected candidates are kept in the trace, so a missed answer can be diagnosed.
 6. **Diversity.** At most 2 chunks per document, and the top 3 overall go to the model.
 
+## 3b. Regions: answers that fit where the rider works
+
+India's gig-worker laws differ by state. An article that applies only in some states says so in its header, as `regions: [karnataka]`, using the ids in `app/knowledge/regions.py`. That file lists every state and union territory, with common spellings, Hindi names and big cities ("Bengaluru" → `karnataka`).
+
+The retriever decides whether such an article may answer, in this order:
+
+1. **The question names a state or city.** It is served only if it applies there. "Delhi mein gig workers ka kanoon" does not get the Karnataka Act. "Bengaluru mein ..." does, wherever the rider lives.
+2. **The rider's state is known.** It is served only if it applies there. A Delhi rider asking "welfare board kya hai" gets the national Code on Social Security, not a state Act.
+3. **Neither is known.** It is served, and the answer must say where it applies: the passage is labelled "applies only in Karnataka" for the model.
+
+Passages left out for region reasons are kept in the trace as rejected with reason `region`, and gate rejects get reason `gate`. A missing answer then shows *why* it was missing.
+
+**Where the rider's state comes from:**
+- The app sends `region` with `/process`: a state or a city, from a settings screen or the phone's location.
+- It is stored on the rider (`users.region`, migration 7).
+- An unrecognised value is refused with a 400.
+
+Munshi does not guess the state from questions: asking about Rajasthan's law does not mean the rider lives there. The page does not ask for it yet; the session design (area and city per work session) is the natural place.
+
+This is **metadata filtering**, a standard production technique: structured facts about documents and users narrow the search *before* the model sees anything. It is more reliable than hoping the model notices that a passage is about the wrong state.
+
 ## 4. Query rewriting, only when needed
 
 If retrieval finds nothing, the model is asked for one small JSON object:
@@ -137,6 +166,34 @@ If retrieval finds nothing, the model is asked for one small JSON object:
 - Otherwise the English query is searched once more.
 
 This is how a Tamil question finds an English and Hindi article. It is *adaptive*: the common case (the words match) costs no extra model call.
+
+## 4b. Follow-up questions: conversation-aware retrieval
+
+Riders talk in turns:
+
+> "e-Shram card kaise banaye?" → answer → "aur kis umar tak?"
+
+The second question's own words ("umar") find nothing, or the wrong article. Production assistants handle this by *condensing* the follow-up into a standalone query using the conversation, before retrieval.
+
+Here, the condensing step works like this:
+
+- **When:** only when the rider's last exchange was a general question, within 10 minutes. The brain finds the trailing run of `help` turns (up to 2) in `messages`. A new topic, or a turn after a money question, costs no extra model call.
+- **What:** the rewrite prompt gets the conversation and returns `{"general", "followup", "query"}`. Its result is used as follows:
+  - **A follow-up:** its query ("who can register for e-Shram age") is searched, and the answer prompt gets the conversation and the resolved meaning.
+  - **A new topic:** the conversation is dropped, so an old topic cannot leak into a new answer.
+  - **Not general ("theek hai shukriya"):** Munshi gives its usual reply.
+- **Grounding is not loosened.** Numbers in the answer must still be in the passages or the rider's *current* words. A number from an earlier reply, or from the model's own query, does not count. Otherwise a mistake in one turn could be "confirmed" in the next.
+- **Traces** record `followup` (0 or 1) and the query actually searched.
+
+## 4c. A time budget
+
+A rider waiting for a voice reply cannot wait for two slow model calls. The whole answer (search, rewrite, generation) runs within `KNOWLEDGE_TIMEOUT` seconds, 10 by default.
+
+- Each slow step runs in a small thread pool and is abandoned at the deadline. The late result is ignored.
+- The status is `timeout`, and Munshi gives its usual reply at once.
+- Timeouts are counted in traces like any other outcome, so a slow provider shows up as a rising `timeout` rate rather than as angry riders.
+
+Production systems call this a **latency budget with graceful degradation**: every optional stage has a deadline, and missing it costs quality, not availability. Set the budget from real latencies: run `scripts/kb.py traces` and check the timings for `rewrite_ms` and `generate_ms`.
 
 ## 5. Grounded generation
 
@@ -162,12 +219,13 @@ A rejected answer is never shown. The rider gets the ordinary help reply, and th
 
 Every question writes a row in `traces`, pruned to the newest 5000. The row holds:
 
-- the status: `answered`, `no_match`, `not_general`, `unanswered`, `no_model` or `error`;
+- the status: `answered`, `no_match`, `not_general`, `unanswered`, `timeout`, `no_model` or `error`;
+- whether the message was a follow-up, and the rider's region;
 - the question and the search query, unless `KNOWLEDGE_TRACE_QUESTIONS=off`;
-- the hits, with their per-retriever ranks, coverage and similarity, plus the rejected candidates;
+- the hits, with their per-retriever ranks, coverage and similarity, plus the rejected candidates and why (`gate` or `region`);
 - the cited article ids, the answer, any warnings, and the timings for each stage.
 
-The brain's action log stores the trace id, and `/status` reports what is indexed and the last ingest.
+The brain's action log stores the trace id, and `/status` reports what is indexed and the last ingest. Traces and ingest runs are kept when the index is rebuilt after a layout change; only the derived index is dropped.
 
 This is how a RAG system improves: read the `no_match` and `unanswered` traces, then add an article, a question phrasing or a golden case.
 
@@ -180,21 +238,25 @@ This is how a RAG system improves: read the `no_match` and `unanswered` traces, 
 - **hit@1 and hit@3:** whether the right article is first, or among the passages the model sees;
 - **MRR:** rewards ranking the right article higher;
 - **abstain:** off-topic questions that correctly found nothing. This matters as much as recall, because a wrong passage gives a confident wrong answer.
+- **leaks:** a case can give the rider's `region` and list articles it must `never` retrieve, such as another state's law. Each one found is a leak, and the build fails on any.
 
 The results are broken down by language. Current results (keyword search only, no model):
 
 | metric | result |
 |---|---|
-| hit@1 | 39/40 |
-| hit@3 | 40/40 |
-| MRR | 0.98 |
+| hit@1 | 44/45 |
+| hit@3 | 45/45 |
+| MRR | 0.99 |
 | abstain | 8/8 |
+| wrong-state leaks | 0 |
 
 The one Tamil case needs the rewrite step and is reported separately.
 
-`tests/test_knowledge.py` fails the build if hit@3 drops below 95%, hit@1 below 85%, or any abstain case finds something. Every content or retrieval change is therefore measured.
+`tests/test_knowledge.py` fails the build if hit@3 drops below 95%, hit@1 below 85%, any abstain case finds something, or any case leaks another state's article. Every content or retrieval change is therefore measured.
 
 > **Caveat:** many golden questions are close to the articles' own phrasings, so these numbers are optimistic. Grow the set from real `no_match` and `unanswered` traces. Those cases are the honest ones.
+
+Follow-ups and the time budget are tested with a fake model in `tests/test_knowledge.py`. They are not part of the golden set, which measures retrieval only.
 
 What is *not* measured automatically is answer quality: faithfulness and helpfulness. That needs a model or a person to judge. A next step is a small LLM-as-judge run over `scripts/kb.py ask` outputs before each content release.
 
@@ -225,6 +287,10 @@ uv run python scripts/kb.py ask "e-Shram card kaise banaye"
 ```
 
 ```bash
+uv run python scripts/kb.py search "welfare board kya hai" --region Bengaluru
+```
+
+```bash
 uv run python scripts/kb.py eval --min-hit3 0.95
 ```
 
@@ -236,6 +302,7 @@ uv run python scripts/kb.py traces -n 20
 - `ingest` indexes changed articles. The app also does this at startup.
 - `search` shows the hits and what the gate rejected, with scores.
 - `ask` runs the full answer; it needs `BRAIN=sarvam`.
+- `--region` (on `search` and `ask`) runs as a rider in that state or city would.
 - `eval` reports the retrieval metrics and exits 1 below the threshold.
 - `traces` shows what riders asked and what happened.
 
@@ -257,7 +324,9 @@ Settings are listed in `.env.example` under "Knowledge base".
 | Vectors | optional, linear cosine scan | ANN index (HNSW) in a vector DB |
 | Fusion | RRF | RRF + a cross-encoder **reranker** |
 | Relevance | coverage/similarity gate | reranker score threshold, calibrated on traces |
-| Query handling | adaptive rewrite on miss | rewrite + multi-query + intent routing |
+| Query handling | adaptive rewrite on miss; follow-ups condensed with the conversation | rewrite + multi-query + intent routing |
+| Metadata filtering | region per article and per rider | many facets (language, product, user tier), enforced in the index |
+| Latency | one budget for the whole answer; falls back to the usual reply | per-stage budgets, streaming, cached answers |
 | Guardrails | JSON, citations, number grounding, length | the same, plus an NLI/judge faithfulness check |
 | Evaluation | golden retrieval set in CI | + answer-quality eval (judge + human), A/B tests |
 | Observability | traces table, `/status` | tracing platform, dashboards, alerts on no-match rate |

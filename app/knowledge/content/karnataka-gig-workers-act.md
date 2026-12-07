@@ -7,6 +7,7 @@ source_url: https://prsindia.org/files/bills_acts/acts_states/karnataka/2025/Act
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [law, karnataka, welfare-board]
+regions: [karnataka]
 questions:
   - What rights do gig workers have in Karnataka?
   - Karnataka gig workers act kya hai

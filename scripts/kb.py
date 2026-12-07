@@ -4,6 +4,7 @@
     uv run python scripts/kb.py ingest --check         validate the articles only; exit 1 if any is invalid
     uv run python scripts/kb.py search "e-Shram card kaise banaye"     what retrieval finds, with scores
     uv run python scripts/kb.py ask "e-Shram card kaise banaye"        the full answer (needs BRAIN=sarvam and a key)
+    uv run python scripts/kb.py search "welfare board kya hai" --region Bengaluru    as a rider in Karnataka
     uv run python scripts/kb.py eval [--min-hit3 0.9]  retrieval metrics on tests/eval/knowledge_cases.json
     uv run python scripts/kb.py stats                  what is indexed, and the last ingest
     uv run python scripts/kb.py traces [-n 10]         the latest questions: what was searched, found, answered
@@ -26,14 +27,15 @@ from app.knowledge.generation import QueryRewriter  # noqa: E402
 from app.knowledge.ingest import CONTENT_DIR, ingest  # noqa: E402
 from app.knowledge.service import KnowledgeService  # noqa: E402
 from app.knowledge.store import KnowledgeStore  # noqa: E402
-from app.knowledge import embeddings  # noqa: E402
+from app.knowledge import embeddings, regions  # noqa: E402
 from app.llm import get_provider  # noqa: E402
 
 
 def _service(path: str) -> KnowledgeService:
     return KnowledgeService(KnowledgeStore(path), get_provider(), embeddings.from_env(),
                             top_k=int(os.getenv("KNOWLEDGE_TOP_K", "3")),
-                            min_coverage=float(os.getenv("KNOWLEDGE_MIN_COVERAGE", "0.5")))
+                            min_coverage=float(os.getenv("KNOWLEDGE_MIN_COVERAGE", "0.5")),
+                            timeout=float(os.getenv("KNOWLEDGE_TIMEOUT", "10")))
 
 
 def main() -> int:
@@ -42,8 +44,10 @@ def main() -> int:
     p = sub.add_parser("ingest")
     p.add_argument("--check", action="store_true")
     p.add_argument("--folder", default=str(CONTENT_DIR))
-    sub.add_parser("search").add_argument("question")
-    sub.add_parser("ask").add_argument("question")
+    for name in ("search", "ask"):
+        p = sub.add_parser(name)
+        p.add_argument("question")
+        p.add_argument("--region", help="the rider's state or city, e.g. karnataka or Bengaluru")
     p = sub.add_parser("eval")
     p.add_argument("--min-hit3", type=float, default=0.0, help="exit 1 below this share (for CI)")
     p.add_argument("--rewrite", action="store_true", help="use the model's search query for other scripts")
@@ -73,21 +77,27 @@ def main() -> int:
         rep = evaluate(svc.retriever, rewriter=rewriter)
         print("\n".join(rep.lines()))
         share = rep.hit3 / rep.answerable if rep.answerable else 0
-        return 1 if share < args.min_hit3 or rep.abstain_ok < rep.abstain_total else 0
+        return 1 if share < args.min_hit3 or rep.abstain_ok < rep.abstain_total or rep.leaks else 0
 
     svc = _service(path)
+    region = None
     if args.cmd in ("search", "ask"):
         svc.ingest()
+        if args.region:
+            region = regions.normalize(args.region)
+            if region is None:
+                print(f"unknown region {args.region!r}")
+                return 2
     if args.cmd == "search":
-        r = svc.search(args.question)
-        print(f"words: {r.words}  timings: {r.timings}")
+        r = svc.search(args.question, region=region)
+        print(f"words: {r.words}  regions named: {sorted(r.regions_named)}  rider region: {region}  timings: {r.timings}")
         for h in r.hits:
             print(f"  PASS {h.chunk_id:34} coverage {h.coverage:.2f} score {h.score:.4f} ranks {h.ranks}")
         for h in r.rejected:
-            print(f"  gate {h.chunk_id:34} coverage {h.coverage:.2f} score {h.score:.4f} ranks {h.ranks}")
+            print(f"  {h.rejected_for:6} {h.chunk_id:32} coverage {h.coverage:.2f} score {h.score:.4f} ranks {h.ranks}")
         return 0
     if args.cmd == "ask":
-        a = svc.answer(args.question)
+        a = svc.answer(args.question, region=region)
         print(json.dumps({"status": a.status, "reply": a.reply, "language": a.language, "sources": a.sources,
                           "trace": a.trace_id, "warnings": a.warnings}, ensure_ascii=False, indent=2))
         return 0

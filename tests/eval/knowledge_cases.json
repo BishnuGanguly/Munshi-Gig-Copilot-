@@ -1,5 +1,5 @@
 {
-  "note": "Golden questions for the knowledge base. `doc` is the article that must be retrieved; null means nothing may be retrieved (greetings, money questions, things the knowledge base does not cover). `rewrite` marks questions that are expected to need the model's English search query (other scripts with no matching phrasing in the articles); without a model they are reported separately.",
+  "note": "Golden questions for the knowledge base. `doc` is the article that must be retrieved; null means nothing may be retrieved (greetings, money questions, things the knowledge base does not cover). `rewrite` marks questions that are expected to need the model's English search query (other scripts with no matching phrasing in the articles); without a model they are reported separately. `region` is the rider's state, as the app knows it; `never` lists articles that must not be retrieved (another state's law).",
   "cases": [
     {"q": "e-Shram card kaise banaye", "lang": "Hinglish", "doc": "e-shram"},
     {"q": "ई-श्रम कार्ड कैसे बनाएं", "lang": "Hindi", "doc": "e-shram"},
@@ -19,6 +19,11 @@
     {"q": "Karnataka welfare fee kitna hai", "lang": "Hinglish", "doc": "karnataka-gig-workers-act"},
     {"q": "कर्नाटक गिग वर्कर कानून", "lang": "Hindi", "doc": "karnataka-gig-workers-act"},
     {"q": "Rajasthan gig workers act kya hai", "lang": "Hinglish", "doc": "rajasthan-gig-workers-act"},
+    {"q": "gig workers welfare board kya hai", "lang": "Hinglish", "region": "karnataka", "doc": "karnataka-gig-workers-act", "never": ["rajasthan-gig-workers-act"]},
+    {"q": "gig workers welfare board kya hai", "lang": "Hinglish", "region": "rajasthan", "doc": "rajasthan-gig-workers-act", "never": ["karnataka-gig-workers-act"]},
+    {"q": "Karnataka gig workers act kya hai", "lang": "Hinglish", "region": "rajasthan", "doc": "karnataka-gig-workers-act", "never": ["rajasthan-gig-workers-act"]},
+    {"q": "Delhi mein gig workers ke liye kanoon", "lang": "Hinglish", "doc": "social-security-code-gig", "never": ["karnataka-gig-workers-act", "rajasthan-gig-workers-act"]},
+    {"q": "gig workers ke liye welfare board", "lang": "Hinglish", "region": "delhi", "doc": "social-security-code-gig", "never": ["karnataka-gig-workers-act", "rajasthan-gig-workers-act"]},
     {"q": "Jaipur mein gig workers ke liye welfare board", "lang": "Hinglish", "doc": "rajasthan-gig-workers-act"},
     {"q": "Is there a pension scheme for delivery riders?", "lang": "English", "doc": "pm-shram-yogi-maandhan"},
     {"q": "budhape ke liye pension kaise milegi", "lang": "Hinglish", "doc": "pm-shram-yogi-maandhan"},

@@ -7,6 +7,7 @@
       -> retriever 3: meaning vectors, cosine                    (only when embeddings are on)
       -> Reciprocal Rank Fusion: score = sum of 1 / (60 + rank) over the retrievers
       -> drop passages from documents that are not published or past their review date
+      -> drop passages of state-specific articles that do not apply here (regions.applies)
       -> relevance gate: enough of the question's words must be in the passage (all of them for a one- or
          two-word question), or the meaning must be close
       -> at most MAX_PER_DOC passages per document, best first
@@ -21,6 +22,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import date
 
+from . import regions as R
 from . import text as T
 from .embeddings import Embedder, cosine
 from .store import KnowledgeStore
@@ -44,16 +46,20 @@ class Hit:
     coverage: float                 # share of the question's content words found in the passage
     similarity: float | None        # cosine, when embeddings are on
     ranks: dict = field(default_factory=dict)    # retriever -> rank (1 = best)
+    regions: list = field(default_factory=list)  # the states the article applies in; empty = all of India
+    rejected_for: str = ""                       # why it was not used: "gate" or "region"
 
     def brief(self) -> dict:
         return {"chunk": self.chunk_id, "score": round(self.score, 4), "coverage": round(self.coverage, 2),
-                "similarity": None if self.similarity is None else round(self.similarity, 3), "ranks": self.ranks}
+                "similarity": None if self.similarity is None else round(self.similarity, 3), "ranks": self.ranks,
+                **({"rejected": self.rejected_for} if self.rejected_for else {})}
 
 
 @dataclass
 class Retrieval:
     query: str
     words: list[str]
+    regions_named: set
     hits: list[Hit]                 # passed the gate, best first
     rejected: list[Hit]             # retrieved but below the gate (kept for the trace)
     timings: dict
@@ -78,13 +84,15 @@ class Retriever:
         self.store, self.embedder = store, embedder
         self.min_coverage, self.min_similarity, self.serve_stale = min_coverage, min_similarity, serve_stale
 
-    def search(self, query: str, k: int = 3, today: date | None = None) -> Retrieval:
+    def search(self, query: str, k: int = 3, today: date | None = None, region: str | None = None) -> Retrieval:
+        """`region`: the rider's state, when known (see regions.py for how it limits state-specific articles)."""
         today = today or date.today()
+        named = R.mentioned(query)
         t0 = time.perf_counter()
         words = T.content_tokens(query)
         timings: dict[str, int] = {}
         if not words:
-            return Retrieval(query, words, [], [], {"retrieve_ms": 0})
+            return Retrieval(query, words, named, [], [], {"retrieve_ms": 0})
         ranked: dict[str, list[str]] = {
             "words": self.store.search("fts_words", _words_match(words), CANDIDATES),
             "grams": self.store.search("fts_grams", _grams_match(words), CANDIDATES) if _grams_match(words) else [],
@@ -120,9 +128,13 @@ class Retriever:
             if len(words) <= 2 and found_words < len(words):
                 cov = min(cov, self.min_coverage - 0.01)     # one or two words: all of them must be there
             hit = Hit(cid, r["doc_id"], r["title"], r["heading"], r["text"], r["source_name"], r["source_url"],
-                      r["checked_on"], fused[cid], cov, sims.get(cid), ranks[cid])
+                      r["checked_on"], fused[cid], cov, sims.get(cid), ranks[cid], json.loads(r["regions"] or "[]"))
             relevant = cov >= self.min_coverage or (hit.similarity is not None and hit.similarity >= self.min_similarity)
-            (hits if relevant else rejected).append(hit)
+            if not relevant:
+                hit.rejected_for = "gate"
+            elif not R.applies(hit.regions, named, region):
+                hit.rejected_for = "region"
+            (rejected if hit.rejected_for else hits).append(hit)
         per_doc: dict[str, int] = {}
         chosen = []
         for h in hits:
@@ -132,4 +144,4 @@ class Retriever:
             if len(chosen) == k:
                 break
         timings["retrieve_ms"] = int((time.perf_counter() - t0) * 1000)
-        return Retrieval(query, words, chosen, rejected[:5], timings)
+        return Retrieval(query, words, named, chosen, rejected[:5], timings)

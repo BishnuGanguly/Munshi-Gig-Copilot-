@@ -1,11 +1,17 @@
 """The knowledge base as one service: question in, checked answer (or a clear "no") out. Never raises.
 
-    question
-      -> retrieve with the rider's own words
+    question (+ the last general turns, + the rider's state when known)
+      -> right after a general question: the model resolves a possible follow-up into a full search query
+         ("aur documents?" -> "e-Shram registration documents") and that is searched   (query condensing)
+      -> otherwise retrieve with the rider's own words
       -> nothing relevant?  ask the model for an English search query and retrieve again  (adaptive rewrite)
       -> still nothing?     status "no_match": Munshi's usual reply is used
       -> the model answers from the passages; every rule in generation.check must pass
       -> status "answered", with the sources it used; every step is written to the trace table
+
+Everything runs within a time budget (KNOWLEDGE_TIMEOUT seconds, default 10; 0 = none): a rider waiting for a
+voice reply should not wait a minute for a general answer. When the budget runs out the status is "timeout"
+and Munshi gives its usual reply at once; the late call finishes in the background and is ignored.
 
 Configuration (environment):
     KNOWLEDGE=on|off                 default on
@@ -15,11 +21,13 @@ Configuration (environment):
     KNOWLEDGE_SERVE_STALE=1          also serve documents past their review date (default: no)
     KNOWLEDGE_TRACE_QUESTIONS=0      keep traces without the question text
     KNOWLEDGE_EMBEDDINGS             see embeddings.py
+    KNOWLEDGE_TIMEOUT                seconds for the whole answer, default 10; 0 = no limit
 """
 import logging
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -33,8 +41,35 @@ from .store import KnowledgeStore
 
 log = logging.getLogger("munshi.knowledge")
 
-ANSWERED, NO_MATCH, NOT_GENERAL, UNANSWERED, NO_MODEL, ERROR = (
-    "answered", "no_match", "not_general", "unanswered", "no_model", "error")
+ANSWERED, NO_MATCH, NOT_GENERAL, UNANSWERED, NO_MODEL, ERROR, TIMEOUT = (
+    "answered", "no_match", "not_general", "unanswered", "no_model", "error", "timeout")
+
+# Calls that may be slow (the model, embeddings) run here so they can be abandoned at the deadline. A small pool:
+# if every worker is stuck on a slow provider, new work waits, its deadline passes, and the usual reply is used.
+_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="knowledge")
+
+
+class KnowledgeTimeout(Exception):
+    pass
+
+
+class Deadline:
+    """Runs steps until a deadline. `seconds` <= 0 means no limit (the step runs in the caller's thread)."""
+
+    def __init__(self, seconds: float) -> None:
+        self.end = time.monotonic() + seconds if seconds > 0 else None
+
+    def run(self, fn, *args, **kwargs):
+        if self.end is None:
+            return fn(*args, **kwargs)
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise KnowledgeTimeout
+        future = _pool.submit(fn, *args, **kwargs)
+        try:
+            return future.result(timeout=left)
+        except FutureTimeout:
+            raise KnowledgeTimeout from None
 
 
 @dataclass
@@ -58,23 +93,30 @@ def _flag(name: str, default: str) -> bool:
 class KnowledgeService:
     def __init__(self, store: KnowledgeStore, provider: LlmProvider | None, embedder: E.Embedder | None = None,
                  top_k: int = 3, min_coverage: float = 0.5, serve_stale: bool = False,
-                 trace_questions: bool = True) -> None:
+                 trace_questions: bool = True, timeout: float = 0) -> None:
         self.store, self.provider, self.embedder, self.top_k = store, provider, embedder, top_k
         self.retriever = Retriever(store, embedder, min_coverage=min_coverage, serve_stale=serve_stale)
-        self.trace_questions = trace_questions
+        self.trace_questions, self.timeout = trace_questions, timeout
 
     def ingest(self, folder=CONTENT_DIR) -> IngestReport:
         return ingest(self.store, folder, self.embedder)
 
-    def search(self, question: str, today: date | None = None) -> Retrieval:
-        return self.retriever.search(question, self.top_k, today)
+    def search(self, question: str, today: date | None = None, region: str | None = None) -> Retrieval:
+        return self.retriever.search(question, self.top_k, today, region)
 
-    def answer(self, question: str, today: date | None = None) -> KnowledgeAnswer:
+    def answer(self, question: str, today: date | None = None, history: list[dict] | None = None,
+               region: str | None = None) -> KnowledgeAnswer:
+        """`history`: the recent general turns, oldest first, [{"rider": ..., "munshi": ...}]; given only when the
+        message may be a follow-up. `region`: the rider's state id (regions.py), when known."""
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
-        trace = {"question": question if self.trace_questions else None, "search_query": None, "candidates": None}
+        trace = {"question": question if self.trace_questions else None, "search_query": None, "candidates": None,
+                 "followup": None, "region": region}
         try:
-            result = self._answer(question, today, timings, trace)
+            result = self._answer(question, today, history or [], region, Deadline(self.timeout), timings, trace)
+        except KnowledgeTimeout:
+            log.warning("knowledge: over the %ss budget; using the usual reply", self.timeout)
+            result = KnowledgeAnswer(TIMEOUT, warnings=["knowledge_timeout"])
         except Exception as exc:  # noqa: BLE001 - the knowledge base must never break a conversation
             log.exception("knowledge: failed")
             result = KnowledgeAnswer(ERROR, warnings=[f"knowledge_error: {type(exc).__name__}"])
@@ -88,27 +130,57 @@ class KnowledgeService:
         log.info("knowledge status=%s sources=%s timings=%s", result.status, [s["id"] for s in result.sources], timings)
         return result
 
-    def _answer(self, question: str, today, timings: dict, trace: dict) -> KnowledgeAnswer:
-        found = self.search(question, today)
-        timings.update(found.timings)
-        trace["search_query"] = question if self.trace_questions else None
-        if not found.hits and self.provider is not None and found.words:
-            t = time.perf_counter()
-            rw = QueryRewriter(self.provider).rewrite(question)
+    def _rewrite(self, question: str, history: list[dict], deadline: Deadline, timings: dict):
+        t = time.perf_counter()
+        try:
+            return deadline.run(QueryRewriter(self.provider).rewrite, question, history)
+        finally:
             timings["rewrite_ms"] = int((time.perf_counter() - t) * 1000)
+
+    def _answer(self, question: str, today, history: list[dict], region, deadline: Deadline, timings: dict,
+                trace: dict) -> KnowledgeAnswer:
+        def search(q: str) -> Retrieval:
+            r = deadline.run(self.search, q, today, region)
+            for name, ms in r.timings.items():
+                timings[name] = timings.get(name, 0) + ms
+            return r
+
+        meaning = None                      # the follow-up resolved with the conversation, when it was one
+        if history and self.provider is not None:
+            # Right after a general question: the message may be a follow-up whose own words find the wrong
+            # article, or none. Resolve it first (one model call, only on these turns).
+            rw = self._rewrite(question, history, deadline, timings)
             if rw is not None and not rw.general:
                 trace["candidates"] = []
                 return KnowledgeAnswer(NOT_GENERAL)
-            if rw is not None and rw.query:
-                found = self.search(rw.query, today)
-                trace["search_query"] = rw.query
-        trace["candidates"] = [h.brief() for h in found.hits] + [dict(h.brief(), rejected=True) for h in found.rejected]
+            trace["followup"] = bool(rw and rw.followup)
+            query = rw.query if rw is not None and rw.query else question
+            found = search(query)
+            trace["search_query"] = query if self.trace_questions else None
+            if rw is not None and rw.followup and rw.query:
+                meaning = rw.query
+            elif not found.hits and query != question:
+                found = search(question)
+                trace["search_query"] = question if self.trace_questions else None
+        else:
+            history = []
+            found = search(question)
+            trace["search_query"] = question if self.trace_questions else None
+            if not found.hits and self.provider is not None and found.words:
+                rw = self._rewrite(question, [], deadline, timings)
+                if rw is not None and not rw.general:
+                    trace["candidates"] = []
+                    return KnowledgeAnswer(NOT_GENERAL)
+                if rw is not None and rw.query:
+                    found = search(rw.query)
+                    trace["search_query"] = rw.query if self.trace_questions else None
+        trace["candidates"] = [h.brief() for h in found.hits + found.rejected]
         if not found.hits:
             return KnowledgeAnswer(NO_MATCH)
         if self.provider is None:
             return KnowledgeAnswer(NO_MODEL)
         t = time.perf_counter()
-        ans = Answerer(self.provider).answer(question, found.hits)
+        ans = deadline.run(Answerer(self.provider).answer, question, found.hits, history if meaning else None, meaning)
         timings["generate_ms"] = int((time.perf_counter() - t) * 1000)
         if not ans.ok:
             log.warning("knowledge: answer rejected: %s | model said: %r", ans.problem, ans.raw[:300])
@@ -142,7 +214,7 @@ def enabled() -> bool:
 
 def _config_key() -> tuple:
     names = ("KNOWLEDGE_DB_PATH", "KNOWLEDGE_TOP_K", "KNOWLEDGE_MIN_COVERAGE", "KNOWLEDGE_SERVE_STALE",
-             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_EMBEDDINGS", "KNOWLEDGE_EMBEDDING_MODEL", "BRAIN", "SARVAM_API_KEY")
+             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_TIMEOUT", "KNOWLEDGE_EMBEDDINGS", "KNOWLEDGE_EMBEDDING_MODEL", "BRAIN", "SARVAM_API_KEY")
     return tuple(os.getenv(n) for n in names)
 
 
@@ -160,7 +232,8 @@ def get_service() -> KnowledgeService | None:
                     E.from_env(), top_k=int(os.getenv("KNOWLEDGE_TOP_K", "3")),
                     min_coverage=float(os.getenv("KNOWLEDGE_MIN_COVERAGE", "0.5")),
                     serve_stale=_flag("KNOWLEDGE_SERVE_STALE", "0"),
-                    trace_questions=_flag("KNOWLEDGE_TRACE_QUESTIONS", "1"))
+                    trace_questions=_flag("KNOWLEDGE_TRACE_QUESTIONS", "1"),
+                    timeout=float(os.getenv("KNOWLEDGE_TIMEOUT", "10")))
                 svc.ingest()
             except Exception:  # noqa: BLE001
                 log.exception("knowledge: could not start; general questions get the usual reply")

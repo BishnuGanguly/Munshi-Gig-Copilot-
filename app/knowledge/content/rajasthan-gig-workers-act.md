@@ -7,6 +7,7 @@ source_url: https://prsindia.org/files/bills_acts/acts_states/rajasthan/2023/Act
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [law, rajasthan, welfare-board]
+regions: [rajasthan]
 questions:
   - Rajasthan gig workers act kya hai
   - Jaipur delivery riders ke liye kanoon

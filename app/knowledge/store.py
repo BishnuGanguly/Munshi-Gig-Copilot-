@@ -22,7 +22,8 @@ from pathlib import Path
 from .chunking import Chunk
 from .documents import Document
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
+KEPT_ON_REBUILD = ("traces", "ingest_runs")      # history, not derived from the articles
 MAX_TRACES = 5000
 
 _SCHEMA = """
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS kb_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, source_name TEXT NOT NULL, source_url TEXT,
     checked_on TEXT NOT NULL, review_by TEXT NOT NULL, tags TEXT NOT NULL, questions TEXT NOT NULL,
-    path TEXT, content_hash TEXT NOT NULL, indexed_at TEXT NOT NULL
+    path TEXT, content_hash TEXT NOT NULL, indexed_at TEXT NOT NULL, regions TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS chunks (
     id TEXT PRIMARY KEY, doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -52,7 +53,8 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 );
 CREATE TABLE IF NOT EXISTS traces (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, question TEXT, search_query TEXT, status TEXT NOT NULL,
-    candidates TEXT, cited TEXT, answer TEXT, language TEXT, timings TEXT, warnings TEXT
+    candidates TEXT, cited TEXT, answer TEXT, language TEXT, timings TEXT, warnings TEXT,
+    followup INTEGER, region TEXT
 );
 """
 
@@ -81,12 +83,18 @@ class KnowledgeStore:
             self.conn.execute("CREATE TABLE IF NOT EXISTS kb_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             row = self.conn.execute("SELECT value FROM kb_meta WHERE key = 'schema_version'").fetchone()
             if row and row["value"] != SCHEMA_VERSION:
-                # Derived data only: drop everything and rebuild from the documents.
+                # The index is derived from the articles: drop it and rebuild. Traces and ingest runs are history,
+                # so they are kept (and given any new columns below).
                 for (name,) in self.conn.execute(
                         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' "
                         "AND name NOT LIKE 'fts_%\\_%' ESCAPE '\\'").fetchall():
-                    self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+                    if name not in KEPT_ON_REBUILD:
+                        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
             self.conn.executescript(_SCHEMA)
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(traces)")}
+            for col, kind in (("followup", "INTEGER"), ("region", "TEXT")):
+                if col not in cols:
+                    self.conn.execute(f"ALTER TABLE traces ADD COLUMN {col} {kind}")
             self.conn.execute("INSERT OR REPLACE INTO kb_meta VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
 
     # ------------------------------------------------------------------ writing
@@ -100,10 +108,10 @@ class KnowledgeStore:
         with self.lock, self.conn:
             self._delete(doc.id)
             self.conn.execute(
-                "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (doc.id, doc.title, doc.status, doc.source_name, doc.source_url, doc.checked_on.isoformat(),
                  doc.review_by.isoformat(), json.dumps(doc.tags), json.dumps(doc.questions, ensure_ascii=False),
-                 doc.path, doc.content_hash, _now()))
+                 doc.path, doc.content_hash, _now(), json.dumps(doc.regions)))
             for c in chunks:
                 self.conn.execute("INSERT INTO chunks VALUES (?,?,?,?,?,?)", (c.id, c.doc_id, c.ord, c.heading, c.text, c.hash))
                 row = (c.id, doc.title, c.heading, c.text, questions)
@@ -163,9 +171,10 @@ class KnowledgeStore:
         with self.lock, self.conn:
             trace_id = self.conn.execute(
                 "INSERT INTO traces (at, question, search_query, status, candidates, cited, answer, language, timings, "
-                "warnings) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "warnings, followup, region) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (_now(), t.get("question"), t.get("search_query"), t["status"], j(t.get("candidates")),
-                 j(t.get("cited")), t.get("answer"), t.get("language"), j(t.get("timings")), j(t.get("warnings")))).lastrowid
+                 j(t.get("cited")), t.get("answer"), t.get("language"), j(t.get("timings")), j(t.get("warnings")),
+                 None if t.get("followup") is None else int(t["followup"]), t.get("region"))).lastrowid
             self.conn.execute("DELETE FROM traces WHERE id <= ?", (trace_id - MAX_TRACES,))
         return trace_id
 
@@ -189,7 +198,7 @@ class KnowledgeStore:
         with self.lock:
             rows = self.conn.execute(
                 f"SELECT c.id, c.doc_id, c.heading, c.text, d.title, d.status, d.source_name, d.source_url, "
-                f"d.checked_on, d.review_by, d.questions FROM chunks c JOIN documents d ON d.id = c.doc_id "
+                f"d.checked_on, d.review_by, d.questions, d.regions FROM chunks c JOIN documents d ON d.id = c.doc_id "
                 f"WHERE c.id IN ({q})", chunk_ids).fetchall()
         return {r["id"]: dict(r) for r in rows}
 

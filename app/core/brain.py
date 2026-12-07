@@ -637,7 +637,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     # covers it, with sources. Anything it does not cover keeps the usual reply below.
     knowledge = None
     if outcome.intent == "help" and not pending:
-        knowledge = answer_from_knowledge(rider_message)
+        knowledge = answer_from_knowledge(rider_message, knowledge_history(conn, user_id),
+                                          db.get_region(conn, user_id))
         if knowledge is not None:
             warnings += knowledge.warnings
             if knowledge.answered:
@@ -677,12 +678,28 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
                        knowledge.sources if knowledge is not None and knowledge.answered else [])
 
 
-def answer_from_knowledge(question: str):
+KNOWLEDGE_HISTORY_TURNS = 2
+KNOWLEDGE_HISTORY_MINUTES = 10
+
+
+def knowledge_history(conn, user_id: str) -> list[dict]:
+    """The general questions just before this message (oldest first), when the last exchange was one: this
+    message may be a follow-up to them. Empty otherwise, so a new topic costs no extra model call."""
+    turns = db.recent_exchanges(conn, user_id, KNOWLEDGE_HISTORY_TURNS, KNOWLEDGE_HISTORY_MINUTES)
+    run: list[dict] = []
+    for t in reversed(turns):                  # the trailing run of general ("help") exchanges
+        if t["intent"] != "help":
+            break
+        run.insert(0, {"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]})
+    return run
+
+
+def answer_from_knowledge(question: str, history: list[dict] | None = None, region: str | None = None):
     """The knowledge base's answer, or None when it is switched off or could not start. Never raises."""
     from app import knowledge                  # imported here: the knowledge base is optional and loads lazily
     try:
         service = knowledge.get_service()
-        return service.answer(question) if service is not None else None
+        return service.answer(question, history=history, region=region) if service is not None else None
     except Exception:  # noqa: BLE001
         log.exception("knowledge base failed")
         return None

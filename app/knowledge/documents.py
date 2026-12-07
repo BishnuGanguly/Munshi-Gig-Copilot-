@@ -9,6 +9,7 @@
     checked_on: 2026-12-07              # when a person last checked it against the source
     review_by: 2027-03-07               # after this it is stale and not served
     tags: [scheme, registration]
+    regions: [karnataka]                # optional: the states it applies in (see regions.py); none = all of India
     questions:                          # how riders ask it, in their languages; indexed for search
       - e-Shram card kaise banaye
       - ई-श्रम कार्ड कैसे बनाएं
@@ -24,6 +25,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+
+from . import regions as R
 
 STATUSES = ("draft", "published", "retired")
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
@@ -48,12 +51,13 @@ class Document:
     path: str = ""
     tags: list[str] = field(default_factory=list)
     questions: list[str] = field(default_factory=list)
+    regions: list[str] = field(default_factory=list)
 
     @property
     def content_hash(self) -> str:
         """Changes whenever anything that affects search or answers changes."""
         parts = [self.id, self.title, self.status, self.source_name, self.source_url or "", self.checked_on.isoformat(),
-                 self.review_by.isoformat(), "|".join(self.tags), "|".join(self.questions), self.body]
+                 self.review_by.isoformat(), "|".join(self.tags), "|".join(self.questions), "|".join(self.regions), self.body]
         return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
     def is_servable(self, today: date) -> bool:
@@ -117,9 +121,13 @@ def parse(text: str, path: str = "") -> Document:
         problems.append("source_url must start with https://")
     if not url and data["source_name"] != "Munshi":
         problems.append("source_url is required for an outside source")
-    for list_field in ("tags", "questions"):
+    for list_field in ("tags", "questions", "regions"):
         if list_field in data and not isinstance(data[list_field], list):
             problems.append(f"{list_field} must be a list")
+    if isinstance(data.get("regions"), list):
+        unknown = [r for r in data["regions"] if r not in R.REGIONS]
+        if unknown:
+            problems.append(f"unknown regions {unknown}: use the ids in app/knowledge/regions.py")
     if not body:
         problems.append("the body is empty")
     if len(body) > MAX_BODY_CHARS:
@@ -131,7 +139,8 @@ def parse(text: str, path: str = "") -> Document:
         raise DocumentError("; ".join(problems))
     return Document(id=data["id"], title=data["title"], status=data["status"], source_name=data["source_name"],
                     source_url=url, checked_on=checked, review_by=review, body=body, path=path,
-                    tags=list(data.get("tags") or []), questions=list(data.get("questions") or []))
+                    tags=list(data.get("tags") or []), questions=list(data.get("questions") or []),
+                    regions=list(data.get("regions") or []))
 
 
 @dataclass

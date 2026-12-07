@@ -9,6 +9,8 @@ Each `.md` file here is one article Munshi can answer general questions from. Th
 - **Every fact must come from the source named in the header.** No advice beyond the source.
 - **`checked_on`** is when a person last checked the article against its source. **`review_by`** is when it
   must be checked again: after that date it is not served (it is "stale").
+- **`regions`** (optional) lists the states an article applies in, by the ids in `app/knowledge/regions.py`
+  (`regions: [karnataka]`). Leave it out for anything that applies across India.
 - **`questions`** lists how riders ask about it, in Hinglish, Hindi (Devanagari), English and other languages.
   This is what lets a question in Hindi find an English article without any translation.
 - Set `status: draft` to keep an article out of answers while it is being written or reviewed; `retired` to

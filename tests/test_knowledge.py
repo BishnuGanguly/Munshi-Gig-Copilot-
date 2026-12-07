@@ -352,3 +352,198 @@ def test_the_app_indexes_the_articles_and_reports_them(monkeypatch, tmp_path):
         assert Path(tmp_path / "kb.db").exists()
     finally:
         knowledge.reset()
+
+
+# ================================================================ follow-ups, time budget, regions
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from app import pipeline  # noqa: E402
+from app.knowledge import regions as R  # noqa: E402
+from app.knowledge.service import NOT_GENERAL as _NG, TIMEOUT, Deadline, KnowledgeTimeout  # noqa: E402
+
+HISTORY = [{"rider": "e-Shram card kaise banaye", "munshi": "e-Shram portal par free registration hota hai."}]
+
+
+def rewrite(query, followup=True, general=True):
+    return json.dumps({"general": general, "followup": followup, "query": query})
+
+
+# ---------------------------------------------------------------- follow-up questions
+def test_a_follow_up_is_resolved_with_the_conversation_before_searching(store):
+    provider = FakeProvider(texts=[rewrite("who can register for e-Shram age"), good_answer("16 se 59 saal ke workers.")])
+    a = KnowledgeService(store, provider).answer("aur kis umar tak?", TODAY, history=HISTORY)
+    assert a.status == ANSWERED and [s["id"] for s in a.sources] == ["e-shram"]
+    rewrite_call, answer_call = provider.completes
+    assert "Rider: e-Shram card kaise banaye" in rewrite_call["user"] and "The rider says: aur kis umar tak?" in rewrite_call["user"]
+    assert "Conversation so far" in answer_call["user"] and "this means: who can register for e-Shram age" in answer_call["user"]
+    t = store.recent_traces(1)[0]
+    assert t["followup"] == 1 and t["search_query"] == "who can register for e-Shram age"
+
+
+def test_a_new_topic_after_a_general_question_does_not_carry_the_old_one(store):
+    provider = FakeProvider(texts=[rewrite("heat stroke riding", followup=False),
+                                   good_answer("Chakkar aaye to chhaav mein ruko aur paani piyo.", language="hi-Latn")])
+    a = KnowledgeService(store, provider).answer("garmi mein kaise ride karein", TODAY, history=HISTORY)
+    assert a.status == ANSWERED and [s["id"] for s in a.sources] == ["heat-safety"]
+    assert "Conversation so far" not in provider.completes[1]["user"]
+    assert store.recent_traces(1)[0]["followup"] == 0
+
+
+def test_a_number_from_the_conversation_is_not_proof(store):
+    """The earlier reply said 70; only the passages and the current question count as sources of numbers."""
+    history = [{"rider": "e-Shram kaise banaye", "munshi": "Fee 70 rupaye hai."}]
+    provider = FakeProvider(texts=[rewrite("e-Shram registration fee"), good_answer("Fee 70 rupaye hai.")])
+    a = KnowledgeService(store, provider).answer("aur fee kitni?", TODAY, history=history)
+    assert a.status == UNANSWERED and "70" in a.warnings[0]
+
+
+def test_thanks_after_a_general_answer_gets_the_usual_reply(store):
+    provider = FakeProvider(text=rewrite("", followup=False, general=False))
+    assert KnowledgeService(store, provider).answer("theek hai shukriya", TODAY, history=HISTORY).status == _NG
+
+
+def test_without_a_model_a_follow_up_is_searched_as_said(store):
+    a = KnowledgeService(store, None).answer("e-Shram card kaise banaye", TODAY, history=HISTORY)
+    assert a.status == "no_model" and store.recent_traces(1)[0]["search_query"] == "e-Shram card kaise banaye"
+
+
+def _log(conn, text, intent, reply="ok"):
+    db.log_message(conn, "u", normalized_text=text, reply_english=reply, reply_user_language=reply, intent=intent)
+
+
+def test_the_conversation_is_the_last_general_turns_only():
+    conn = db.connect(":memory:")
+    db.ensure_user(conn, "u")
+    assert brain.knowledge_history(conn, "u") == []
+    _log(conn, "aaj 500 kamaye", "log_entries")
+    _log(conn, "e-Shram kaise banaye", "help", "e-Shram portal par.")
+    assert brain.knowledge_history(conn, "u") == [{"rider": "e-Shram kaise banaye", "munshi": "e-Shram portal par."}]
+    _log(conn, "aaj ka hisaab", "query_summary")                 # back to money: not a follow-up any more
+    assert brain.knowledge_history(conn, "u") == []
+    _log(conn, "pension ke baare mein", "help")
+    conn.execute("UPDATE messages SET created_at = datetime('now', '-30 minutes')")
+    assert brain.knowledge_history(conn, "u") == []              # too long ago to be a follow-up
+
+
+def test_munshi_passes_the_conversation_and_the_rider_s_state(kb_on, monkeypatch):
+    svc = kb_on(FakeProvider(text=good_answer()))
+    seen = {}
+    monkeypatch.setattr(svc, "answer", lambda q, today=None, history=None, region=None: seen.update(
+        q=q, history=history, region=region))
+    conn = db.connect(":memory:")
+    db.ensure_user(conn, "u")
+    db.set_region(conn, "u", "karnataka")
+    _log(conn, "e-Shram kaise banaye", "help", "e-Shram portal par.")
+    understander = Understander(REGISTRY, FakeProvider(turns=[[("help", {})]]))
+    brain.handle(conn, "u", "aur documents?", NOW, understander=understander)
+    assert seen == {"q": "aur documents?", "region": "karnataka",
+                    "history": [{"rider": "e-Shram kaise banaye", "munshi": "e-Shram portal par."}]}
+
+
+# ---------------------------------------------------------------- time budget
+class SlowProvider(FakeProvider):
+    def __init__(self, delay, **kw):
+        super().__init__(**kw)
+        self.delay = delay
+
+    def complete(self, system, user, max_tokens=512):
+        time.sleep(self.delay)
+        return super().complete(system, user, max_tokens)
+
+
+def test_a_slow_model_gives_up_at_the_budget_and_munshi_replies_as_usual(store):
+    svc = KnowledgeService(store, SlowProvider(1.0, text=good_answer()), timeout=0.2)
+    t = time.perf_counter()
+    a = svc.answer("e-Shram card kaise banaye", TODAY)
+    assert time.perf_counter() - t < 0.8
+    assert a.status == TIMEOUT and a.reply == "" and a.warnings == ["knowledge_timeout"]
+    assert store.recent_traces(1)[0]["status"] == TIMEOUT
+
+
+def test_a_model_within_the_budget_answers_normally(store):
+    a = KnowledgeService(store, SlowProvider(0.05, text=good_answer()), timeout=2).answer("e-Shram card kaise banaye", TODAY)
+    assert a.status == ANSWERED
+
+
+def test_without_a_budget_steps_run_in_the_caller_s_thread():
+    assert Deadline(0).run(threading.current_thread) is threading.current_thread()
+    with pytest.raises(KnowledgeTimeout):
+        Deadline(0.001).run(time.sleep, 0.5)
+
+
+# ---------------------------------------------------------------- regions
+def test_region_names_cities_and_scripts_are_recognised():
+    assert R.mentioned("Bengaluru mein gig workers ka kanoon") == {"karnataka"}
+    assert R.mentioned("जयपुर में") == {"rajasthan"} and R.mentioned("west bengal") == {"west-bengal"}
+    assert R.mentioned("e-Shram card kaise banaye") == set()
+    assert R.normalize("Bangalore") == "karnataka" and R.normalize("tamil-nadu") == "tamil-nadu"
+    assert R.normalize("Atlantis") is None
+
+
+def test_an_article_s_regions_must_be_known():
+    assert documents.parse(article().replace("tags: [scheme]", "tags: [scheme]\nregions: [karnataka]")).regions == ["karnataka"]
+    with pytest.raises(documents.DocumentError, match="unknown regions"):
+        documents.parse(article().replace("tags: [scheme]", "tags: [scheme]\nregions: [bangalore]"))
+
+
+@pytest.fixture
+def regional(folder):
+    (folder / "ka.md").write_text(article(
+        "karnataka-act", "Karnataka gig workers law", url="https://prsindia.org/ka", questions=("welfare board kya hai",),
+        body="## Welfare board\nThe welfare board registers platform gig workers in the state.").replace(
+        "tags: [scheme]", "tags: [law]\nregions: [karnataka]"), encoding="utf-8")
+    s = KnowledgeStore(":memory:")
+    ingest(s, folder)
+    return s
+
+
+@pytest.mark.parametrize("question,rider,found", [
+    ("welfare board kya hai", None, True),                   # unknown: served, and the answer says where it applies
+    ("welfare board kya hai", "karnataka", True),
+    ("welfare board kya hai", "delhi", False),               # a rider elsewhere does not get another state's law
+    ("Delhi mein welfare board kya hai", None, False),       # the question is about another state
+    ("Bengaluru mein welfare board kya hai", "delhi", True),  # the question names the state: it wins
+])
+def test_state_specific_articles_answer_only_where_they_apply(regional, question, rider, found):
+    r = Retriever(regional).search(question, today=TODAY, region=rider)
+    assert ("karnataka-act" in [h.doc_id for h in r.hits]) is found
+    if not found:
+        assert [h.rejected_for for h in r.rejected if h.doc_id == "karnataka-act"][0] == "region"
+
+
+def test_the_model_is_told_where_an_article_applies(regional):
+    hits = Retriever(regional).search("welfare board kya hai", today=TODAY).hits
+    assert "applies only in Karnataka" in generation.format_sources(hits)
+
+
+def test_the_rider_s_state_is_remembered_from_the_app():
+    conn = db.connect(":memory:")
+    pipeline.process(conn, "u", text="namaste", voice="never", region="Bengaluru")
+    assert db.get_region(conn, "u") == "karnataka"
+    with pytest.raises(ValueError, match="Unknown region"):
+        pipeline.process(conn, "u", text="namaste", voice="never", region="Atlantis")
+    r = TestClient(create_app(":memory:")).post("/process", data={"user_id": "u", "text": "hi", "region": "Atlantis"})
+    assert r.status_code == 400
+
+
+def test_migration_7_adds_the_rider_s_region():
+    conn = db.connect(":memory:")
+    assert "region" in {r["name"] for r in conn.execute("PRAGMA table_info(users)")} and db.SCHEMA_VERSION >= 7
+
+
+def test_traces_survive_an_index_rebuild(tmp_path, folder):
+    path = str(tmp_path / "kb.db")
+    s = KnowledgeStore(path)
+    ingest(s, folder)
+    KnowledgeService(s, None).answer("e-Shram card kaise banaye", TODAY)
+    s.conn.execute("UPDATE kb_meta SET value = 'old' WHERE key = 'schema_version'")
+    s.conn.commit()
+    s2 = KnowledgeStore(path)
+    assert s2.stats()["documents"] == 0 and s2.stats()["traces"] == 1
+
+
+def test_no_shipped_case_leaks_another_state_s_law():
+    s = KnowledgeStore(":memory:")
+    ingest(s)
+    assert evaluate(Retriever(s)).leaks == 0
