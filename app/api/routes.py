@@ -61,6 +61,7 @@ def process(
     text: str | None = Form(None),
     audio: UploadFile | None = File(None),
     voice: str = Form("auto"),
+    region: str | None = Form(None),
 ) -> dict:
     blocked = request.app.state.limiter.check(visitor_of(request))
     if blocked:
@@ -69,7 +70,8 @@ def process(
     try:
         with request_db(request.app) as conn:
             result = pipeline.process(conn, user_id, audio=raw,
-                                      filename=audio.filename if audio else None, text=text, voice=voice)
+                                      filename=audio.filename if audio else None, text=text, voice=voice,
+                                      region=region)
     except ValueError as exc:  # AudioError / UnclearAudioError are ValueErrors
         raise HTTPException(status_code=400, detail=str(exc))
     except ServiceUnavailableError as exc:

@@ -590,6 +590,7 @@ class BrainResult:
     reply_language: str = DEFAULT_LANGUAGE  # BCP-47; what to speak it in
     normalized_text: str = ""
     warnings: list = field(default_factory=list)
+    sources: list = field(default_factory=list)  # knowledge articles a general answer came from
 
 
 def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=None) -> BrainResult:
@@ -632,11 +633,26 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
             else:
                 outcome = Outcome(replies.NOT_UNDERSTOOD, intent="unknown")
 
+    # 2b. A general question (not about the rider's money): answered from the vetted knowledge base when it
+    # covers it, with sources. Anything it does not cover keeps the usual reply below.
+    knowledge = None
+    if outcome.intent == "help" and not pending:
+        knowledge = answer_from_knowledge(rider_message, knowledge_history(conn, user_id),
+                                          db.get_region(conn, user_id))
+        if knowledge is not None:
+            warnings += knowledge.warnings
+            if knowledge.answered:
+                outcome.reply = knowledge.reply
+                outcome.actions.append({"name": "knowledge", "sources": [s["id"] for s in knowledge.sources],
+                                        "trace": knowledge.trace_id})
+
     # 3. The reply: our English sentence, reworded into the rider's language. Figures come from step 2.
     # After a save the model also chooses which computed fact to tell the rider; it still states no figure of its own.
     reply_user, language = outcome.reply, DEFAULT_LANGUAGE
     renderer = renderer or get_renderer()
-    if outcome.facts_for == "suggestion" and outcome.choices:
+    if knowledge is not None and knowledge.answered:
+        reply_user, language = normalize_digits(knowledge.reply), knowledge.language
+    elif outcome.facts_for == "suggestion" and outcome.choices:
         chosen = next(iter(outcome.choices))
         if renderer is not None:
             reply_user, language, w, chosen = renderer.render_suggestion(outcome.reply, outcome.facts, outcome.choices,
@@ -658,4 +674,32 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
 
     warnings += outcome.warnings
     log.info("brain user=%s intent=%s language=%s warnings=%s", user_id, outcome.intent, language, warnings)
-    return BrainResult(outcome, reply_user, language, normalized, warnings)
+    return BrainResult(outcome, reply_user, language, normalized, warnings,
+                       knowledge.sources if knowledge is not None and knowledge.answered else [])
+
+
+KNOWLEDGE_HISTORY_TURNS = 2
+KNOWLEDGE_HISTORY_MINUTES = 10
+
+
+def knowledge_history(conn, user_id: str) -> list[dict]:
+    """The general questions just before this message (oldest first), when the last exchange was one: this
+    message may be a follow-up to them. Empty otherwise, so a new topic costs no extra model call."""
+    turns = db.recent_exchanges(conn, user_id, KNOWLEDGE_HISTORY_TURNS, KNOWLEDGE_HISTORY_MINUTES)
+    run: list[dict] = []
+    for t in reversed(turns):                  # the trailing run of general ("help") exchanges
+        if t["intent"] != "help":
+            break
+        run.insert(0, {"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]})
+    return run
+
+
+def answer_from_knowledge(question: str, history: list[dict] | None = None, region: str | None = None):
+    """The knowledge base's answer, or None when it is switched off or could not start. Never raises."""
+    from app import knowledge                  # imported here: the knowledge base is optional and loads lazily
+    try:
+        service = knowledge.get_service()
+        return service.answer(question, history=history, region=region) if service is not None else None
+    except Exception:  # noqa: BLE001
+        log.exception("knowledge base failed")
+        return None

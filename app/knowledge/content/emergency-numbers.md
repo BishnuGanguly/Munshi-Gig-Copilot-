@@ -1,0 +1,24 @@
+---
+id: emergency-numbers
+title: Emergency numbers
+status: published
+source_name: Government of India emergency services
+source_url: https://112.gov.in
+checked_on: 2026-12-07
+review_by: 2027-03-07
+tags: [safety, emergency]
+questions:
+  - What is the emergency number?
+  - accident ho gaya kya karun
+  - ambulance ka number kya hai
+  - एम्बुलेंस का नंबर
+  - police ko kaise bulaye
+---
+## One number for emergencies
+Dial 112 for police, fire or ambulance anywhere in India.
+
+## Ambulance
+Dial 108 for an ambulance in most states.
+
+## Online fraud
+Dial 1930 to report online financial fraud.

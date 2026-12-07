@@ -27,6 +27,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app.state.voice_cache = OrderedDict()        # (rider, message id) -> voice note, so a replay costs nothing
     app.state.limiter = Limiter.from_env()        # off unless DEMO_MAX_PER_HOUR / DEMO_MAX_PER_DAY are set
     app.state.sample_limiter = Limiter.samples_from_env()   # new sample books, counted apart from messages
+    # Index the knowledge base now (only changed articles are re-indexed), not on a rider's first question.
+    from app import knowledge
+    if knowledge.enabled() and knowledge.get_service() is None:
+        logging.getLogger("munshi").warning("knowledge base unavailable: general questions get the usual reply")
     app.include_router(router)
     return app
 

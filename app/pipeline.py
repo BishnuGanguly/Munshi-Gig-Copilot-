@@ -41,6 +41,7 @@ class ProcessResult:
     reply_audio: bytes | None = field(default=None, repr=False)   # OGG/Opus voice note, when one was made
     awaiting: str | None = None     # after this message: "confirm" (a yes is awaited), "type" (income or expense?), or None
     message_id: int | None = None   # the logged exchange; POST /voice speaks its reply later (text first, voice after)
+    sources: list = field(default_factory=list)   # knowledge articles behind a general answer: title, source, link
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -62,18 +63,27 @@ def stage(name: str, timings: dict):
 
 
 def process(conn, user_id: str, audio: bytes | None = None, filename: str | None = None,
-            text: str | None = None, voice: str = "auto") -> ProcessResult:
+            text: str | None = None, voice: str = "auto", region: str | None = None) -> ProcessResult:
     """voice: "auto" = answer a voice note with a voice note (typed text gets text only),
-    "always", or "never"."""
+    "always", or "never". region: the rider's state or city, if the app knows it ("Bengaluru", "karnataka");
+    remembered for the rider, so state-specific answers fit where they work."""
     if audio is None and not (text and text.strip()):
         raise ValueError("Provide either an audio file or non-empty text")
     if voice not in VOICE_MODES:
         raise ValueError(f"voice must be one of {', '.join(VOICE_MODES)}")
+    region_id = None
+    if region and region.strip():
+        from app.knowledge import regions                 # a plain lookup table; no knowledge base needed
+        region_id = regions.normalize(region)
+        if region_id is None:
+            raise ValueError(f"Unknown region {region!r}: give an Indian state or a big city")
 
     timings: dict[str, int] = {}
     t0 = time.perf_counter()
     created = db.ensure_user(conn, user_id)
     demo_data.for_new_user(conn, user_id, created, now_ist().date())     # only when DEMO_DATA is on
+    if region_id:
+        db.set_region(conn, user_id, region_id)
 
     audio_language = None
     if audio is not None:
@@ -114,4 +124,5 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
              timings, warnings)
 
     return ProcessResult(transcript, language, result.normalized_text, outcome.entries, outcome.reply,
-                         result.reply_user, warnings, outcome.intent, reply_audio, awaiting, message_id)
+                         result.reply_user, warnings, outcome.intent, reply_audio, awaiting, message_id,
+                         result.sources)

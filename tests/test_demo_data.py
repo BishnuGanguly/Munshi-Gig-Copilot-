@@ -321,7 +321,7 @@ def test_migration_6_adds_the_source_column():
     conn = fresh()
     for table in ("transactions", "targets"):
         assert "source" in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-    assert db.SCHEMA_VERSION == 6
+    assert db.SCHEMA_VERSION >= 6
 
 
 

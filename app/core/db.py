@@ -120,10 +120,17 @@ def _m6_sample_data_source(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN source TEXT")
 
 
+def _m7_user_region(conn: sqlite3.Connection) -> None:
+    """The rider's state (an id from app/knowledge/regions.py), so state-specific answers fit where they work."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+    if "region" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN region TEXT")
+
+
 # Append new migrations here with the next number. Never edit or reorder old ones.
 MIGRATIONS = [(1, _m1_allow_saving), (2, _m2_targets), (3, _m3_message_audit),
               (4, _m4_rename_english_text), (5, _m5_transaction_index),
-              (6, _m6_sample_data_source)]
+              (6, _m6_sample_data_source), (7, _m7_user_region)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -154,6 +161,25 @@ def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> int:
     )
     conn.commit()
     return cur.lastrowid
+
+
+def get_region(conn: sqlite3.Connection, user_id: str) -> str | None:
+    row = conn.execute("SELECT region FROM users WHERE id = ?", (user_id,)).fetchone()
+    return row["region"] if row else None
+
+
+def set_region(conn: sqlite3.Connection, user_id: str, region: str | None) -> None:
+    conn.execute("UPDATE users SET region = ? WHERE id = ?", (region, user_id))
+    conn.commit()
+
+
+def recent_exchanges(conn: sqlite3.Connection, user_id: str, n: int = 2, within_minutes: int = 10) -> list[dict]:
+    """The rider's last n exchanges from the last few minutes, oldest first, with what they heard back."""
+    rows = conn.execute(
+        "SELECT normalized_text, reply_user_language, reply_english, intent FROM messages "
+        "WHERE user_id = ? AND created_at >= datetime('now', ?) ORDER BY id DESC LIMIT ?",
+        (user_id, f"-{int(within_minutes)} minutes", n)).fetchall()
+    return [dict(r) for r in reversed(rows)]
 
 
 def recent_turns(conn: sqlite3.Connection, user_id: str, n: int = 6) -> list[dict]:
