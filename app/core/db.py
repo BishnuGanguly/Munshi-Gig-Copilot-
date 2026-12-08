@@ -127,10 +127,17 @@ def _m7_user_region(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN region TEXT")
 
 
+def _m8_presence(conn: sqlite3.Connection) -> None:
+    """Where and when the rider used Munshi, from the app (see app/core/presence.py)."""
+    from .presence import SCHEMA as PRESENCE_SCHEMA
+    conn.executescript(PRESENCE_SCHEMA)
+
+
 # Append new migrations here with the next number. Never edit or reorder old ones.
 MIGRATIONS = [(1, _m1_allow_saving), (2, _m2_targets), (3, _m3_message_audit),
               (4, _m4_rename_english_text), (5, _m5_transaction_index),
-              (6, _m6_sample_data_source), (7, _m7_user_region)]
+              (6, _m6_sample_data_source), (7, _m7_user_region),
+              (8, _m8_presence)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import HTMLResponse
 
 from app import pipeline
-from app.core import db, demo_data
+from app.core import db, demo_data, presence
 from app.core.dates import now_ist
 from app.limits import SAMPLES, visitor_of
 from app.status import status as service_status
@@ -62,7 +62,15 @@ def process(
     audio: UploadFile | None = File(None),
     voice: str = Form("auto"),
     region: str | None = Form(None),
+    lat: str | None = Form(None),
+    lon: str | None = Form(None),
+    accuracy_m: str | None = Form(None),
+    fix_time: str | None = Form(None),
+    device_time: str | None = Form(None),
+    device_tz: str | None = Form(None),
 ) -> dict:
+    """One message in, one reply out. Besides the message, the app may send what it knows without being told:
+    the phone's location (only if the rider turned sharing on) and its clock. See app/core/presence.py."""
     blocked = request.app.state.limiter.check(visitor_of(request))
     if blocked:
         raise HTTPException(status_code=429, detail=blocked)
@@ -71,7 +79,9 @@ def process(
         with request_db(request.app) as conn:
             result = pipeline.process(conn, user_id, audio=raw,
                                       filename=audio.filename if audio else None, text=text, voice=voice,
-                                      region=region)
+                                      region=region, location={"lat": lat, "lon": lon, "accuracy_m": accuracy_m,
+                                                               "fix_time": fix_time},
+                                      device_time=device_time, device_tz=device_tz)
     except ValueError as exc:  # AudioError / UnclearAudioError are ValueErrors
         raise HTTPException(status_code=400, detail=str(exc))
     except ServiceUnavailableError as exc:
@@ -126,6 +136,30 @@ def today(request: Request, user_id: str) -> dict:
     if target:
         out["target_percent"] = min(100, round(100 * s["income"] / target))
     return out
+
+
+@router.post("/location")
+def location(request: Request, user_id: str = Form(...), lat: str = Form(...), lon: str = Form(...),
+             accuracy_m: str | None = Form(None), fix_time: str | None = Form(None),
+             device_time: str | None = Form(None), device_tz: str | None = Form(None)) -> dict:
+    """A location ping from the app while sharing is on and the page is open, between messages. Dropped (not
+    stored) when the rider has not moved since a moment ago. Never counts against the message limit."""
+    try:
+        loc = presence.parse(lat, lon, accuracy_m, fix_time, device_time)
+    except presence.LocationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    with request_db(request.app) as conn:
+        if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+            return {"stored": False, "reason": "unknown rider"}
+        row_id, place = presence.record(conn, user_id, now_ist(), "ping", loc, device_time, device_tz)
+    return {"stored": row_id is not None, **presence.now_label(place, now_ist())}
+
+
+@router.post("/location/forget")
+def location_forget(request: Request, user_id: str = Form(...)) -> dict:
+    """Delete every place this rider was seen at (the app's "Forget my places")."""
+    with request_db(request.app) as conn:
+        return {"removed": presence.forget(conn, user_id)}
 
 
 @router.post("/demo/start")

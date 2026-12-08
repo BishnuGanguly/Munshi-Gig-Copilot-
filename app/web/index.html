@@ -70,6 +70,9 @@
   .opts { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; align-items: center;
           font-size: .85rem; color: var(--muted); max-width: 100%; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; }
+  .place { font-size: .8rem; color: var(--muted); text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .linkbtn { font: inherit; font-size: .8rem; color: var(--muted); background: none; border: 0; padding: 0;
+             text-decoration: underline; cursor: pointer; }
   .typebox { width: 100%; }
   .typebox summary { text-align: center; cursor: pointer; }
   .typebox[open] summary { margin-bottom: 8px; }
@@ -167,7 +170,10 @@
     <div class="opts">
       <label title="After Munshi asks a question out loud, listen for your answer without a tap">
         <input id="handsfree" type="checkbox" checked> Hands-free answers</label>
+      <label title="Munshi saves your rough area (about 100 m) and the time with each message, so you never have to say where or when. Off until you turn it on.">
+        <input id="shareloc" type="checkbox"> Share location</label>
     </div>
+    <div class="place" id="place" aria-live="polite" hidden></div>
     <details class="typebox" id="typebox">
       <summary>Type or upload instead</summary>
       <form id="composer" autocomplete="off">
@@ -192,7 +198,7 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const log = $("#log"), text = $("#text"), mic = $("#mic"), file = $("#file"), voice = $("#voice");
-  const stateLine = $("#state"), handsfree = $("#handsfree");
+  const stateLine = $("#state"), handsfree = $("#handsfree"), shareLoc = $("#shareloc"), placeLine = $("#place");
   const CONFIRM = /Is that correct\?|Say yes to confirm/;
   const TYPE_Q = /income or an expense\?|income or expenses\?/;
 
@@ -458,11 +464,103 @@
     return row;
   }
 
+  // ------------------------------------------------------------------ where and when, from this phone
+  // The rider never has to say where they are or what time it is: every message carries the phone's clock and
+  // time zone, and - only with "Share location" on and the browser's permission - its rough position. While
+  // sharing is on and the page is open, a ping goes out when the rider has moved ~300 m or every 10 minutes.
+  const PING_EVERY_MS = 10 * 60 * 1000, PING_MOVE_M = 300;
+  let fix = null, watchId = null, lastPing = null;
+
+  function metres(a, b) {
+    const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
+    return Math.sqrt(x * x + y * y) * 6371000;
+  }
+  function showPlace(p, note) {
+    placeLine.textContent = "";
+    if (note) {
+      placeLine.append(document.createTextNode(note));
+    } else if (p) {
+      const where = [p.area, p.city].filter(Boolean).join(", ");
+      placeLine.append(document.createTextNode((where ? "Near " + where : "Location shared") +
+        (p.shift ? " · " + p.shift + " shift" : "") + " · "));
+      const forget = el("button", "linkbtn", "Forget my places");
+      forget.type = "button";
+      forget.onclick = forgetPlaces;
+      placeLine.append(forget);
+    }
+    placeLine.hidden = !placeLine.textContent;
+  }
+  function addTime(form) {
+    form.append("device_time", new Date().toISOString());
+    try { form.append("device_tz", Intl.DateTimeFormat().resolvedOptions().timeZone || ""); } catch (e) { /* old browser */ }
+  }
+  function addFix(form) {
+    if (!shareLoc.checked || !fix) return;
+    form.append("lat", fix.lat.toFixed(5));
+    form.append("lon", fix.lon.toFixed(5));
+    form.append("accuracy_m", Math.round(fix.acc));
+    form.append("fix_time", String(Math.round(fix.t)));
+  }
+  function ping() {
+    if (!shareLoc.checked || !fix || document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (lastPing && now - lastPing.at < PING_EVERY_MS && metres(lastPing, fix) < PING_MOVE_M) return;
+    lastPing = { at: now, lat: fix.lat, lon: fix.lon };
+    const f = new FormData();
+    f.append("user_id", userId);
+    addFix(f);
+    addTime(f);
+    fetch("/location", { method: "POST", body: f })
+      .then((r) => (r.ok ? r.json() : null)).then((p) => { if (p && shareLoc.checked) showPlace(p); }).catch(() => {});
+  }
+  function startSharing() {
+    if (!("geolocation" in navigator)) {
+      shareLoc.checked = false;
+      shareLoc.disabled = true;
+      showPlace(null, "This browser cannot share location; Munshi works without it.");
+      return;
+    }
+    showPlace(null, "Finding your area…");
+    watchId = navigator.geolocation.watchPosition((p) => {
+      fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp };
+      ping();
+    }, (err) => {
+      if (err.code === 1) {                    // permission refused: switch off and say so, nothing else changes
+        shareLoc.checked = false;
+        store.set("munshi-location", "off");
+        stopSharing();
+        showPlace(null, "Location permission was refused; Munshi works without it.");
+      }
+    }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 });
+  }
+  function stopSharing() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    fix = null;
+    lastPing = null;
+  }
+  function forgetPlaces() {
+    const f = new FormData();
+    f.append("user_id", userId);
+    fetch("/location/forget", { method: "POST", body: f })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => showPlace(null, b ? "Your saved places were deleted." : "Could not delete right now; try again."))
+      .catch(() => showPlace(null, "Could not reach the server."));
+  }
+  shareLoc.onchange = () => {
+    store.set("munshi-location", shareLoc.checked ? "on" : "off");
+    if (shareLoc.checked) startSharing(); else { stopSharing(); showPlace(null, ""); }
+  };
+  document.addEventListener("visibilitychange", ping);
+  if (store.get("munshi-location") === "on") { shareLoc.checked = true; startSharing(); }
+
   // ------------------------------------------------------------------ talking to the backend
   // `hadAudio`: the message was a voice note (recorded or uploaded); `spoken`: recorded here, live.
   async function post(form, riderBubble, spoken, hadAudio) {
     form.append("user_id", userId);
     form.append("voice", "never");          // the voice is fetched separately, after the text (see fetchVoice)
+    addTime(form);                          // when, and (if shared) where: the rider does not have to say it
+    addFix(form);
     const wantVoice = voice.value === "always" || (voice.value === "auto" && hadAudio);
     setPhase("thinking", "Thinking…");
     const wait = bubble("", "Munshi");
@@ -479,6 +577,7 @@
         return;
       }
       showReply(body, riderBubble, (performance.now() - started) / 1000, spoken, wantVoice);
+      if (shareLoc.checked && body.place && (body.place.city || body.place.area)) showPlace(body.place);
     } catch (e) {
       wait.remove();
       bubble("err", "Munshi").append(el("div", "", "Could not reach the server."));

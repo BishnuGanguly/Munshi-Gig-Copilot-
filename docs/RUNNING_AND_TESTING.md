@@ -216,7 +216,9 @@ Rider identity on the page is a locally stored id. Different ids have separate b
 | `GET /` | the web page |
 | `GET /health` | liveness: `{"status":"ok"}` |
 | `GET /status` | which services are configured (booleans and names, never a key) |
-| `POST /process` | form fields `user_id`, and `text` or an `audio` file; optional `voice` = `auto` (default), `always`, `never` |
+| `POST /process` | form fields `user_id`, and `text` or an `audio` file; optional `voice` = `auto` (default), `always`, `never`. Optional, sent by the page so the rider never has to say them: `device_time`, `device_tz`, and with location sharing on `lat`, `lon`, `accuracy_m`, `fix_time` (see `docs/design/location-time.md`). The reply's `place` is `{city, area, shift}` |
+| `POST /location` | form fields `user_id`, `lat`, `lon`, optional `accuracy_m`, `fix_time`, `device_time`, `device_tz`: a location ping between messages. Dropped when the rider has not moved since a moment ago; not counted against the demo limits |
+| `POST /location/forget` | form field `user_id`: deletes every place stored for that rider |
 | `POST /voice` | form fields `user_id`, `message_id` (from `/process`); the voice note of that reply, for that rider only. Cached; not counted against the demo limits. `204` when there is no voice (too long, or the voice service failed) |
 | `POST /speak` | form fields `text`, `language` (e.g. `hi-IN`); returns an OGG/Opus voice note |
 | `GET /docs` | interactive API explorer |
