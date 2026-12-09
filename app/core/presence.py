@@ -154,3 +154,24 @@ def now_label(place: places.Place | None, now: datetime) -> dict:
     now = now.astimezone(IST)
     return {"city": place.city if place else None, "area": place.area if place else None,
             "shift": places.shift_of(now.hour * 60 + now.minute)}
+
+
+AREA_FRESH_MINUTES = 15          # a shared location older than this is not where the rider is now
+
+
+def current_area(conn, user_id: str, now: datetime) -> str | None:
+    """The named area the app last reported for the rider, if it is from the last few minutes."""
+    now = now.astimezone(IST)
+    row = conn.execute("SELECT at, area FROM presence WHERE user_id = ? AND area IS NOT NULL AND source IS NULL "
+                       "ORDER BY at DESC, id DESC LIMIT 1", (user_id,)).fetchone()
+    if row is None:
+        return None
+    age = (now - datetime.fromisoformat(row["at"])).total_seconds()
+    return row["area"] if 0 <= age <= AREA_FRESH_MINUTES * 60 else None
+
+
+def where_and_when(conn, user_id: str, now: datetime) -> tuple[str | None, str]:
+    """(area, shift) for something logged now: the area if location sharing reported one moments ago, and
+    the shift from the time (always known)."""
+    local = now.astimezone(IST)
+    return current_area(conn, user_id, now), places.shift_of(local.hour * 60 + local.minute)

@@ -179,4 +179,31 @@ def facts_after_save(conn, user_id: str, today: date, entries: list[dict], incom
             name, amount = next(iter(week["income_by_platform"].items()))
             facts["best_platform_this_week"] = name
             facts["best_platform_this_week_income"] = _rupees(amount)
+    facts.update(_place_facts(conn, user_id, today))
     return facts
+
+
+def _place_facts(conn, user_id: str, today: date) -> dict:
+    """Where and in which shift this was logged (from the app), what today has brought in this shift, and the
+    rider's best shift and area over the last 30 days, compared per day worked there (see analysis.py)."""
+    from . import analysis
+    last = conn.execute("SELECT area, shift FROM transactions WHERE user_id = ? AND occurred_on = ? "
+                        "ORDER BY id DESC LIMIT 1", (user_id, today.isoformat())).fetchone()
+    if last is None or last["shift"] is None:
+        return {}
+    out: dict = {"logged_in_shift": last["shift"]}
+    if last["area"]:
+        out["logged_in_area"] = last["area"]
+    got = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ? AND occurred_on = ? "
+                       "AND type = 'income' AND shift = ?", (user_id, today.isoformat(), last["shift"])).fetchone()[0]
+    if got > 0:
+        out["today_income_this_shift"] = _rupees(got)
+    start = today - timedelta(days=30)
+    for group, now_in in (("shift", last["shift"]), ("area", last["area"])):
+        rows = analysis.analyze(conn, user_id, group, "income", start, today, today=today)["rows"]
+        if len(rows) >= analysis.MIN_GROUPS and rows[0]["value"] > rows[-1]["value"]:
+            out[f"best_{group}_last_30_days"] = rows[0]["name"]
+            out[f"best_{group}_income_per_day"] = rows[0]["value"]
+            if now_in == rows[0]["name"]:
+                out[f"now_in_best_{group}"] = True
+    return out

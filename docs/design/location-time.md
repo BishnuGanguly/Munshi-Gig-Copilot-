@@ -1,6 +1,6 @@
 # Location and time from the app
 
-**Goal:** Munshi knows *where* and *when* a rider is using it without the rider saying it. The details come from the phone the app runs on, and are stored with every message, ready for insights later.
+**Goal:** Munshi knows *where* and *when* a rider is using it without the rider saying it. The details come from the phone the app runs on, are stored with every message and saved entry, and drive insights by area and shift (see below).
 
 ## What the app sends
 
@@ -58,13 +58,41 @@ A phone's clock can be wrong, or changed by hand. The ledger and the shift use t
   - a ping cannot create a rider.
 - **Forgettable:** "Forget my places" (`POST /location/forget`) deletes pings and clears the location of every message row. Message times stay, since they hold no place.
 
-## What this enables next (not built here)
+## Insights by area and shift
 
-These rows are the raw material for:
-- "which area pays best" and "which shift pays best";
-- "move or stay";
-- the sessions design (start and stop a work session without saying where).
+Insights use **shifts** (the fixed bands above), never exact times, and **areas**, never coordinates.
 
-Two limits to design around:
-- **Riders often log at the end of the day, often at home.** The place of a message is not always where the money was earned. Home will need to be recognised and left out.
+### Tagging each entry
+When an entry is saved, it gets the time and place of logging (migration 9 adds `transactions.area` and `.shift`):
+- **`shift`:** from the server time of the save. Always known.
+- **`area`:** the named area the app reported in the last 15 minutes. None if sharing is off or the area has no name.
+- **Today's entries only.** "Kal 1400 mile", said today, was not earned in today's shift or wherever the rider is now, so it gets neither.
+
+### Pattern questions (`analyze`, new groups `area` and `shift`)
+- "Kis area mein zyada kamai hoti hai", "kaunsa shift sabse accha hai".
+- **Earnings per day worked there, on average:** the total in that area or shift divided by the days it had entries. A place visited often does not look better just for that.
+- **Earnings only:** costs like fuel serve the whole day. "After costs" by shift would blame the morning for the day's fuel.
+- **Left out:** today (still going), and entries without a tag.
+- **Not enough data:** with too few areas, Munshi says to turn on "Share location" and keep logging.
+
+### After every save
+The fact sheet the model chooses from gains:
+- `logged_in_shift` and `logged_in_area`;
+- `today_income_this_shift`;
+- the rider's best shift and area over the last 30 days, with their income per day;
+- `now_in_best_shift` and `now_in_best_area`.
+
+The prompt tells the model that working in their best shift or area can be worth saying. As always, every number comes from code.
+
+### Sample riders
+The four sample riders (Bengaluru, Delhi, Hyderabad, Chennai) have their entries tagged, so the demo shows these insights at once:
+- **Areas:** each working day is spent mostly in one of three areas. Busy weekends are more often in the first, which pays best.
+- **Shifts:** the bigger earning of the day is in Dinner and the smaller at Lunch.
+- **Costs:** fuel is filled in the Morning.
+
+Amounts are exactly as before, because tags use their own random generator.
+
+## Known limits
+
+- **Riders often log at the end of the day, often at home.** An entry's shift and area are when and where it was *logged*. Per-order logging makes them accurate, and end-of-day logging puts the day in Dinner. The facts say so (`based_on`). Home detection and work sessions (start and stop) are the next step.
 - **A web page cannot track in the background.** Points exist only while Munshi is open. Background tracking needs a native app.

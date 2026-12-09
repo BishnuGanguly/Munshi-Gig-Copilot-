@@ -12,6 +12,11 @@ Every sample row is tagged `source = 'demo'`, so it can be cleared without touch
 The same rider id always gets the same sample (the random generator is seeded from it), so a demo can be
 repeated. The data is shaped to show something worth seeing: weekends pay more and Mondays less, fuel goes up
 in the last week, Zomato carries a penalty, and the target is met on some days and missed on others.
+
+Entries also carry the area and shift they were "logged" in, as the app would record them: each working day
+is spent mostly in one of the rider's areas (busy weekends more often in the first, best-paying one), the
+bigger earning of the day comes in the Dinner shift and the smaller at Lunch, fuel is filled in the Morning.
+Weekly incentives, savings and one-off costs have no area or shift, like an entry for another day.
 """
 import json
 import os
@@ -19,7 +24,7 @@ import random
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, timedelta
 
-from . import validate
+from . import places, validate
 
 SOURCE = "demo"
 
@@ -43,6 +48,8 @@ class Profile:
     penalties: dict = field(default_factory=lambda: {"Zomato": [100, 150]})          # every ~10 working days
     one_off_costs: list = field(default_factory=lambda: [["recharge", 299], ["emi", 3200], ["repair", 650]])
     weekly_saving: float = 200              # put aside on Sundays (0 = none)
+    city: str = "Bengaluru"                 # where the sample rider works (a city in places.AREAS)
+    areas: list = field(default_factory=lambda: ["Koramangala", "Indiranagar", "BTM Layout"])   # best-paying first
 
     def check(self) -> "Profile":
         if not 1 <= self.days <= 90:
@@ -55,6 +62,11 @@ class Profile:
         for cat, _ in self.one_off_costs:
             if cat not in validate.EXPENSE_CATEGORIES:
                 raise ValueError(f"unknown cost category {cat!r}")
+        known = places.AREAS.get(self.city)
+        if known is None:
+            raise ValueError(f"unknown city {self.city!r}; use one of {', '.join(places.AREAS)}")
+        if not self.areas or any(a not in known for a in self.areas):
+            raise ValueError(f"areas must be localities of {self.city} listed in app/core/places.py")
         return self
 
 
@@ -68,16 +80,19 @@ PERSONAS: list[Profile] = [
             target=1300, platforms={"Blinkit": [650, 1000], "Zepto": [300, 600]},
             fuel_per_day=[60, 95],                                  # charging the scooter
             weekly_incentive={"Blinkit": [250, 500]}, penalties={"Zepto": [100, 150]},
-            one_off_costs=[["recharge", 249], ["rent", 1800], ["repair", 400]], weekly_saving=150),
+            one_off_costs=[["recharge", 249], ["rent", 1800], ["repair", 400]], weekly_saving=150,
+            city="Delhi", areas=["Lajpat Nagar", "Saket", "Laxmi Nagar"]),
     Profile(name="Suresh", about="Rapido and Uber bike-taxi rider · petrol bike · Hyderabad",
             target=1200, platforms={"Rapido": [600, 1000], "Uber": [250, 550]},
             fuel_per_day=[150, 220], weekly_incentive={"Rapido": [200, 450]}, penalties={"Uber": [100, 120]},
-            one_off_costs=[["recharge", 299], ["emi", 2800], ["repair", 550]], weekly_saving=100),
+            one_off_costs=[["recharge", 299], ["emi", 2800], ["repair", 550]], weekly_saving=100,
+            city="Hyderabad", areas=["Hitech City", "Madhapur", "Ameerpet"]),
     Profile(name="Lakshmi", about="Uber and Ola cab driver · CNG car · Chennai",
             target=2800, platforms={"Uber": [1400, 2300], "Ola": [700, 1300]},
             fuel_per_day=[450, 650], food=[60, 150], weekly_incentive={"Uber": [500, 900]},
             penalties={"Ola": [100, 200]},
-            one_off_costs=[["recharge", 399], ["emi", 11000], ["repair", 1500]], weekly_saving=500),
+            one_off_costs=[["recharge", 399], ["emi", 11000], ["repair", 1500]], weekly_saving=500,
+            city="Chennai", areas=["T Nagar", "Anna Nagar", "Velachery"]),
 ]
 
 
@@ -160,15 +175,48 @@ def generate(user_id: str, today: date, profile: Profile | None = None) -> tuple
     return [(t, a, c, pl, d.isoformat()) for t, a, c, pl, d in rows], target, first
 
 
+def tag(user_id: str, rows: list[tuple], profile: Profile | None = None) -> list[tuple]:
+    """(area, shift) for each row of generate(), as the app would have recorded them. Pure, and uses its own
+    random generator, so the amounts are exactly the same as without tags."""
+    p = profile or persona_for(user_id)
+    rng = random.Random(f"munshi-demo-place:{user_id}")
+    day_area: dict[str, str] = {}
+    for day in sorted({r[4] for r in rows}):
+        busy = p.weekday_factor[date.fromisoformat(day).weekday()] >= 1.2
+        weights = [0.7] + [0.3 / (len(p.areas) - 1)] * (len(p.areas) - 1) if busy and len(p.areas) > 1 \
+            else [1.0] * len(p.areas)
+        day_area[day] = rng.choices(p.areas, weights)[0]
+    earning_rank: dict[int, int] = {}
+    by_day: dict[str, list[int]] = {}
+    for i, r in enumerate(rows):
+        if r[0] == "income" and r[2] == "earnings":
+            by_day.setdefault(r[4], []).append(i)
+    for idx in by_day.values():
+        for rank, i in enumerate(sorted(idx, key=lambda i: -rows[i][1])):
+            earning_rank[i] = rank
+    earning_shifts = ["Dinner", "Lunch", "Afternoon"]
+    cost_shifts = {"fuel": "Morning", "food": "Lunch", "penalty": "Dinner"}
+    out = []
+    for i, r in enumerate(rows):
+        if i in earning_rank:
+            out.append((day_area[r[4]], earning_shifts[min(earning_rank[i], len(earning_shifts) - 1)]))
+        elif r[0] == "expense" and r[2] in cost_shifts:
+            out.append((day_area[r[4]], cost_shifts[r[2]]))
+        else:
+            out.append((None, None))         # weekly incentive, saving, one-off cost: not earned in one place
+    return out
+
+
 def seed(conn, user_id: str, today: date, profile: Profile | None = None) -> int:
     """Write the sample into the rider's book (once). Returns how many entries were added."""
     if conn.execute("SELECT 1 FROM transactions WHERE user_id = ? AND source = ? LIMIT 1", (user_id, SOURCE)).fetchone():
         return 0
     rows, target, first = generate(user_id, today, profile)
+    tags = tag(user_id, rows, profile)
     with conn:
         conn.executemany(
-            "INSERT INTO transactions (user_id, type, amount, category, platform, occurred_on, source) "
-            "VALUES (?,?,?,?,?,?,?)", [(user_id, *r, SOURCE) for r in rows])
+            "INSERT INTO transactions (user_id, type, amount, category, platform, occurred_on, source, area, shift) "
+            "VALUES (?,?,?,?,?,?,?,?,?)", [(user_id, *r, SOURCE, *t) for r, t in zip(rows, tags)])
         if target:
             conn.execute("INSERT INTO targets (user_id, amount, effective_from, source) VALUES (?,?,?,?)",
                          (user_id, target, first.isoformat(), SOURCE))
