@@ -166,12 +166,6 @@ def test_a_bad_location_never_blocks_the_message():
     assert rows(c)[0]["lat"] is None                                    # the time is still recorded
 
 
-def test_the_state_the_app_names_wins_over_the_location():
-    c = db.connect(":memory:")
-    pipeline.process(c, "u", text="namaste", voice="never", location=KORAMANGALA, region="Delhi")
-    assert db.get_region(c, "u") == "delhi"
-
-
 # ---------------------------------------------------------------- the API
 @pytest.fixture
 def client():

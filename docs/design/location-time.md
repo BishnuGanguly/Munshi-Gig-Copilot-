@@ -25,7 +25,7 @@
 
    A bad location is ignored with a warning (`location_ignored: ...`). It never blocks the message.
 2. **Names the place offline** (`app/core/places.py`). No coordinates are sent to any map service.
-   - **City and state:** about 45 cities. The state also updates the rider's region, so knowledge-base answers about state laws fit where they work. A region the app sends explicitly wins.
+   - **City and state:** about 45 cities. The state also updates the rider's region, so knowledge-base answers about state laws fit where they work.
    - **Area:** named localities in Bengaluru, Delhi, Hyderabad and Chennai, within 2.5 km of a locality's centre. A fix less precise than 1.5 km gets a city only.
    - **Cell:** a ~1 km grid square, a stable key for places with no name yet.
    - **Shift:** from the server's IST time: Morning 6–11, Lunch 11–3, Afternoon 3–6, Dinner 6–11, Late night 11pm–6am. These are the same bands as the sessions design.

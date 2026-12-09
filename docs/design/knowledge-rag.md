@@ -20,7 +20,7 @@ This document describes the design. It also explains each production-RAG idea as
    |                                                                    |
    |  0. last turn was general? model resolves a follow-up into a full  |
    |     query using the conversation                                   |
-   |  1. retrieve -----> words BM25 + trigram BM25 (+ embeddings)       |
+   |  1. retrieve -----> words BM25 + trigram BM25                      |
    |                     -> RRF fusion -> freshness + region filter     |
    |                     -> relevance gate                              |
    |        no hits? --> 2. rewrite: model makes an English query,      |
@@ -90,7 +90,7 @@ Production ideas used here:
 
 ## 2. Ingestion: incremental and idempotent
 
-`ingest.ingest(store, folder, embedder)`, also run as `scripts/kb.py ingest`:
+`ingest.ingest(store, folder)`, also run as `scripts/kb.py ingest`:
 
 1. It loads and validates every file.
 2. For each document, it compares a **content hash** with what is stored:
@@ -101,8 +101,7 @@ Production ideas used here:
    Running ingest twice changes nothing; that is what idempotent means.
 3. It **chunks** by section (`## ` headings). Long sections are split near 900 characters, with one paragraph of overlap so that a sentence's context is not lost at the cut.
    - Each chunk is indexed with its document title and heading: *contextual chunk headers*. A passage that says "Registration is free" is then still findable as e-Shram.
-4. It writes two full-text indexes (below) and, when embeddings are on, embeds only the chunks that have no vector yet.
-   - If the embedding service fails, ingest still succeeds with keyword search and reports the error.
+4. It writes two full-text indexes (below).
 5. It records the run in `ingest_runs`, with counts, errors and duration.
 
 There is also a **schema version** in `kb_meta`. When the code's index layout changes, the old derived tables are dropped and rebuilt from the articles on the next start, so no migration is needed.
@@ -120,15 +119,13 @@ There is also a **schema version** in `kb_meta`. When the code's index layout ch
 2. **Retrievers, each giving a ranked list:**
    - `fts_words`: SQLite FTS5 with BM25 over whole words. Field weights are title 3, question phrasings 2.5, heading 2 and body 1.
    - `fts_grams`: FTS5 *trigram* index with BM25, which tolerates misspellings and spacing ("eshram" vs "e-Shram", "pensn").
-   - `dense` (optional, `KNOWLEDGE_EMBEDDINGS=sarvam`): cosine similarity between the query's embedding and every chunk's. It finds passages that share meaning but no words ("bahut paseena aa raha" → heat safety).
-     - At this size (tens to hundreds of chunks) a linear scan in Python is faster than running a vector database. Past roughly 50k chunks, move to sqlite-vec or a vector store.
+   - There is no meaning (embedding) search. An earlier version had an optional one; it was removed because it was never switched on, and 12 articles with question phrasings are covered by the two keyword indexes. A third retriever would slot in as another ranked list before fusion.
 3. **Reciprocal Rank Fusion.** Each chunk scores `sum(1 / (60 + rank))` across the retrievers.
-   - BM25 scores and cosines are on different scales and cannot be added.
+   - Scores from different retrievers are on different scales and cannot be added.
    - Ranks can be, which is why RRF is the standard way to combine hybrid search.
 4. **Filter** out chunks of documents that are unpublished or past `review_by`.
 5. **The relevance gate.** Fused scores are relative: the best of bad results still ranks first. To say "I don't know", you need an *absolute* test:
-   - at least 50% of the query's content words must appear in the passage (stem and fuzzy match), and *all* of them for a one- or two-word query;
-   - or the embedding similarity must be at least 0.55.
+   - at least 50% of the query's content words must appear in the passage (stem and fuzzy match), and *all* of them for a one- or two-word query.
 
    Rejected candidates are kept in the trace, so a missed answer can be diagnosed.
 6. **Diversity.** At most 2 chunks per document, and the top 3 overall go to the model.
@@ -146,11 +143,10 @@ The retriever decides whether such an article may answer, in this order:
 Passages left out for region reasons are kept in the trace as rejected with reason `region`, and gate rejects get reason `gate`. A missing answer then shows *why* it was missing.
 
 **Where the rider's state comes from:**
-- The app sends `region` with `/process`: a state or a city, from a settings screen or the phone's location.
+- It comes from the phone's location, when the rider turns on location sharing (see `location-time.md`).
 - It is stored on the rider (`users.region`, migration 7).
-- An unrecognised value is refused with a 400.
 
-Munshi does not guess the state from questions: asking about Rajasthan's law does not mean the rider lives there. The page does not ask for it yet; the session design (area and city per work session) is the natural place.
+Munshi does not guess the state from questions: asking about Rajasthan's law does not mean the rider lives there. Without location sharing the rider's state is unknown, and rule 3 applies.
 
 This is **metadata filtering**, a standard production technique: structured facts about documents and users narrow the search *before* the model sees anything. It is more reliable than hoping the model notices that a passage is about the wrong state.
 
@@ -222,7 +218,7 @@ Every question writes a row in `traces`, pruned to the newest 5000. The row hold
 - the status: `answered`, `no_match`, `not_general`, `unanswered`, `timeout`, `no_model` or `error`;
 - whether the message was a follow-up, and the rider's region;
 - the question and the search query, unless `KNOWLEDGE_TRACE_QUESTIONS=off`;
-- the hits, with their per-retriever ranks, coverage and similarity, plus the rejected candidates and why (`gate` or `region`);
+- the hits, with their per-retriever ranks, and coverage, plus the rejected candidates and why (`gate` or `region`);
 - the cited article ids, the answer, any warnings, and the timings for each stage.
 
 The brain's action log stores the trace id, and `/status` reports what is indexed and the last ingest. Traces and ingest runs are kept when the index is rebuilt after a layout change; only the derived index is dropped.
@@ -321,9 +317,9 @@ Settings are listed in `.env.example` under "Knowledge base".
 |---|---|---|
 | Content store | Markdown in git, reviewed by pull request | a CMS with review workflow, owners, expiry alerts |
 | Index | SQLite FTS5 (words + trigrams), separate file | OpenSearch/Elastic, or Postgres + pgvector |
-| Vectors | optional, linear cosine scan | ANN index (HNSW) in a vector DB |
+| Vectors | none (keyword search only) | ANN index (HNSW) in a vector DB |
 | Fusion | RRF | RRF + a cross-encoder **reranker** |
-| Relevance | coverage/similarity gate | reranker score threshold, calibrated on traces |
+| Relevance | word-coverage gate | reranker score threshold, calibrated on traces |
 | Query handling | adaptive rewrite on miss; follow-ups condensed with the conversation | rewrite + multi-query + intent routing |
 | Metadata filtering | region per article and per rider | many facets (language, product, user tier), enforced in the index |
 | Latency | one budget for the whole answer; falls back to the usual reply | per-stage budgets, streaming, cached answers |
@@ -332,4 +328,4 @@ Settings are listed in `.env.example` under "Knowledge base".
 | Observability | traces table, `/status` | tracing platform, dashboards, alerts on no-match rate |
 | Freshness | `review_by` enforced | source monitoring, automatic re-check tickets |
 
-These are the same ideas at a different scale. The design keeps each stage replaceable: a reranker would slot in after fusion, and a vector database would replace `store.embeddings`.
+These are the same ideas at a different scale. The design keeps each stage replaceable: a reranker would slot in after fusion, and a vector search would join as one more ranked list.

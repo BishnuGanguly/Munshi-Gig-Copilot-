@@ -20,7 +20,6 @@ Configuration (environment):
     KNOWLEDGE_MIN_COVERAGE           share of the question's words a passage must contain, default 0.5
     KNOWLEDGE_SERVE_STALE=1          also serve documents past their review date (default: no)
     KNOWLEDGE_TRACE_QUESTIONS=0      keep traces without the question text
-    KNOWLEDGE_EMBEDDINGS             see embeddings.py
     KNOWLEDGE_TIMEOUT                seconds for the whole answer, default 10; 0 = no limit
 """
 import logging
@@ -33,7 +32,6 @@ from datetime import date
 
 from app.llm import get_provider
 from app.llm.base import LlmProvider
-from . import embeddings as E
 from .generation import Answerer, QueryRewriter
 from .ingest import CONTENT_DIR, IngestReport, ingest
 from .retrieval import Retrieval, Retriever
@@ -44,7 +42,7 @@ log = logging.getLogger("munshi.knowledge")
 ANSWERED, NO_MATCH, NOT_GENERAL, UNANSWERED, NO_MODEL, ERROR, TIMEOUT = (
     "answered", "no_match", "not_general", "unanswered", "no_model", "error", "timeout")
 
-# Calls that may be slow (the model, embeddings) run here so they can be abandoned at the deadline. A small pool:
+# Calls that may be slow (the model) run here so they can be abandoned at the deadline. A small pool:
 # if every worker is stuck on a slow provider, new work waits, its deadline passes, and the usual reply is used.
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="knowledge")
 
@@ -91,15 +89,15 @@ def _flag(name: str, default: str) -> bool:
 
 
 class KnowledgeService:
-    def __init__(self, store: KnowledgeStore, provider: LlmProvider | None, embedder: E.Embedder | None = None,
+    def __init__(self, store: KnowledgeStore, provider: LlmProvider | None,
                  top_k: int = 3, min_coverage: float = 0.5, serve_stale: bool = False,
                  trace_questions: bool = True, timeout: float = 0) -> None:
-        self.store, self.provider, self.embedder, self.top_k = store, provider, embedder, top_k
-        self.retriever = Retriever(store, embedder, min_coverage=min_coverage, serve_stale=serve_stale)
+        self.store, self.provider, self.top_k = store, provider, top_k
+        self.retriever = Retriever(store, min_coverage=min_coverage, serve_stale=serve_stale)
         self.trace_questions, self.timeout = trace_questions, timeout
 
     def ingest(self, folder=CONTENT_DIR) -> IngestReport:
-        return ingest(self.store, folder, self.embedder)
+        return ingest(self.store, folder)
 
     def search(self, question: str, today: date | None = None, region: str | None = None) -> Retrieval:
         return self.retriever.search(question, self.top_k, today, region)
@@ -197,7 +195,6 @@ class KnowledgeService:
         s = self.store.stats()
         ready = s["published"] > 0
         return {"ready": ready, "documents": s["published"], "passages": s["chunks"],
-                "embeddings": self.embedder.model if self.embedder else None,
                 "message": (f"Knowledge base: {s['published']} articles." if ready
                             else "Knowledge base: no articles indexed.")}
 
@@ -214,7 +211,7 @@ def enabled() -> bool:
 
 def _config_key() -> tuple:
     names = ("KNOWLEDGE_DB_PATH", "KNOWLEDGE_TOP_K", "KNOWLEDGE_MIN_COVERAGE", "KNOWLEDGE_SERVE_STALE",
-             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_TIMEOUT", "KNOWLEDGE_EMBEDDINGS", "KNOWLEDGE_EMBEDDING_MODEL", "BRAIN", "SARVAM_API_KEY")
+             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_TIMEOUT", "BRAIN", "SARVAM_API_KEY")
     return tuple(os.getenv(n) for n in names)
 
 
@@ -229,7 +226,7 @@ def get_service() -> KnowledgeService | None:
             try:
                 svc = KnowledgeService(
                     KnowledgeStore(os.getenv("KNOWLEDGE_DB_PATH", "data/knowledge.db")), get_provider(),
-                    E.from_env(), top_k=int(os.getenv("KNOWLEDGE_TOP_K", "3")),
+                    top_k=int(os.getenv("KNOWLEDGE_TOP_K", "3")),
                     min_coverage=float(os.getenv("KNOWLEDGE_MIN_COVERAGE", "0.5")),
                     serve_stale=_flag("KNOWLEDGE_SERVE_STALE", "0"),
                     trace_questions=_flag("KNOWLEDGE_TRACE_QUESTIONS", "1"),

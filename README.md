@@ -300,14 +300,14 @@ Also the Docker health check. `GET /docs` is the generated API reference.
 ## Command-line tools
 
 ```bash
-uv run python scripts/chat_cli.py --debug --fresh   # full conversation; --voice saves data/last_reply.wav
+uv run python scripts/converse.py --chat --fresh   # full conversation; --voice saves data/last_reply.wav
 uv run python scripts/check_llm.py                  # smoke-test each model provider in BRAIN, live
 uv run python scripts/transcribe_cli.py note1.ogg   # audio → transcript, language, confidence
 uv run python scripts/speak_cli.py "Aaj ka profit 1150 rupaye hai" --lang hi-IN
 uv run python scripts/evaluate.py                   # score the pipeline on 59 labelled transcripts
 ```
 
-`chat_cli.py` is multi-turn, so confirmations work; a path to an audio file sends it as a voice note.
+`converse.py --chat` is multi-turn, so confirmations work; a path to an audio file sends it as a voice note.
 `speak_cli.py` writes `reply.ogg` and a `reply.wav` that plays in any Windows player.
 
 ## Evaluation
@@ -441,7 +441,7 @@ app/
     db.py              schema + versioned migrations
     dates.py           IST and period resolution
     replies.py         reply wording and ₹ formatting
-scripts/               chat_cli, converse, debug_message, e2e_http, transcribe_cli, speak_cli, check_llm, evaluate
+scripts/               converse (scripted or --chat), debug_message, e2e_http, transcribe_cli, speak_cli, check_llm, evaluate
 tests/                 862 tests; data/sentences.json (75 sample sentences), eval/cases.json (51 cases)
 Dockerfile             Python 3.11 + ffmpeg + locked dependencies; serves port 3000 as a non-root user
 docker-compose.yml     one command to start it; every variable has a default, no .env needed

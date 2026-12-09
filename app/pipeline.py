@@ -64,11 +64,10 @@ def stage(name: str, timings: dict):
 
 
 def process(conn, user_id: str, audio: bytes | None = None, filename: str | None = None,
-            text: str | None = None, voice: str = "auto", region: str | None = None,
+            text: str | None = None, voice: str = "auto",
             location: dict | None = None, device_time=None, device_tz=None) -> ProcessResult:
     """voice: "auto" = answer a voice note with a voice note (typed text gets text only),
-    "always", or "never". region: the rider's state or city, if the app knows it ("Bengaluru", "karnataka");
-    remembered for the rider, so state-specific answers fit where they work.
+    "always", or "never".
     location: what the app's location sharing sent, {"lat", "lon", "accuracy_m", "fix_time"}; device_time and
     device_tz: the phone's clock. All optional: a message works the same without them. A bad or stale location
     is ignored with a warning, never refused (see app/core/presence.py)."""
@@ -76,12 +75,6 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
         raise ValueError("Provide either an audio file or non-empty text")
     if voice not in VOICE_MODES:
         raise ValueError(f"voice must be one of {', '.join(VOICE_MODES)}")
-    region_id = None
-    if region and region.strip():
-        from app.knowledge import regions                 # a plain lookup table; no knowledge base needed
-        region_id = regions.normalize(region)
-        if region_id is None:
-            raise ValueError(f"Unknown region {region!r}: give an Indian state or a big city")
 
     timings: dict[str, int] = {}
     t0 = time.perf_counter()
@@ -94,8 +87,6 @@ def process(conn, user_id: str, audio: bytes | None = None, filename: str | None
         loc = None
         location_warnings.append(f"location_ignored: {exc}")
     presence_id, place = presence.record(conn, user_id, now_ist(), "message", loc, device_time, device_tz)
-    if region_id:                                   # what the app says explicitly wins over the location
-        db.set_region(conn, user_id, region_id)
 
     audio_language = None
     if audio is not None:

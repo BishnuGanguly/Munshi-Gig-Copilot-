@@ -8,7 +8,6 @@ Tables
     chunks       the passages that are searched and quoted
     fts_words    full-text index by whole words (any script), ranked by BM25
     fts_grams    full-text index by 3-letter pieces, for misspelt and mis-transcribed words
-    embeddings   optional meaning vectors per passage, keyed by the passage hash and the model
     ingest_runs  what each indexing run added, changed, removed or rejected
     traces       one row per question: what was searched, found, answered, and how long each step took
 """
@@ -16,13 +15,12 @@ import json
 import sqlite3
 import threading
 import time
-from array import array
 from pathlib import Path
 
 from .chunking import Chunk
 from .documents import Document
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 KEPT_ON_REBUILD = ("traces", "ingest_runs")      # history, not derived from the articles
 MAX_TRACES = 5000
 
@@ -42,10 +40,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_words USING fts5(
     chunk_id UNINDEXED, title, heading, body, questions, tokenize = 'unicode61 remove_diacritics 2');
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_grams USING fts5(
     chunk_id UNINDEXED, title, heading, body, questions, tokenize = 'trigram');
-CREATE TABLE IF NOT EXISTS embeddings (
-    chunk_id TEXT NOT NULL, model TEXT NOT NULL, hash TEXT NOT NULL, dim INTEGER NOT NULL, vector BLOB NOT NULL,
-    PRIMARY KEY (chunk_id, model)
-);
 CREATE TABLE IF NOT EXISTS ingest_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL, finished_at TEXT,
     added INTEGER DEFAULT 0, updated INTEGER DEFAULT 0, removed INTEGER DEFAULT 0, unchanged INTEGER DEFAULT 0,
@@ -122,36 +116,11 @@ class KnowledgeStore:
         ids = [r["id"] for r in self.conn.execute("SELECT id FROM chunks WHERE doc_id = ?", (doc_id,))]
         for table in ("fts_words", "fts_grams"):
             self.conn.executemany(f"DELETE FROM {table} WHERE chunk_id = ?", [(i,) for i in ids])
-        self.conn.executemany("DELETE FROM embeddings WHERE chunk_id = ?", [(i,) for i in ids])
         self.conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))     # chunks go with it (cascade)
 
     def delete_document(self, doc_id: str) -> None:
         with self.lock, self.conn:
             self._delete(doc_id)
-
-    def chunks_missing_embeddings(self, model: str) -> list[sqlite3.Row]:
-        with self.lock:
-            return self.conn.execute(
-                "SELECT c.id, c.hash, c.heading, c.text, d.title FROM chunks c JOIN documents d ON d.id = c.doc_id "
-                "LEFT JOIN embeddings e ON e.chunk_id = c.id AND e.model = ? AND e.hash = c.hash "
-                "WHERE e.chunk_id IS NULL ORDER BY c.id", (model,)).fetchall()
-
-    def save_embedding(self, chunk_id: str, model: str, chunk_hash: str, vector: list[float]) -> None:
-        with self.lock, self.conn:
-            self.conn.execute("INSERT OR REPLACE INTO embeddings VALUES (?,?,?,?,?)",
-                              (chunk_id, model, chunk_hash, len(vector), array("f", vector).tobytes()))
-
-    def embeddings(self, model: str) -> list[tuple[str, list[float]]]:
-        with self.lock:
-            rows = self.conn.execute(
-                "SELECT e.chunk_id, e.vector FROM embeddings e JOIN chunks c ON c.id = e.chunk_id AND c.hash = e.hash "
-                "WHERE e.model = ?", (model,)).fetchall()
-        out = []
-        for r in rows:
-            a = array("f")
-            a.frombytes(r["vector"])
-            out.append((r["chunk_id"], a.tolist()))
-        return out
 
     def start_run(self) -> int:
         with self.lock, self.conn:
@@ -209,7 +178,6 @@ class KnowledgeStore:
             return {"documents": one("SELECT COUNT(*) FROM documents"),
                     "published": one("SELECT COUNT(*) FROM documents WHERE status = 'published'"),
                     "chunks": one("SELECT COUNT(*) FROM chunks"),
-                    "embedded": one("SELECT COUNT(DISTINCT chunk_id) FROM embeddings"),
                     "traces": one("SELECT COUNT(*) FROM traces"),
                     "last_ingest": dict(last) if last else None}
 

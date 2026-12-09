@@ -246,7 +246,7 @@ All run from the repository root with `uv run python scripts/<name>.py`.
 | `check_llm.py` | Eleven real model calls: picks the right action, rewords a reply without changing a number, after a save chooses an insight from computed facts without inventing a number, picks `analyze` for "kaunsa din sabse accha jaata hai", explains that analysis using only computed numbers, picks `suggest` for "petrol bahut lag raha hai, kya karun", and from three suggestions chooses the one about fuel; then "फिर से बोलो" goes to `help` and the last question is repeated, and "petrol ka rate kya hai" is answered without an invented price. **Run this first after setting a key.** `--provider sarvam` for one. Exits non-zero on failure. |
 | `transcribe_cli.py note1.ogg` | Speech-to-text only; prints the transcript and language. |
 | `speak_cli.py "text" --lang hi-IN -o reply` | Text-to-speech; writes `reply.ogg` and `reply.wav`. |
-| `chat_cli.py` | Multi-turn terminal chat so confirmations work. `--debug` shows normalised text; `--fresh` empties the database; `--voice` also writes `data/last_reply.wav`. A path to an audio file sends a voice note. `/quit` leaves. |
+| `converse.py --chat` | Multi-turn terminal chat so confirmations work. `--verbose` shows normalised text; `--fresh` empties the database; `--voice` also writes `data/last_reply.wav`. A path to an audio file sends a voice note. `/quit` leaves. |
 | `evaluate.py` | Scores the pipeline on 51 labelled transcripts (section 9). |
 
 Audio formats accepted: ogg, wav, mp3, m4a and anything ffmpeg can read, up to `MAX_AUDIO_SECONDS` (60).
@@ -355,7 +355,7 @@ words ("two fifty") are not converted (`en-13`).
 1. `uv run pytest -q` passes.
 2. `uv run python scripts/check_llm.py` prints PASS for `sarvam` (needs the key).
 3. `uv run python scripts/transcribe_cli.py note1.ogg` prints a sensible transcript (needs a recording).
-4. `uv run python scripts/chat_cli.py --debug`: send `aaj swiggy se 1400 aaye`, then `haan`, then
+4. `uv run python scripts/converse.py --chat --verbose`: send `aaj swiggy se 1400 aaye`, then `haan`, then
    `aaj kitna kamaya`. Expect a confirmation, "Saved", then a total of ₹1,400. Then `swiggy ka 50 penalty
    laga`, `haan`, `petrol 250`, `haan`, and `aaj ka hisaab`: expect income ₹1,400, expenses ₹300 (fuel ₹250,
    penalty ₹50), profit ₹1,100.

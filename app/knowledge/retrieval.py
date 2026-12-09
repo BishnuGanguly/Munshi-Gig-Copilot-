@@ -4,12 +4,11 @@
       -> content words (stopwords and greetings dropped)       nothing left: nothing to search for
       -> retriever 1: whole words, BM25                          (fts_words)
       -> retriever 2: 3-letter pieces, BM25, for misspellings    (fts_grams)
-      -> retriever 3: meaning vectors, cosine                    (only when embeddings are on)
       -> Reciprocal Rank Fusion: score = sum of 1 / (60 + rank) over the retrievers
       -> drop passages from documents that are not published or past their review date
       -> drop passages of state-specific articles that do not apply here (regions.applies)
       -> relevance gate: enough of the question's words must be in the passage (all of them for a one- or
-         two-word question), or the meaning must be close
+         two-word question)
       -> at most MAX_PER_DOC passages per document, best first
 
 Rank fusion needs no score calibration between retrievers, which is why it is the usual way to combine them.
@@ -24,7 +23,6 @@ from datetime import date
 
 from . import regions as R
 from . import text as T
-from .embeddings import Embedder, cosine
 from .store import KnowledgeStore
 
 RRF_K = 60
@@ -44,14 +42,13 @@ class Hit:
     checked_on: str
     score: float                    # fused rank score
     coverage: float                 # share of the question's content words found in the passage
-    similarity: float | None        # cosine, when embeddings are on
     ranks: dict = field(default_factory=dict)    # retriever -> rank (1 = best)
     regions: list = field(default_factory=list)  # the states the article applies in; empty = all of India
     rejected_for: str = ""                       # why it was not used: "gate" or "region"
 
     def brief(self) -> dict:
         return {"chunk": self.chunk_id, "score": round(self.score, 4), "coverage": round(self.coverage, 2),
-                "similarity": None if self.similarity is None else round(self.similarity, 3), "ranks": self.ranks,
+                "ranks": self.ranks,
                 **({"rejected": self.rejected_for} if self.rejected_for else {})}
 
 
@@ -79,10 +76,8 @@ def _grams_match(words: list[str], cap: int = 80) -> str:
 
 
 class Retriever:
-    def __init__(self, store: KnowledgeStore, embedder: Embedder | None = None, min_coverage: float = 0.5,
-                 min_similarity: float = 0.55, serve_stale: bool = False) -> None:
-        self.store, self.embedder = store, embedder
-        self.min_coverage, self.min_similarity, self.serve_stale = min_coverage, min_similarity, serve_stale
+    def __init__(self, store: KnowledgeStore, min_coverage: float = 0.5, serve_stale: bool = False) -> None:
+        self.store, self.min_coverage, self.serve_stale = store, min_coverage, serve_stale
 
     def search(self, query: str, k: int = 3, today: date | None = None, region: str | None = None) -> Retrieval:
         """`region`: the rider's state, when known (see regions.py for how it limits state-specific articles)."""
@@ -97,19 +92,6 @@ class Retriever:
             "words": self.store.search("fts_words", _words_match(words), CANDIDATES),
             "grams": self.store.search("fts_grams", _grams_match(words), CANDIDATES) if _grams_match(words) else [],
         }
-        sims: dict[str, float] = {}
-        if self.embedder is not None:
-            t = time.perf_counter()
-            try:
-                qv = self.embedder.embed([query])[0]
-                scored = sorted(((cid, cosine(qv, v)) for cid, v in self.store.embeddings(self.embedder.model)),
-                                key=lambda x: -x[1])[:CANDIDATES]
-                ranked["dense"] = [cid for cid, _ in scored]
-                sims = dict(scored)
-            except Exception:  # noqa: BLE001 - meaning search is optional; keyword search carries on
-                ranked["dense"] = []
-            timings["embed_ms"] = int((time.perf_counter() - t) * 1000)
-
         fused: dict[str, float] = {}
         ranks: dict[str, dict] = {}
         for name, ids in ranked.items():
@@ -128,9 +110,8 @@ class Retriever:
             if len(words) <= 2 and found_words < len(words):
                 cov = min(cov, self.min_coverage - 0.01)     # one or two words: all of them must be there
             hit = Hit(cid, r["doc_id"], r["title"], r["heading"], r["text"], r["source_name"], r["source_url"],
-                      r["checked_on"], fused[cid], cov, sims.get(cid), ranks[cid], json.loads(r["regions"] or "[]"))
-            relevant = cov >= self.min_coverage or (hit.similarity is not None and hit.similarity >= self.min_similarity)
-            if not relevant:
+                      r["checked_on"], fused[cid], cov, ranks[cid], json.loads(r["regions"] or "[]"))
+            if cov < self.min_coverage:
                 hit.rejected_for = "gate"
             elif not R.applies(hit.regions, named, region):
                 hit.rejected_for = "region"
