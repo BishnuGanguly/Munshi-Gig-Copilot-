@@ -62,6 +62,7 @@ def test_facts_when_a_save_crosses_the_target_after_costs(app):
         "daily_target": 1500, "target_reached_just_now": True, "above_target_by": 150,
         "this_week_income": 1650, "biggest_cost_this_week": "fuel", "biggest_cost_this_week_amount": 260,
         "biggest_cost_share_of_week_income_percent": 16,
+        "logged_in_shift": "Dinner", "today_income_this_shift": 1650,      # logged at 9 pm: from the time alone
     }
 
 

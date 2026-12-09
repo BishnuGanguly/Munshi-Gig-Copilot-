@@ -6,14 +6,24 @@ Averages are per working day - a day with income (or, for costs, a day with cost
 make a weekday look worse than it is. Patterns over time leave out what is not finished: today is not
 counted by weekday or day (it is still going), and only whole weeks are compared (a week cut by the start of
 the period, or the current one, would always look like the worst).
+
+Area and shift come from the app, not from what the rider said: each entry logged for today carries the area
+the phone reported (when location sharing is on) and the shift it was logged in (Morning 6-11, Lunch 11-3,
+Afternoon 3-6, Dinner 6-11, Late night 11pm-6am; see places.SHIFTS). They are compared per day worked there:
+the total in that area or shift divided by the days it had entries, so a place visited often does not look
+better just for that. Entries without an area or shift (older ones, or location off) are left out. Only
+earnings are compared: costs such as fuel serve the whole day, so a shift or area "after costs" would mislead.
 """
 from datetime import date, timedelta
 
-from . import dates, tools
+from . import dates, places, tools
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-GROUPS = ["weekday", "platform", "category", "week", "day"]
+GROUPS = ["weekday", "platform", "category", "week", "day", "area", "shift"]
+PLACE_GROUPS = ("area", "shift")
+_SHIFT_HOURS = {"Morning": "6-11 am", "Lunch": "11 am-3 pm", "Afternoon": "3-6 pm", "Dinner": "6-11 pm",
+                "Late night": "11 pm-6 am"}
 MEASURES = ["income", "costs", "after_costs"]
 MIN_GROUPS = 2           # a comparison needs at least two things to compare
 
@@ -41,6 +51,30 @@ def _per_day(conn, user_id: str, start: date | None, end: date | None) -> dict[s
         f"FROM transactions WHERE {' AND '.join(where)} GROUP BY occurred_on", args).fetchall()
     return {r["occurred_on"]: {"income": r["income"], "costs": r["costs"], "after_costs": r["income"] - r["costs"]}
             for r in rows}
+
+
+def _by_place(conn, user_id: str, column: str, measure: str, start: date | None, end: date | None,
+              today: date | None) -> list[dict]:
+    """Per area or shift: the measure per day that had entries there, on average."""
+    assert column in PLACE_GROUPS
+    where, args = [f"user_id = ? AND {column} IS NOT NULL"], [user_id]
+    for cond, value in (("occurred_on >= ?", start), ("occurred_on <= ?", end), ("occurred_on <> ?", today)):
+        if value:
+            where.append(cond)
+            args.append(value.isoformat())
+    q = conn.execute(
+        f"SELECT {column} AS name, occurred_on, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income, "
+        "SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS costs "
+        f"FROM transactions WHERE {' AND '.join(where)} GROUP BY {column}, occurred_on", args).fetchall()
+    per: dict[str, list[float]] = {}
+    for r in q:
+        day = {"income": r["income"], "costs": r["costs"], "after_costs": r["income"] - r["costs"]}
+        if _counts(day, measure):
+            per.setdefault(r["name"], []).append(day[measure])
+    order = {name: i for i, name in enumerate(places.SHIFT_NAMES)}
+    return [{"name": name, "value": _whole(sum(vs) / len(vs)), "days": len(vs), "_order": order.get(name, 0),
+             **({"hours": _SHIFT_HOURS[name]} if column == "shift" else {})}
+            for name, vs in per.items()]
 
 
 def _counts(day: dict, measure: str) -> bool:
@@ -83,6 +117,9 @@ def analyze(conn, user_id: str, group_by: str, measure: str, start: date | None,
                 by.setdefault(date.fromisoformat(d).weekday(), []).append(v[measure])
             rows = [{"name": WEEKDAYS[k], "value": _whole(sum(vs) / len(vs)), "days": len(vs), "_order": k}
                     for k, vs in by.items()]
+    elif group_by in PLACE_GROUPS:
+        average, measure = True, "income"           # see the module docstring: earnings only
+        rows = _by_place(conn, user_id, group_by, measure, start, end, today)
     elif group_by == "platform":
         b = tools.platform_breakdown(conn, user_id, start, end)["platforms"]
         key = {"income": "income", "costs": "costs", "after_costs": "net"}[measure]
@@ -113,11 +150,16 @@ def summary_sentence(result: dict, group_by: str, label: str) -> str:
     """The fixed English answer: highest and lowest. Used without a model and as the model's fallback."""
     rows = result["rows"]
     if len(rows) < MIN_GROUPS:
+        if group_by == "area":
+            return (f"Not enough entries with an area {label} to compare places yet. Turn on Share location in the "
+                    "app and keep logging as you work.")
+        if group_by == "shift":
+            return f"Not enough entries in different shifts {label} to compare yet. Keep logging as you work."
         if group_by == "week":
             return f"Not enough whole weeks {label} to compare yet. Keep logging."
         return f"Not enough entries {label} to compare yet. Keep logging for a few more days."
     word = _MEASURE_WORD[result["measure"]]
-    each = " a working day on average" if result["average"] else ""
+    each = (" a day on average" if group_by in PLACE_GROUPS else " a working day on average") if result["average"] else ""
     if group_by == "category" and result["measure"] == "costs":
         total = sum(r["value"] for r in rows) or 1
         top, nxt = rows[0], rows[1]
@@ -135,8 +177,12 @@ def facts(result: dict, group_by: str, label: str, limit: int = 7) -> dict:
     rows = result["rows"]
     out = {"period": label, "grouped_by": "whole week" if group_by == "week" else group_by,
            "measure": {"income": "income", "costs": "costs", "after_costs": "income after costs"}[result["measure"]]
-           + (" per working day, on average" if result["average"] else " in total"),
+           + ((" per day worked there, on average" if group_by in PLACE_GROUPS else " per working day, on average")
+              if result["average"] else " in total"),
            "rows": rows[:limit]}
+    if group_by in PLACE_GROUPS:
+        out["based_on"] = ("the area the phone reported and the shift when each entry was logged; entries without "
+                           "them are not counted")
     if len(rows) >= MIN_GROUPS:
         hi, lo = rows[0], rows[-1]
         if hi["value"] == lo["value"]:

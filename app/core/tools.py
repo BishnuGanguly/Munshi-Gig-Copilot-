@@ -8,10 +8,12 @@ from .validate import PLATFORM_COST_CATEGORIES
 
 # ------------------------------------------------------------------ transactions
 def add_transaction(conn: sqlite3.Connection, user_id: str, type: str, amount: float, category: str | None,
-                    platform: str | None, day: str) -> int:
+                    platform: str | None, day: str, area: str | None = None, shift: str | None = None) -> int:
+    """`area` and `shift`: where and when it was logged, from the app (None when not known)."""
     cur = conn.execute(
-        "INSERT INTO transactions (user_id, type, amount, category, platform, occurred_on) VALUES (?,?,?,?,?,?)",
-        (user_id, type, round(float(amount), 2), category, platform, day))
+        "INSERT INTO transactions (user_id, type, amount, category, platform, occurred_on, area, shift) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (user_id, type, round(float(amount), 2), category, platform, day, area, shift))
     conn.commit()
     return cur.lastrowid
 

@@ -133,11 +133,19 @@ def _m8_presence(conn: sqlite3.Connection) -> None:
     conn.executescript(PRESENCE_SCHEMA)
 
 
+def _m9_entry_area_shift(conn: sqlite3.Connection) -> None:
+    """Where (area) and in which shift an entry was logged, taken from the app, for insights by area and shift."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)")}
+    for col in ("area", "shift"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE transactions ADD COLUMN {col} TEXT")
+
+
 # Append new migrations here with the next number. Never edit or reorder old ones.
 MIGRATIONS = [(1, _m1_allow_saving), (2, _m2_targets), (3, _m3_message_audit),
               (4, _m4_rename_english_text), (5, _m5_transaction_index),
               (6, _m6_sample_data_source), (7, _m7_user_region),
-              (8, _m8_presence)]
+              (8, _m8_presence), (9, _m9_entry_area_shift)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 

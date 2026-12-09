@@ -3,7 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
 from datetime import date
 
-from . import analysis, conversation, dates, insights, replies, suggestions, tools, validate
+from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, validate
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money
 
@@ -92,8 +92,13 @@ def _log_run(ctx: Context, args: dict) -> Outcome:
 def _log_commit(ctx: Context, pending: dict) -> Outcome:
     today = ctx.today
     before = tools.get_summary(ctx.conn, ctx.user_id, today, today)["income"]
+    # Where and in which shift it was logged, from the app: only for today's entries. "Kal 1400 mile", said
+    # today, was not earned in today's shift or wherever the rider happens to be now.
+    area, shift = presence.where_and_when(ctx.conn, ctx.user_id, ctx.now)
     for e in pending["entries"]:
-        tools.add_transaction(ctx.conn, ctx.user_id, e["type"], e["amount"], e["category"], e["platform"], e["date"])
+        now_ish = e["date"] == today.isoformat()
+        tools.add_transaction(ctx.conn, ctx.user_id, e["type"], e["amount"], e["category"], e["platform"], e["date"],
+                              area if now_ish else None, shift if now_ish else None)
     # The fixed sentence is what the rider hears without a model, and whenever the model's choice is unusable.
     reply = "Saved. " + insights.after_save(ctx.conn, ctx.user_id, today, pending["entries"], before)
     facts = insights.facts_after_save(ctx.conn, ctx.user_id, today, pending["entries"], before)
@@ -449,21 +454,27 @@ def build_registry() -> Registry:
                   "Swiggy se profit kitna hua", "har app ka profit batao"),
         limits="Named periods only, not a particular date like the 15th. Hours worked are not tracked yet."))
     r.register(ActionSpec(
-        "analyze", "Find a pattern in the user's own money: which weekday, platform, cost or week is highest or "
-        "lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', 'where does "
-        "my money go', 'which week was worst'. Not for a plain total (that is query_summary).",
+        "analyze", "Find a pattern in the user's own money: which weekday, platform, cost, week, area or shift is "
+        "highest or lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', "
+        "'where does my money go', 'which week was worst', 'which area pays best', 'which shift earns most'. Not "
+        "for a plain total (that is query_summary).",
         {"type": "object", "properties": {
             "group_by": {"type": "string", "enum": analysis.GROUPS,
                          "description": "weekday: which day of the week; platform: which app; category: which "
-                                        "kind of cost; week or day: which week or date"},
+                                        "kind of cost; week or day: which week or date; area: which part of the "
+                                        "city (where they work); shift: which time of day (morning, lunch, "
+                                        "afternoon, dinner, late night). Area and shift compare earnings only"},
             "measure": {"type": "string", "enum": analysis.MEASURES,
                         "description": "what to compare; leave out for income (costs for category)"},
             "period": {"type": "string", "enum": _PERIODS, "description": "leave out for the last 30 days"}},
          "required": ["group_by"], "additionalProperties": False}, _analyze_run,
-        summary="Patterns in the rider's own money: which weekday, app, kind of cost or week is highest or lowest.",
+        summary="Patterns in the rider's own money: which weekday, app, kind of cost, week, area or shift is "
+                "highest or lowest.",
         examples=("kaunsa din sabse accha jaata hai", "kis app se kharche ke baad zyada bachta hai",
-                  "paisa kahan jaata hai", "kaunsa hafta sabse kharab tha"),
-        limits="Needs a few days of entries; looks at the last 30 days unless asked otherwise."))
+                  "paisa kahan jaata hai", "kaunsa hafta sabse kharab tha", "kis area mein zyada kamai hoti hai",
+                  "kaunsa shift sabse accha hai"),
+        limits="Needs a few days of entries; looks at the last 30 days unless asked otherwise. Area needs Share "
+               "location turned on in the app; area and shift compare earnings only."))
     r.register(ActionSpec(
         "suggest", "Give the user one suggestion about their own money, found in their records: when to take a day "
         "off, a cost that is rising, whether their target fits, which app pays more per day, penalties. Use for "
