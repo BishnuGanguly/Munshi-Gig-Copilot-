@@ -249,6 +249,7 @@ def test_summary_for_one_platform_is_its_profit(day):
 
 
 # ------------------------------------------------------------------ schema
+@pytest.mark.sqlite_only
 def test_migration_5_adds_the_index(app):
     names = {r[0] for r in app.conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     assert "idx_transactions_user_day" in names

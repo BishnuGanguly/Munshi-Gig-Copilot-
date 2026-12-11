@@ -144,6 +144,7 @@ def test_forgetting_deletes_places_but_keeps_message_times(conn):
     assert [(r["kind"], r["lat"], r["area"], r["minute"]) for r in left] == [("message", None, None, 19 * 60 + 30)]
 
 
+@pytest.mark.sqlite_only
 def test_migration_8_adds_presence():
     c = db.connect(":memory:")
     assert db.SCHEMA_VERSION >= 8 and c.execute("SELECT name FROM sqlite_master WHERE name = 'presence'").fetchone()

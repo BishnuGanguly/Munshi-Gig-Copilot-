@@ -1,6 +1,10 @@
 import sqlite3
 
+import pytest
+
 from app.core import db
+
+pytestmark = pytest.mark.sqlite_only            # SQLite's own migration history (Postgres: tests/test_postgres.py)
 
 
 def test_fresh_database_is_at_the_latest_version():

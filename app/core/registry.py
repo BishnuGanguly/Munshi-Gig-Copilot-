@@ -24,7 +24,7 @@ class ActionError(ValueError):
 
 @dataclass
 class Context:
-    conn: sqlite3.Connection
+    conn: sqlite3.Connection    # or a pg.PgConnection, which offers the same calls
     user_id: str
     now: datetime
 

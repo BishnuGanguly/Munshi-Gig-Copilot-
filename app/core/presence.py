@@ -120,13 +120,13 @@ def record(conn, user_id: str, now: datetime, kind: str, location: dict | None =
     with conn:
         row_id = conn.execute(
             "INSERT INTO presence (user_id, at, day, minute, kind, lat, lon, accuracy_m, cell, city, area, region, "
-            "device_time, device_tz, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "device_time, device_tz, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
             (user_id, now.isoformat(timespec="seconds"), day, minute, kind,
              place.lat if place else None, place.lon if place else None,
              location.get("accuracy_m") if location else None,
              place.cell if place else None, place.city if place else None, place.area if place else None,
              place.region if place else None, dt.isoformat(timespec="seconds") if dt else None, clean_tz(device_tz),
-             source)).lastrowid
+             source)).fetchone()[0]
         cutoff = date.fromordinal(now.date().toordinal() - RETENTION_DAYS).isoformat()
         conn.execute("DELETE FROM presence WHERE user_id = ? AND day < ?", (user_id, cutoff))
     if place is not None and place.region and source is None:

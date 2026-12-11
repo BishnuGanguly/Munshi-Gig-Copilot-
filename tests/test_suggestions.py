@@ -320,6 +320,8 @@ def test_recently_given_suggestions_are_passed_on_next_time(monkeypatch):
         return Renderer(p)
     monkeypatch.setattr(brain, "get_understander", lambda: Understander(REGISTRY, FakeProvider([[("suggest", {})]])))
     monkeypatch.setattr(brain, "get_renderer", renderer)
+    monkeypatch.setattr(pipeline, "now_ist", lambda: NOW)      # the book is dated around TODAY, not the real clock
+    monkeypatch.setattr(brain, "now_ist", lambda: NOW)
     pipeline.process(conn, "u", text="koi suggestion do")
     assert suggestions.recently_given(conn, "u") == ["penalties"]
     pipeline.process(conn, "u", text="aur koi suggestion")

@@ -13,7 +13,9 @@ import os
 
 import uvicorn
 
-os.environ.setdefault("DB_PATH", "data/munshi.db")     # the Space's disk; it resets when the Space restarts
+# The riders' books: the DATABASE_URL secret (Postgres, permanent) when it is set in the Space's settings;
+# otherwise a SQLite file on the Space's disk, which resets when the Space restarts.
+os.environ.setdefault("DB_PATH", "data/munshi.db")
 
 try:
     import spaces                                       # present on Hugging Face Spaces

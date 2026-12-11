@@ -181,6 +181,7 @@ def test_a_sample_profile_needs_known_areas():
         replace(demo_data.PERSONAS[0], city="Gotham").check()
 
 
+@pytest.mark.sqlite_only
 def test_migration_9_adds_area_and_shift_to_entries():
     c = db.connect(":memory:")
     cols = {r["name"] for r in c.execute("PRAGMA table_info(transactions)")}

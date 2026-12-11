@@ -9,7 +9,11 @@ on:
     branches: [main]
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml       # SQLite and Postgres; a failure stops the deploy
+
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

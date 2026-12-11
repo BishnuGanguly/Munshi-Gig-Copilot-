@@ -1,7 +1,7 @@
 """The knowledge base (RAG for general questions): content validation, indexing, hybrid retrieval, the relevance
 gate, the checks on generated answers, the service, and how it plugs into Munshi's replies."""
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -388,7 +388,8 @@ def test_the_conversation_is_the_last_general_turns_only():
     _log(conn, "aaj ka hisaab", "query_summary")                 # back to money: not a follow-up any more
     assert brain.knowledge_history(conn, "u") == []
     _log(conn, "pension ke baare mein", "help")
-    conn.execute("UPDATE messages SET created_at = datetime('now', '-30 minutes')")
+    long_ago = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("UPDATE messages SET created_at = ?", (long_ago,))
     assert brain.knowledge_history(conn, "u") == []              # too long ago to be a follow-up
 
 
@@ -483,6 +484,7 @@ def test_the_model_is_told_where_an_article_applies(regional):
     assert "applies only in Karnataka" in generation.format_sources(hits)
 
 
+@pytest.mark.sqlite_only
 def test_migration_7_adds_the_rider_s_region():
     conn = db.connect(":memory:")
     assert "region" in {r["name"] for r in conn.execute("PRAGMA table_info(users)")} and db.SCHEMA_VERSION >= 7
