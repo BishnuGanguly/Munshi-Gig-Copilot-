@@ -317,6 +317,7 @@ def test_the_script_prints_the_default_profile(monkeypatch, capsys):
     assert code == 0 and json.loads(out)["platforms"]["Swiggy"] == [700, 1100]
 
 
+@pytest.mark.sqlite_only
 def test_migration_6_adds_the_source_column():
     conn = fresh()
     for table in ("transactions", "targets"):

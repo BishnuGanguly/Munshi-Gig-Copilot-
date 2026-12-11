@@ -1,6 +1,17 @@
-"""SQLite storage: users, transactions, messages, pending (unconfirmed) actions."""
+"""Storage: users, transactions, messages, pending (unconfirmed) actions, targets, presence.
+
+Two databases, one set of queries:
+  * SQLite: a file (DB_PATH, default data/munshi.db) or ":memory:". Local use and the test suite.
+  * PostgreSQL: when DATABASE_URL (postgresql://...) is set. Production (Neon). See app/core/pg.py.
+
+Queries are written once, in SQL both understand (ON CONFLICT upserts, RETURNING id). A schema change is a new
+migration number in BOTH this file's MIGRATIONS and pg.MIGRATIONS.
+"""
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from . import pg
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -37,9 +48,16 @@ CREATE TABLE IF NOT EXISTS pending (
 """
 
 
-def connect(db_path: str, migrate: bool = True) -> sqlite3.Connection:
-    """Open the database. `migrate=False` is for the per-request connections the web app opens once the
-    schema is known to be current (see app/main.py)."""
+def is_postgres(db_path: str | None) -> bool:
+    return pg.is_url(db_path)
+
+
+def connect(db_path: str, migrate: bool = True):
+    """Open the database: a SQLite file or ":memory:", or a PostgreSQL URL. `migrate=False` is for the
+    per-request connections the web app opens once the schema is known to be current (see app/main.py).
+    Either way the connection has the sqlite3 API the app uses; `close()` returns a Postgres one to the pool."""
+    if pg.is_url(db_path):
+        return pg.connect(db_path, migrate)
     if db_path != ":memory:":
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
@@ -160,22 +178,23 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 def ensure_user(conn: sqlite3.Connection, user_id: str) -> bool:
     """Create the user if they are new. Returns True when they were just created."""
-    created = conn.execute("INSERT OR IGNORE INTO users (id) VALUES (?)", (user_id,)).rowcount > 0
+    created = conn.execute("INSERT INTO users (id) VALUES (?) ON CONFLICT (id) DO NOTHING", (user_id,)).rowcount > 0
     conn.commit()
     return created
 
 
 def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> int:
     """Record one exchange. Returns its id (the web page asks for the reply's voice by it)."""
-    cur = conn.execute(
+    row = conn.execute(
         """INSERT INTO messages (user_id, transcript, detected_language, normalized_text,
-           reply_english, reply_user_language, latency_ms, intent, actions_json) VALUES (?,?,?,?,?,?,?,?,?)""",
+           reply_english, reply_user_language, latency_ms, intent, actions_json) VALUES (?,?,?,?,?,?,?,?,?)
+           RETURNING id""",
         (user_id, fields.get("transcript"), fields.get("detected_language"), fields.get("normalized_text"),
          fields.get("reply_english"), fields.get("reply_user_language"), fields.get("latency_ms"),
          fields.get("intent"), fields.get("actions_json")),
-    )
+    ).fetchone()
     conn.commit()
-    return cur.lastrowid
+    return row[0]
 
 
 def get_region(conn: sqlite3.Connection, user_id: str) -> str | None:
@@ -190,10 +209,12 @@ def set_region(conn: sqlite3.Connection, user_id: str, region: str | None) -> No
 
 def recent_exchanges(conn: sqlite3.Connection, user_id: str, n: int = 2, within_minutes: int = 10) -> list[dict]:
     """The rider's last n exchanges from the last few minutes, oldest first, with what they heard back."""
+    # created_at is UTC "YYYY-MM-DD HH:MM:SS" in both databases (text in SQLite, a timestamp in Postgres).
+    since = (datetime.now(timezone.utc) - timedelta(minutes=within_minutes)).strftime("%Y-%m-%d %H:%M:%S")
     rows = conn.execute(
         "SELECT normalized_text, reply_user_language, reply_english, intent FROM messages "
-        "WHERE user_id = ? AND created_at >= datetime('now', ?) ORDER BY id DESC LIMIT ?",
-        (user_id, f"-{int(within_minutes)} minutes", n)).fetchall()
+        "WHERE user_id = ? AND created_at >= ? ORDER BY id DESC LIMIT ?",
+        (user_id, since, n)).fetchall()
     return [dict(r) for r in reversed(rows)]
 
 

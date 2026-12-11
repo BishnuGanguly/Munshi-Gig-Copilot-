@@ -10,12 +10,12 @@ from .validate import PLATFORM_COST_CATEGORIES
 def add_transaction(conn: sqlite3.Connection, user_id: str, type: str, amount: float, category: str | None,
                     platform: str | None, day: str, area: str | None = None, shift: str | None = None) -> int:
     """`area` and `shift`: where and when it was logged, from the app (None when not known)."""
-    cur = conn.execute(
+    row = conn.execute(
         "INSERT INTO transactions (user_id, type, amount, category, platform, occurred_on, area, shift) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (user_id, type, round(float(amount), 2), category, platform, day, area, shift))
+        "VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+        (user_id, type, round(float(amount), 2), category, platform, day, area, shift)).fetchone()
     conn.commit()
-    return cur.lastrowid
+    return row[0]
 
 
 def get_last_transaction(conn: sqlite3.Connection, user_id: str) -> dict | None:
@@ -186,7 +186,8 @@ PENDING_MINUTES = 30
 
 
 def set_pending(conn: sqlite3.Connection, user_id: str, payload: dict, now: datetime) -> None:
-    conn.execute("INSERT OR REPLACE INTO pending (user_id, payload, created_at) VALUES (?,?,?)",
+    conn.execute("INSERT INTO pending (user_id, payload, created_at) VALUES (?,?,?) ON CONFLICT (user_id) "
+                 "DO UPDATE SET payload = excluded.payload, created_at = excluded.created_at",
                  (user_id, json.dumps(payload), now.isoformat()))
     conn.commit()
 

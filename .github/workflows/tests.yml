@@ -1,0 +1,43 @@
+# Runs the whole test suite twice: on SQLite (as developers run it) and on a real PostgreSQL 16 (as the
+# deployed app runs, with DATABASE_URL). No keys and no network services are needed: every model, speech and
+# voice call is replaced by a stand-in. Also called by the deploy workflow, so a failing suite blocks a deploy.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]          # main is tested by the deploy workflow, which calls this one
+  workflow_call:
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install uv==0.11.32
+      - run: uv run pytest -q
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: munshi
+          POSTGRES_PASSWORD: munshi
+          POSTGRES_DB: munshi_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U munshi" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MUNSHI_TEST_DATABASE_URL: postgresql://munshi:munshi@localhost:5432/munshi_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install uv==0.11.32
+      - run: uv run pytest -q

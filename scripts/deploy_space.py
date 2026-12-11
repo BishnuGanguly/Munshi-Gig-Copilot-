@@ -28,7 +28,7 @@ VARIABLES = {
     "DEMO_MAX_PER_HOUR": "120",
     "DEMO_MAX_PER_DAY": "300",
     "DEMO_MAX_SAMPLES_PER_HOUR": "60",
-    "DEMO_NOTICE": "Public demo: data resets when the app restarts. Please do not enter real financial details.",
+    "DEMO_NOTICE": "Public demo: please do not enter real financial details.",   # + "data resets" without DATABASE_URL
     "DEMO_DATA": "new_users",       # each new visitor's book starts with four weeks of sample entries
     "LOG_LEVEL": "INFO",
 }
@@ -96,6 +96,8 @@ def main(argv=None, api=None) -> int:
     for k, v in VARIABLES.items():
         print(f"  variable {k}={v}")
     print(f"  secret   SARVAM_API_KEY={'*' * 8 if key else '(missing: set it in .env, or in the Space settings)'}")
+    print("  secret   DATABASE_URL: set it in the Space settings only (never uploaded); without it the books "
+          "are on the Space's disk and reset on restart")
     if args.dry_run:
         print("dry run: nothing uploaded")
         return 0

@@ -364,7 +364,7 @@ All of it in `.env` (see `.env.example`). The defaults are mocks, so nothing cos
 | **Voice replies** | `TTS_PROVIDER` (`mock`/`sarvam`), `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `VOICE_MAX_CHARS` |
 | **The model** | `BRAIN` (`sarvam` or `none`), `BRAIN_MAX_ACTIONS`, `BRAIN_MODEL_SARVAM` (or `BRAIN_MODEL`), `BRAIN_BASE_URL_SARVAM`, `BRAIN_REASONING_SARVAM` |
 | **Audio** | `MAX_AUDIO_SECONDS`, `SILENCE_RMS_THRESHOLD`, `FFMPEG_BIN` |
-| **App** | `DB_PATH`, `LOG_LEVEL` |
+| **App** | `DATABASE_URL` (PostgreSQL; see `docs/design/postgres.md`) or `DB_PATH` (SQLite), `LOG_LEVEL` |
 
 ffmpeg ships with the install (`imageio-ffmpeg`), so no system install is needed; `FFMPEG_BIN` overrides it.
 The Docker image uses Debian's ffmpeg instead, so it also runs on arm64 (Apple Silicon).

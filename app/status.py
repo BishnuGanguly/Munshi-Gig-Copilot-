@@ -40,14 +40,43 @@ def _service(kind: str, env: str) -> dict:
 
 
 def status() -> dict:
-    # DEMO_NOTICE: a line shown at the top of the page, e.g. on a public demo ("data resets ...").
+    # DEMO_NOTICE: a line shown at the top of the page on a public demo. Without a permanent database the page
+    # also says that the data resets.
     from app.core.demo_data import enabled as sample_data_on
-    return {"notice": os.getenv("DEMO_NOTICE", "").strip() or None,
+    database = database_status()
+    notice = os.getenv("DEMO_NOTICE", "").strip()
+    if notice and not database["permanent"]:
+        notice += " Data resets when the app restarts."
+    return {"notice": notice or None,
             "sample_data": sample_data_on(),
+            "database": database,
             "model": model_status(),
             "speech_to_text": _service("Speech-to-text", "STT_PROVIDER"),
             "voice": _service("Voice replies", "TTS_PROVIDER"),
             "knowledge": knowledge_status()}
+
+
+def database_status() -> dict:
+    """Which database holds the riders' books, whether it survives a restart, and (Postgres) how long one query
+    takes to reach it: every message runs a few dozen, so this is the number to watch. Never the URL."""
+    from app.config import get_settings
+    from app.core import db, pg
+    path = get_settings().db_path
+    if not db.is_postgres(path):
+        return {"kind": "sqlite", "permanent": False,
+                "message": "Database: SQLite on this server's disk; it is lost when the app is redeployed."}
+    try:
+        conn = db.connect(path, migrate=False)
+        try:
+            pg.round_trip_ms(conn)                     # the first query may wake a sleeping database
+            ms = pg.round_trip_ms(conn)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - status must answer even when the database does not
+        return {"kind": "postgres", "permanent": True, "ready": False,
+                "message": f"Database: PostgreSQL, not reachable ({type(exc).__name__})."}
+    return {"kind": "postgres", "permanent": True, "ready": True, "round_trip_ms": ms,
+            "message": f"Database: PostgreSQL, {ms} ms per query."}
 
 
 def knowledge_status() -> dict:

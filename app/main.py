@@ -23,6 +23,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
     # speech or model call for one rider never holds up another.
     app.state.db_path = db_path or settings.db_path
     app.state.db = db.connect(app.state.db_path)
+    if db.is_postgres(app.state.db_path):            # requests borrow pooled connections; do not hold one forever
+        app.state.db.close()
+        app.state.db = None
     app.state.db_lock = threading.Lock()
     app.state.voice_cache = OrderedDict()        # (rider, message id) -> voice note, so a replay costs nothing
     app.state.limiter = Limiter.from_env()        # off unless DEMO_MAX_PER_HOUR / DEMO_MAX_PER_DAY are set

@@ -120,11 +120,12 @@ What the script sets on the Space: the key as a **secret** (never uploaded as a 
 | `DEMO_MAX_PER_HOUR` | 120 | messages one visitor may send in an hour; then a polite "try later" (HTTP 429) |
 | `DEMO_MAX_SAMPLES_PER_HOUR` | 60 | new sample riders ("New rider") one visitor may start in an hour; counted apart from messages |
 | `DEMO_MAX_PER_DAY` | 300 | messages all visitors together may send per day; bounds your Sarvam spend |
-| `DEMO_NOTICE` | "Public demo: data resets ..." | a line shown at the top of the page |
+| `DEMO_NOTICE` | "Public demo: please do not enter real financial details." | a line shown at the top of the page; "Data resets when the app restarts." is added while there is no `DATABASE_URL` |
 
 All three are off when unset, so local runs are unlimited. Change them in the Space's Settings, Variables.
 
-Things to know: the free Space's disk resets when it restarts, so demo data does not last; a Space that has
+Things to know: the free Space's disk resets when it restarts, so riders' books last only with a
+`DATABASE_URL` secret (PostgreSQL; see `docs/design/postgres.md`); a Space that has
 been idle sleeps, and the first visit after that takes a minute or two (open it yourself before judging);
 re-run step 3 after every change you want live.
 
@@ -312,6 +313,13 @@ handling, spoken-amount and script normalisation, every action and confirmation 
 the web page, `/status` (no key ever appears) and the Docker files' ports and defaults.
 
 Test a different Python with `uv run --python 3.13 pytest -q`.
+
+**On PostgreSQL.** Point `MUNSHI_TEST_DATABASE_URL` at a throwaway database and the same suite runs on
+Postgres (each test gets its own schema, dropped afterwards):
+```bash
+MUNSHI_TEST_DATABASE_URL=postgresql://munshi:munshi@localhost/munshi_test uv run pytest -q
+```
+GitHub Actions runs both on every pull request, and before every deploy (`.github/workflows/tests.yml`).
 
 What the tests do **not** prove: that Sarvam's live behaviour matches the mocks (use `check_llm.py`), or that
 the Docker image builds (use section 4).

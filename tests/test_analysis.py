@@ -116,6 +116,7 @@ def test_the_period_limits_the_rows(conn):
 
 
 def test_another_riders_money_is_never_counted(conn):
+    db.ensure_user(conn, "other")                    # Postgres enforces it: every entry belongs to a known rider
     tools.add_transaction(conn, "other", "income", 99999, "earnings", "Swiggy", TODAY.isoformat())
     rows = analysis.analyze(conn, "u", "platform", "income", None, None)["rows"]
     assert rows[0]["value"] == 4300

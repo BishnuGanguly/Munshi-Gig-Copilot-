@@ -110,9 +110,9 @@ def test_no_limits_without_settings():
 
 
 def test_the_notice_is_shown(monkeypatch):
-    monkeypatch.setenv("DEMO_NOTICE", "  Public demo: data resets.  ")
+    monkeypatch.setenv("DEMO_NOTICE", "  Public demo.  ")
     c = TestClient(create_app(":memory:"))
-    assert c.get("/status").json()["notice"] == "Public demo: data resets."
+    assert c.get("/status").json()["notice"] == "Public demo. Data resets when the app restarts."   # SQLite
     assert "s.notice" in c.get("/").text                 # the page renders it (as text, never HTML)
 
 
@@ -152,7 +152,7 @@ def test_requirements_are_the_direct_dependencies_not_exact_pins(built):
     _, folder = built
     lines = [l for l in (folder / "requirements.txt").read_text().splitlines() if l.strip() and not l.startswith("#")]
     assert lines == ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9", "httpx>=0.27",
-                     "python-dotenv>=1.0", "imageio-ffmpeg>=0.5"]
+                     "python-dotenv>=1.0", "imageio-ffmpeg>=0.5", "psycopg[binary]>=3.2", "psycopg-pool>=3.2"]
     assert not any("==" in l for l in lines)
 
 
