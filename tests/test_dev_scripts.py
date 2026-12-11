@@ -1,4 +1,4 @@
-"""The developer scripts: scripts/converse.py, scripts/debug_message.py and scripts/e2e_http.py.
+"""The developer scripts: scripts/converse.py (scripted and --chat), scripts/debug_message.py and scripts/e2e_http.py.
 
 The scripts run against the real model from a developer's machine; here a well-behaved stand-in model plays
 the same conversations, which proves the scripts work and that every expectation in the conversation file is
@@ -123,6 +123,22 @@ def test_a_crash_is_a_failed_turn_not_a_dead_script(model, monkeypatch):
     lines = []
     r = converse.run_conversation({"name": "x", "turns": [{"say": "hi"}]}, out=lines.append)
     assert r["failed_checks"] == 1 and "CRASH RuntimeError: boom" in "\n".join(lines)
+
+
+def test_chat_mode_keeps_one_book_across_messages_and_runs(model, tmp_path):
+    converse = load("converse")
+    said = iter(["aaj Swiggy se 1400 aaye", "haan", "/quit"])
+    lines = []
+    path = tmp_path / "chat.db"
+    assert converse.chat(verbose=True, db_path=path, read=lambda _: next(said), out=lines.append) == 0
+    text = "\n".join(lines)
+    assert "1,400" in text and "normalised:" in text and "ERROR" not in text
+    from app.core import db
+    assert db.connect(str(path)).execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 1
+    def end_of_input(_):
+        raise EOFError
+    assert converse.chat(fresh=True, db_path=path, read=end_of_input, out=lines.append) == 0   # starts empty
+    assert db.connect(str(path)).execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0
 
 
 # ================================================================== debug_message.py

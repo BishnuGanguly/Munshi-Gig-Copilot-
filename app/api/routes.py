@@ -61,7 +61,6 @@ def process(
     text: str | None = Form(None),
     audio: UploadFile | None = File(None),
     voice: str = Form("auto"),
-    region: str | None = Form(None),
     lat: str | None = Form(None),
     lon: str | None = Form(None),
     accuracy_m: str | None = Form(None),
@@ -79,8 +78,8 @@ def process(
         with request_db(request.app) as conn:
             result = pipeline.process(conn, user_id, audio=raw,
                                       filename=audio.filename if audio else None, text=text, voice=voice,
-                                      region=region, location={"lat": lat, "lon": lon, "accuracy_m": accuracy_m,
-                                                               "fix_time": fix_time},
+                                      location={"lat": lat, "lon": lon, "accuracy_m": accuracy_m,
+                                                "fix_time": fix_time},
                                       device_time=device_time, device_tz=device_tz)
     except ValueError as exc:  # AudioError / UnclearAudioError are ValueErrors
         raise HTTPException(status_code=400, detail=str(exc))

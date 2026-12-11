@@ -32,7 +32,7 @@ prompts, or a separate vector database server.
 - New questions are handled by adding a metric or query kind to the registry (with tests), not by letting the
   model improvise SQL.
 
-## 3. Evidence: offline probe (`research/rag/retrieval_probe.py`)
+## 3. Evidence: offline probe (`research/rag/retrieval_probe.py`, since removed; it is in the git history)
 
 Runs with no model, no network and no new dependency, on SQLite FTS5 with the trigram tokenizer.
 

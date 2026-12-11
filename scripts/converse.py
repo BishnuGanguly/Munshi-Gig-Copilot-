@@ -1,4 +1,4 @@
-"""Scripted conversations through the real pipeline, with the providers in your .env, checked turn by turn.
+"""Conversations through the real pipeline, with the providers in your .env: scripted and checked, or typed.
 
     uv run python scripts/converse.py                         # every conversation in tests/conversations/core.json
     uv run python scripts/converse.py --only repeat           # the conversations whose name contains "repeat"
@@ -7,10 +7,18 @@
     uv run python scripts/converse.py --file my_tests.json    # your own conversations (same format)
     uv run python scripts/converse.py --json report.json      # also write the results
 
+    uv run python scripts/converse.py --chat                  # type messages yourself (multi-turn, so confirmations
+                                                              # work); a path to an audio file sends a voice note
+    uv run python scripts/converse.py --chat --verbose        # also show language, normalised text and warnings
+    uv run python scripts/converse.py --chat --fresh          # start with an empty book
+    uv run python scripts/converse.py --chat --voice          # answer every message with a voice note: data/last_reply.wav
+
 Each conversation starts with a fresh database (in memory), so they never affect each other or your data.
 Checks look at what HAPPENED - the intent, what is awaited, the entries proposed and saved, the numbers said -
 not exact wording, which a model varies from run to run. A turn's "say" can be "audio": "path/to/note.ogg".
 Exits non-zero if any check fails, so it can gate a deploy.
+
+--chat keeps your book in data/chat.db between runs. Type /quit to leave.
 """
 import argparse
 import json
@@ -133,6 +141,47 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
     return {"name": conv["name"], "failed_checks": failed, "turns": turns}
 
 
+def chat(verbose: bool = False, fresh: bool = False, voice: bool = False,
+         db_path: Path = ROOT / "data" / "chat.db", read=input, out=print) -> int:
+    """Talk to Munshi in the terminal, one message at a time."""
+    from app.audio import to_pcm_wav
+    from app.errors import ServiceUnavailableError
+    if fresh and db_path.exists():
+        db_path.unlink()
+    conn = db.connect(str(db_path))
+    mode = "always" if voice else "auto"
+    if not brain.enabled():
+        out("NOTE: BRAIN is not set, so nothing can be understood. See .env.example.")
+    out("Munshi chat. Try: Got 1400 from Swiggy and spent 250 on petrol   (/quit to leave)")
+    while True:
+        try:
+            line = read("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            out("")
+            return 0
+        if not line:
+            continue
+        if line == "/quit":
+            return 0
+        try:
+            f = Path(line.strip('"'))
+            if f.is_file():
+                r = pipeline.process(conn, "cli", audio=f.read_bytes(), filename=f.name, voice=mode)
+            else:
+                r = pipeline.process(conn, "cli", text=line, voice=mode)
+        except (ValueError, ServiceUnavailableError) as exc:
+            out(f"munshi> ERROR: {exc}")
+            continue
+        if verbose:
+            out(f"   [{r.detected_language}] heard: {r.transcript!r}\n   normalised: {r.normalized_text!r}"
+                f"\n   english: {r.reply_english!r}\n   warnings: {r.warnings}")
+        out(f"munshi> {r.reply_user_language}")
+        if r.reply_audio:
+            wav = ROOT / "data" / "last_reply.wav"
+            wav.write_bytes(to_pcm_wav(r.reply_audio))
+            out(f"   (voice reply saved: {wav})")
+
+
 def main(argv=None, out=print) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--file", type=Path, default=DEFAULT_FILE)
@@ -140,8 +189,15 @@ def main(argv=None, out=print) -> int:
     ap.add_argument("--verbose", "-v", action="store_true")
     ap.add_argument("--repeat", type=int, default=1, help="run each conversation this many times")
     ap.add_argument("--json", type=Path, help="write the results here")
+    ap.add_argument("--chat", action="store_true", help="type messages yourself instead of running the file")
+    ap.add_argument("--fresh", action="store_true", help="with --chat: start with an empty book")
+    ap.add_argument("--voice", action="store_true", help="with --chat: answer every message with a voice note")
     args = ap.parse_args(argv)
     get_settings()
+    if args.chat:
+        import logging
+        logging.basicConfig(level="WARNING")
+        return chat(args.verbose, args.fresh, args.voice, out=out)
     import os
     if os.getenv("BRAIN", "none").strip().lower() in ("", "none"):
         out("NOTE: BRAIN is not set, so the model is off and most conversations will fail. Set BRAIN=sarvam in .env.")

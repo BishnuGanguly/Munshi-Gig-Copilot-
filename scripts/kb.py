@@ -27,12 +27,12 @@ from app.knowledge.generation import QueryRewriter  # noqa: E402
 from app.knowledge.ingest import CONTENT_DIR, ingest  # noqa: E402
 from app.knowledge.service import KnowledgeService  # noqa: E402
 from app.knowledge.store import KnowledgeStore  # noqa: E402
-from app.knowledge import embeddings, regions  # noqa: E402
+from app.knowledge import regions  # noqa: E402
 from app.llm import get_provider  # noqa: E402
 
 
 def _service(path: str) -> KnowledgeService:
-    return KnowledgeService(KnowledgeStore(path), get_provider(), embeddings.from_env(),
+    return KnowledgeService(KnowledgeStore(path), get_provider(),
                             top_k=int(os.getenv("KNOWLEDGE_TOP_K", "3")),
                             min_coverage=float(os.getenv("KNOWLEDGE_MIN_COVERAGE", "0.5")),
                             timeout=float(os.getenv("KNOWLEDGE_TIMEOUT", "10")))
@@ -65,7 +65,7 @@ def main() -> int:
             print(f"INVALID  {name}: {problem}")
         return 1 if loaded.errors else 0
     if args.cmd == "ingest":
-        report = ingest(KnowledgeStore(path), args.folder, embeddings.from_env())
+        report = ingest(KnowledgeStore(path), args.folder)
         print(report.summary())
         for name, problem in report.errors.items():
             print(f"  {name}: {problem}")

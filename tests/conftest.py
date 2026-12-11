@@ -10,7 +10,6 @@ def _isolated_env(monkeypatch):
     monkeypatch.setenv("BRAIN", "none")
     monkeypatch.setenv("KNOWLEDGE", "off")             # knowledge tests switch it on with their own index
     monkeypatch.delenv("KNOWLEDGE_DB_PATH", raising=False)
-    monkeypatch.delenv("KNOWLEDGE_EMBEDDINGS", raising=False)
     monkeypatch.delenv("BRAIN_MODEL", raising=False)
     monkeypatch.delenv("BRAIN_RENDER_MODEL", raising=False)
     monkeypatch.delenv("SARVAM_TTS_MODEL", raising=False)

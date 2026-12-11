@@ -188,40 +188,6 @@ def test_a_two_word_question_needs_both_words(store):
     assert Retriever(store).search("shram cricket", today=TODAY).hits == []
 
 
-class FakeEmbedder:
-    model = "fake-1"
-
-    def __init__(self, fail=False):
-        self.fail, self.calls = fail, 0
-
-    def embed(self, texts):
-        self.calls += 1
-        if self.fail:
-            raise RuntimeError("down")
-        return [[1.0, 0.0] if ("heat" in t.lower() or "garmi" in t.lower() or "paseena" in t.lower()) else [0.0, 1.0]
-                for t in texts]
-
-
-def test_meaning_search_finds_a_passage_that_shares_no_words(folder):
-    s = KnowledgeStore(":memory:")
-    emb = FakeEmbedder()
-    assert ingest(s, folder, emb).embedded == 3
-    r = Retriever(s, emb).search("bahut paseena aa raha", today=TODAY)
-    assert r.hits and r.hits[0].doc_id == "heat-safety" and r.hits[0].ranks.get("dense") == 1
-
-
-def test_embeddings_are_reused_and_a_failure_falls_back_to_keywords(folder):
-    s = KnowledgeStore(":memory:")
-    emb = FakeEmbedder()
-    ingest(s, folder, emb)
-    ingest(s, folder, emb)
-    assert emb.calls == 1                                  # unchanged passages are not embedded again
-    broken = KnowledgeStore(":memory:")
-    report = ingest(broken, folder, FakeEmbedder(fail=True))
-    assert report.embedded == 0 and "(embeddings)" in report.errors
-    assert Retriever(broken, FakeEmbedder(fail=True)).search("e-Shram card", today=TODAY).hits
-
-
 def test_the_shipped_knowledge_base_meets_the_retrieval_bar():
     """The golden questions: the regression gate for content and retrieval changes."""
     s = KnowledgeStore(":memory:")
@@ -515,16 +481,6 @@ def test_state_specific_articles_answer_only_where_they_apply(regional, question
 def test_the_model_is_told_where_an_article_applies(regional):
     hits = Retriever(regional).search("welfare board kya hai", today=TODAY).hits
     assert "applies only in Karnataka" in generation.format_sources(hits)
-
-
-def test_the_rider_s_state_is_remembered_from_the_app():
-    conn = db.connect(":memory:")
-    pipeline.process(conn, "u", text="namaste", voice="never", region="Bengaluru")
-    assert db.get_region(conn, "u") == "karnataka"
-    with pytest.raises(ValueError, match="Unknown region"):
-        pipeline.process(conn, "u", text="namaste", voice="never", region="Atlantis")
-    r = TestClient(create_app(":memory:")).post("/process", data={"user_id": "u", "text": "hi", "region": "Atlantis"})
-    assert r.status_code == 400
 
 
 def test_migration_7_adds_the_rider_s_region():
