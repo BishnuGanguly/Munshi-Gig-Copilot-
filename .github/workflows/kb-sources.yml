@@ -22,11 +22,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pypdf==5.1.0
+      - name: Install uv
+        run: pip install uv==0.11.32
       - name: Check the sources
         run: |
           set -o pipefail
-          python scripts/kb_sources.py --json sources.json | tee sources.txt
+          uv run --with pypdf==5.1.0 python scripts/kb_sources.py --json sources.json | tee sources.txt
       - name: Summary
         if: always()
         run: |
