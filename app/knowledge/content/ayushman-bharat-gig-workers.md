@@ -4,9 +4,9 @@ title: Ayushman Bharat health cover for gig workers
 status: published
 source_name: Ministry of Labour and Employment (PIB)
 source_url: https://www.newsonair.gov.in/labour-employment-ministry-urges-platform-workers-to-register-themselves-on-e-shram-portal-to-access-benefits-of-ab-pmjay
-source_terms: [e-Shram, PM-JAY, platform workers]
-checked_on: 2026-12-07
-review_by: 2027-03-07
+source_terms: [e-Shram, AB-PMJAY, platform workers, 5 lakh rupees per family per year]
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [scheme, health, insurance]
 questions:
   - Do gig workers get Ayushman Bharat?
