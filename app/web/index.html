@@ -242,12 +242,16 @@
       ", " + m[4] + ":" + m[5] : "";
     return r.id + (when || r.name ? " (" + [r.name, when].filter(Boolean).join(" · ") + ")" : "");
   }
+  const OPEN_ID = "__open__";
   function fillPicker() {
-    picker.replaceChildren(...riders.all().map((r) => {
+    const opts = riders.all().map((r) => {
       const o = document.createElement("option");
       o.value = r.id; o.textContent = label(r); o.selected = r.id === userId;
       return o;
-    }));
+    });
+    const open = document.createElement("option");
+    open.value = OPEN_ID; open.textContent = "Open a rider id…";
+    picker.replaceChildren(...opts, open);
   }
   fillPicker();
   if (store.get("munshi-handsfree") === "off") handsfree.checked = false;
@@ -275,7 +279,24 @@
     if (sampleOn) startSample(); else refreshToday();
   }
   $("#reset").onclick = async () => switchTo(await differentRiderId());
-  picker.onchange = () => { if (picker.value && picker.value !== userId) switchTo(picker.value); };
+  // A rider made on another device: paste its id (shown in the sample-rider note there). Only an id that
+  // exists opens, so a typo does not start an empty book.
+  async function openById() {
+    picker.value = userId;
+    const id = (window.prompt("Paste a rider id, e.g. rider-20261212-143005-k3 (shown under the sample rider):") || "").trim();
+    if (!id || id === userId) return;
+    const box = $("#sample");
+    try {
+      const r = await (await fetch("/rider?user_id=" + encodeURIComponent(id))).json();
+      if (!r.exists) { box.replaceChildren(el("div", "note warn", "No rider with the id " + id + ".")); return; }
+      riders.add(id); riders.name(id, r.name);
+      switchTo(id);
+    } catch (e) { box.replaceChildren(el("div", "note warn", "Could not reach the server.")); }
+  }
+  picker.onchange = () => {
+    if (picker.value === OPEN_ID) openById();
+    else if (picker.value && picker.value !== userId) switchTo(picker.value);
+  };
 
   // ------------------------------------------------------------------ sample data (DEMO_DATA on the server)
   let sampleOn = false;
@@ -514,6 +535,10 @@
   // time zone, and - only with "Share location" on and the browser's permission - its rough position. While
   // sharing is on and the page is open, a ping goes out when the rider has moved ~300 m or every 10 minutes.
   const PING_EVERY_MS = 10 * 60 * 1000, PING_MOVE_M = 300;
+  const ROUGH_M = 5000;            // the server ignores a fix less precise than this (it is not a place)
+  const usable = () => fix && fix.acc <= ROUGH_M;
+  const ROUGH_NOTE = "This device only knows roughly where you are, not enough to name your area " +
+    "(laptops locate by Wi-Fi or internet address). Munshi works without it; a phone with GPS works best.";
   let fix = null, watchId = null, lastPing = null;
 
   function metres(a, b) {
@@ -540,14 +565,14 @@
     try { form.append("device_tz", Intl.DateTimeFormat().resolvedOptions().timeZone || ""); } catch (e) { /* old browser */ }
   }
   function addFix(form) {
-    if (!shareLoc.checked || !fix) return;
+    if (!shareLoc.checked || !usable()) return;
     form.append("lat", fix.lat.toFixed(5));
     form.append("lon", fix.lon.toFixed(5));
     form.append("accuracy_m", Math.round(fix.acc));
     form.append("fix_time", String(Math.round(fix.t)));
   }
   function ping() {
-    if (!shareLoc.checked || !fix || document.visibilityState !== "visible") return;
+    if (!shareLoc.checked || !usable() || document.visibilityState !== "visible") return;
     const now = Date.now();
     if (lastPing && now - lastPing.at < PING_EVERY_MS && metres(lastPing, fix) < PING_MOVE_M) return;
     lastPing = { at: now, lat: fix.lat, lon: fix.lon };
@@ -558,6 +583,13 @@
     fetch("/location", { method: "POST", body: f })
       .then((r) => (r.ok ? r.json() : null)).then((p) => { if (p && shareLoc.checked) showPlace(p); }).catch(() => {});
   }
+  const FINDING_NOTE = "Finding your area…";
+  const LOST_NOTE = "This device cannot find where you are right now (laptops often cannot). " +
+    "Munshi works without it; a phone with GPS works best.";
+  // Sharing was just switched on and no position yet: wait a moment for one, so the message carries it.
+  async function waitForFix(ms) {
+    for (let t = 0; shareLoc.checked && !fix && t < ms; t += 200) await new Promise((r) => setTimeout(r, 200));
+  }
   function startSharing() {
     if (!("geolocation" in navigator)) {
       shareLoc.checked = false;
@@ -565,9 +597,12 @@
       showPlace(null, "This browser cannot share location; Munshi works without it.");
       return;
     }
-    showPlace(null, "Finding your area…");
+    showPlace(null, FINDING_NOTE);
     watchId = navigator.geolocation.watchPosition((p) => {
       fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp };
+      if (!usable()) { showPlace(null, ROUGH_NOTE); return; }
+      if (placeLine.textContent === ROUGH_NOTE || placeLine.textContent === LOST_NOTE ||
+          placeLine.textContent === FINDING_NOTE) showPlace(null, "Location shared");
       ping();
     }, (err) => {
       if (err.code === 1) {                    // permission refused: switch off and say so, nothing else changes
@@ -575,6 +610,8 @@
         store.set("munshi-location", "off");
         stopSharing();
         showPlace(null, "Location permission was refused; Munshi works without it.");
+      } else if (!fix) {                       // no position (common on laptops) or none yet: say so, keep trying
+        showPlace(null, LOST_NOTE);
       }
     }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 });
   }
@@ -604,6 +641,7 @@
   async function post(form, riderBubble, spoken, hadAudio) {
     form.append("user_id", userId);
     form.append("voice", "never");          // the voice is fetched separately, after the text (see fetchVoice)
+    if (shareLoc.checked && !fix) await waitForFix(2000);
     addTime(form);                          // when, and (if shared) where: the rider does not have to say it
     addFix(form);
     const wantVoice = voice.value === "always" || (voice.value === "auto" && hadAudio);
