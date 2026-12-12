@@ -3,6 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model. `ask_data` is the
 one place the model writes the SQL itself; it runs on a read-only copy of the rider's rows (data_query.py)."""
 import logging
+import re
 from datetime import date
 
 from . import (
@@ -411,8 +412,11 @@ def _ask_data_run(ctx: Context, args: dict) -> Outcome:
     except data_query.QueryError as exc:
         log.warning("ask_data query refused or failed: %s | sql=%r", exc, args.get("sql", "")[:300])
         return Outcome(COULD_NOT_WORK_OUT, intent="ask_data", warnings=[f"query_failed: {exc}"])
-    facts = {"columns": columns, "rows": rows, "rows_shown": len(rows), "more_rows_not_shown": more,
-             "today": ctx.today.isoformat()}
+    # What the query answers, in the model's own words: the rows of "the second-best weekday" do not say they are
+    # the second best. Digits are masked, so this text can never supply a figure to the answer.
+    found = re.sub(r"\d", "#", str(args.get("question") or ""))[:200]
+    facts = {"the_query_found": found, "columns": columns, "rows": rows, "rows_shown": len(rows),
+             "more_rows_not_shown": more, "today": ctx.today.isoformat()}
     return Outcome(data_query.plain_answer(rows, more), intent="ask_data", facts=facts, facts_for="data")
 
 
@@ -576,14 +580,18 @@ def build_registry() -> Registry:
         "area near them or in their evening shift, which area other than one they name, how far their "
         "best-paying areas are from where they are now, where they were when they earned most. Prefer "
         "query_summary, analyze, get_target_progress, suggest, how_far when one answers it fully. For a "
-        "question about the target, return the target amount as a column too. Return ONE row when the question asks for one number, with each column clearly named "
+        "question about the target, return the target amount as a column too. With no period named, use all "
+        "the records (do not limit to today). A what-if ('agar aaj sirf X mein kaam karun', 'if I work only "
+        "in the evening') is answered from the rider's past average there, not from today's entries. "
+        "`question` says in English what the query finds ('second-best weekday by earnings per day'). Return ONE row when the question asks for one number, with each column clearly named "
         "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
         "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
         "'income' GROUP BY occurred_on) WHERE s > 1000. "
         "Never put a number in the query that the rider did not say, except small ones like LIMIT 5.\n\n"
         + data_query.SCHEMA,
         {"type": "object", "properties": {
-            "question": {"type": "string", "description": "the rider's question, in English, in a few words"},
+            "question": {"type": "string", "description": "what the query finds, in English, in a few words, "
+                         "with the rider's conditions ('second-best area apart from Koramangala, per day')"},
             "sql": {"type": "string", "description": "one SQLite SELECT (or WITH ... SELECT) over the tables above"}},
          "required": ["question", "sql"], "additionalProperties": False}, _ask_data_run,
         summary="Any other question about the rider's own entries: a particular date, how many days they "

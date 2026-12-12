@@ -61,6 +61,8 @@ rider corrects what was JUST saved ("250 nahi 300 tha", "woh Zomato tha", "galat
 `correct_entry`, never a new `log_entries`: a new entry would count the money twice.
 - On an expense, set `platform` only for a cost that belongs to one app (a penalty, commission or app fee). \
 Fuel, repairs and recharge are shared: leave `platform` out.
+- A question about ANOTHER person's money ("Ravi ne kitna kamaya", "mere bhai ka hisaab") is `help`, never \
+`query_summary` or `ask_data`: the records are only the rider's own.
 - A question about the rider's own money is `query_summary`: "aaj ka hisaab" or "how was today" is \
 kind `summary`; a per-app profit list is kind `platform_breakdown`. A question about a PATTERN - which \
 weekday is best, which app pays most, where the money goes, which week was worst, which area or which shift \
@@ -222,7 +224,10 @@ SYSTEM_DATA = """You answer a question a rider asked about their own records, fo
 assistant for Indian delivery and ride-hailing riders and other small workers.
 
 The assistant ran a database query for the question. You are given the rider's question and the result as JSON: \
-the column names (they say what each value is) and the rows. Amounts are rupees.
+the_query_found (what the query looked for, with the rider's conditions), the column names (they say what \
+each value is) and the rows. Amounts are rupees. The query already applied the rider's conditions (the second \
+best, apart from a place, a shift, a what-if from past days): its rows ARE the answer, even when a row does \
+not repeat the condition.
 
 Answer the question from the rows in one or two short sentences.
 
@@ -252,8 +257,8 @@ not English. Devanagari gets Devanagari; another Indian language gets that langu
 
 Example (the numbers here are made up; take numbers only from the result you are given):
 Rider: "is mahine kitne din kaam kiya"
-Facts: {"columns": ["days_worked"], "rows": [{"days_worked": 18}], "rows_shown": 1, \
-"more_rows_not_shown": false, "today": "2026-12-20"}
+Facts: {"the_query_found": "days worked this month", "columns": ["days_worked"], "rows": [{"days_worked": 18}], \
+"rows_shown": 1, "more_rows_not_shown": false, "today": "2026-12-20"}
 {"language": "hi-Latn", "reply": "Is mahine aapne 18 din kaam kiya.", "used": ["days_worked"]}
 
 Reply with JSON only: {"language": "<BCP-47 code such as hi-IN, en-IN, ta-IN, or hi-Latn for Hinglish>", \

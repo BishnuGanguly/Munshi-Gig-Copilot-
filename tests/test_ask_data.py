@@ -412,3 +412,12 @@ def test_a_category_that_settles_the_type_is_not_asked_about(conn):
         res = brain.handle(conn, "u", "aaj 500", now=NOW, understander=u, renderer=None)
         assert res.outcome.entries[0]["status"] == "needs_type"
         brain.handle(conn, "u", "nahi", now=NOW, renderer=None)
+
+
+def test_the_answer_is_told_what_the_query_found_but_never_given_a_figure_by_it(conn):
+    """Live eval: the row for "the second-best weekday" is just {weekday: Saturday}; told only that, the model
+    said it "could not find" the second best. It now hears what the query looked for, digits masked."""
+    sql = "SELECT weekday, round(avg(income)) AS per_day FROM days GROUP BY weekday ORDER BY per_day DESC LIMIT 1 OFFSET 1"
+    out = REGISTRY.execute("ask_data", {"question": "second-best weekday, days above 1500", "sql": sql}, ctx(conn))
+    assert out.facts["the_query_found"] == "second-best weekday, days above ####"
+    assert brain.numbers_in(out.facts["the_query_found"]) == []
