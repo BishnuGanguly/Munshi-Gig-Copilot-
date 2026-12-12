@@ -500,3 +500,31 @@ def test_a_money_question_with_no_action_chosen_is_asked_once_more(chat):
     out = chat("kal ka hisaab", understander=Understander(REGISTRY, provider), renderer=None)
     assert len([r for r in provider.requests if r["kind"] == "choose"]) == 2
     assert "no_action_chosen" not in out.warnings
+
+
+@pytest.mark.parametrize("text, all_time", [
+    ("ab tak total kitna incentive mila hai", True), ("aaj tak kitna kamaya", True),
+    ("what did I ever spend on fuel", True), ("how much have I earned in total so far", True),
+    ("abhi tak ka hisaab", False), ("how much have I earned so far", False),     # often today so far
+    ("is hafte ab tak kitna kamaya", False), ("is mahine abhi tak total kharcha", False), ("aaj kitna kamaya", False),
+])
+def test_all_time_is_told_from_so_far_today(text, all_time):
+    assert brain._all_time(text) is all_time
+
+
+def test_total_till_now_is_asked_for_all_time_not_today(chat):
+    """Live eval: "ab tak total kitna incentive mila hai" came as query_summary for today: "no entries today"."""
+    tools.add_transaction(chat.conn, "u", "income", 600, "incentive", "Swiggy", "2026-10-02")
+    provider = FakeProvider(turns=[[("query_summary", {"kind": "earnings", "period": "today", "category": "incentive"})]])
+    out = chat("ab tak total kitna incentive mila hai", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "600" in out.outcome.reply
+
+
+def test_an_off_list_platform_still_gets_the_entry_read_back(chat):
+    """Live eval: "yesterday I spent 250 on petrol" came with a platform off the list; the call was refused and
+    the rider was told to say yes to an entry that was never proposed."""
+    provider = FakeProvider(turns=[[("log_entries", {"entries": [
+        {"type": "expense", "amount": 250, "category": "fuel", "platform": "Indian Oil", "date": "2026-11-24"}]})]])
+    out = chat("yesterday I spent 250 on petrol", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "log" and tools.get_pending(chat.conn, "u", NOW)
+    assert out.outcome.entries[0]["platform"] is None

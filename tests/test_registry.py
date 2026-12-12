@@ -95,3 +95,17 @@ def test_new_actions_plug_in_without_touching_the_router(ctx):
     r = build_registry()
     r.register(ActionSpec("ping", "Reply pong.", {"type": "object", "properties": {}}, lambda c, a: Outcome("pong")))
     assert r.execute("ping", {}, ctx).reply == "pong" and "ping" in [d["name"] for d in r.tool_definitions()]
+
+
+def test_an_off_list_platform_is_read_as_none_not_a_refused_call():
+    # live: "yesterday I spent 250 on petrol" came with a platform off the list; the call was refused
+    from app.core.registry import soften
+    schema = REGISTRY.get("log_entries").input_schema
+    args = {"entries": [{"type": "expense", "amount": 250, "category": "fuel", "platform": "petrol pump"},
+                        {"type": "income", "amount": 900, "category": "earnings", "platform": "swiggy"}]}
+    out = soften(schema, args)
+    assert [e["platform"] for e in out["entries"]] == [None, "Swiggy"]
+    assert validate_args(schema, out) == []
+    assert args["entries"][0]["platform"] == "petrol pump"          # the model's own call is left as it was
+    # a required choice is still refused when wrong
+    assert validate_args(schema, soften(schema, {"entries": [{"type": "gift", "amount": 5}]}))

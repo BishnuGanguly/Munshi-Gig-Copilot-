@@ -504,6 +504,19 @@ def _query_of(turn: dict) -> str:
 _MONEY_WORDS = re.compile(r"(?i)\b(hisaab|hisab|kamai|kamaya|kamaye|kharch\w*|munafa|profit|income|earn\w*|spent|"
                           r"expenses?|summary|target)\b|हिसाब|कमाई|कमाया|खर्च|मुनाफा")
 
+# "Ab tak total kitna incentive mila" is all time; live, it was once answered with today's hisaab ("no entries
+# today"). Said with no other period ("is hafte ab tak" is this week so far), the period is set to all.
+_ALL_TIME = re.compile(r"(?i)\b(aaj tak|till date|to date|ever|all time|shuru se|kabhi bhi)\b|आज तक")
+_SO_FAR = re.compile(r"(?i)\b(ab tak|abhi tak|ab tk|till now|so far)\b|अब तक|अभी तक")   # alone: often today so far
+_TOTAL = re.compile(r"(?i)\b(total|kul|overall|poora|pura)\b|कुल")
+_A_PERIOD = re.compile(r"(?i)\b(aaj|today|kal|yesterday|parso|hafte?|hafta|week|mahin[ae]|month|din|days?|"
+                       r"saal|year|tonight|subah|shaam|raat)\b|आज|कल|हफ्ते|महीने|दिन")
+
+
+def _all_time(text: str) -> bool:
+    said = _ALL_TIME.search(text) or (_SO_FAR.search(text) and _TOTAL.search(text))
+    return bool(said) and not _A_PERIOD.search(_SO_FAR.sub(" ", _ALL_TIME.sub(" ", text)))
+
 
 # ------------------------------------------------------------------ the two model calls
 class Understander:
@@ -539,6 +552,8 @@ class Understander:
             calls = self._retry_no_call(text, context)
         if calls and calls[0][0] == "correct_entry" and self._other_entry(ctx, text, calls[0][1]):
             calls = self._retry_other_entry(ctx, text, context)
+        calls = [(n, {**a, "period": "all"}) if n == "query_summary" and isinstance(a, dict)
+                 and a.get("period", "today") != "all" and _all_time(text) else (n, a) for n, a in calls]
         for name, args in calls:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
