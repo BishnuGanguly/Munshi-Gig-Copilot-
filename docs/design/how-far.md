@@ -18,12 +18,32 @@ Not a navigation helper: no turn-by-turn directions, and the time is without tra
 |---|---|---|
 | Understand | the model calls `how_far` with `place` as the rider said it | the only thing the model decides |
 | Where the rider is | the latest row in `presence` with a position, at most 30 minutes old | the message's own location, sent by the page with Share location on |
-| Where X is | Geoapify Geocoding search, limited to India, biased to the rider's position | `app/core/maps.py` |
+| Where X is | `travel.find_place`: a name that sounds like one of the rider's city's areas is searched by that area's spelling (our centre if the service disagrees); otherwise Geoapify search, best-sounding of 5 results within 30 km, else anywhere in India | see *Spoken names* below |
 | How far | Geoapify Routing, `mode=drive` | on failure: a straight line, said as such |
 | Worth it | `analysis.analyze(group_by="area")` over the last 30 days, today excluded | the place is in an area if the area's name is in its name or address, or if it lies within 2.5 km of that area's centre (`places.locate`) |
 | Wording | the plain renderer: the model only rewords | the number guard rejects any figure the English did not state |
 
 All numbers come from code. The model never sees coordinates.
+
+## Spoken names
+
+Speech-to-text writes names as it hears them, and a place search takes text literally ("madapur" is a real
+village 32 km from Madhapur). Three layers, measured live from Gachibowli on 21 spellings of Hyderabad
+places (`scripts/probe_places.py`, run on a throwaway branch):
+
+| Layer | What it does |
+|---|---|
+| The model | asked for the usual spelling of the place it passes |
+| `places.match_area` | spelling-blind key (letters only, an h after a consonant dropped, doubled letters merged) and a 0.85 similarity against the rider's city's areas: "nala gandla" → Nallagandla, "kukat palli" → Kukatpally |
+| `Geoapify.search` | 5 results within 30 km, the one whose name sounds most like what was said ("hi-tech city" is HITEC City, not a shop called "ZARA Hi-Fi") |
+
+| | correct, of 21 |
+|---|---|
+| Geoapify as first shipped (11 of the first 15) | ~13 |
+| nearby search alone | 13 |
+| all three layers (without the model's help) | **21** |
+
+The area list covers four cities' main areas; elsewhere the model's spelling and the nearby search carry it.
 
 ## When it cannot answer
 
