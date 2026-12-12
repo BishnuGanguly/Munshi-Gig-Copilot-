@@ -361,5 +361,54 @@ def test_now_or_today_as_a_date_string_means_the_riders_today(conn):
 
 def test_the_answer_prompt_never_suggests_a_reason_the_rider_did_not_give():
     assert "Koramangala has traffic" not in brain.SYSTEM_DATA
-    assert "Repeat a reason only if the rider said one" in brain.SYSTEM_DATA
-    assert "AFTER or OTHER THAN" in brain.SYSTEM_DATA and "Share location" in brain.SYSTEM_DATA
+    assert "Repeat a reason only if the rider gave one" in brain.SYSTEM_DATA
+    assert "Only if the rider themselves ruled out a place" in brain.SYSTEM_DATA
+    assert "Only if the question was about distance" in brain.SYSTEM_DATA     # not in every answer (live eval)
+
+
+@pytest.mark.parametrize("modifier,ok", [
+    ("-6 days", True), ("+1 month", True), ("start of month", True), ("weekday 0", True), ("-1 day", True),
+    ("day 0", False), ("start of week", False), ("-2 weeks", False), ("last month", True),   # "last": not a modifier
+])
+def test_a_date_modifier_sqlite_does_not_know_is_refused_not_silently_null(conn, modifier, ok):
+    """Live eval: date(..., 'day 0') gave NULL, so "how many times petrol this month" was answered "0 times"."""
+    sql = f"SELECT count(*) AS n FROM transactions WHERE occurred_on >= date(today(), '{modifier}')"
+    if ok:
+        data_query.run(ctx(conn), sql)
+    else:
+        with pytest.raises(data_query.QueryError, match="invalid date modifier"):
+            data_query.run(ctx(conn), sql)
+
+
+def test_a_failed_query_is_repaired_once_with_the_error(conn):
+    bad = "SELECT area, sum(amount) AS total FROM transactions t JOIN areas a ON a.area = t.area GROUP BY area"
+    good = "SELECT sum(amount) AS total FROM transactions WHERE type = 'income'"
+    provider = FakeProvider([[("ask_data", {"question": "q", "sql": bad})], [("ask_data", {"question": "q", "sql": good})]])
+    res = brain.handle(conn, "u", "kul kitna kamaya", now=NOW, understander=Understander(REGISTRY, provider),
+                       renderer=None)
+    assert res.reply_user == "From your records: 2,300." and "query_repaired" in res.warnings
+    second = provider.chooses[1]["user"]
+    assert "ambiguous column name: area" in second and bad in second         # the model saw its error
+    assert [a["args"]["sql"] for a in res.outcome.actions if a.get("name") == "ask_data"] == [bad, good]
+
+
+def test_a_repair_that_fails_again_says_so_honestly(conn):
+    provider = FakeProvider([[("ask_data", {"question": "q", "sql": "SELECT nope FROM transactions"})]])
+    res = brain.handle(conn, "u", "kitna", now=NOW, understander=Understander(REGISTRY, provider), renderer=None)
+    assert res.reply_user == COULD_NOT_WORK_OUT and "query_repair_failed" in res.warnings
+    assert len(provider.chooses) == 2                                         # one repair, not a loop
+
+
+def test_a_category_that_settles_the_type_is_not_asked_about(conn):
+    """Live eval: "petrol 250" sometimes came from the model with no type and the rider was asked "income or an
+    expense?". Fuel is always money spent."""
+    for category, kind in (("fuel", "expense"), ("repair", "expense"), ("incentive", "income"), ("savings", "saving")):
+        u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"amount": 250, "category": category}]})]]))
+        res = brain.handle(conn, "u", "petrol 250", now=NOW, understander=u, renderer=None)
+        assert res.outcome.entries[0]["type"] == kind and res.outcome.entries[0]["status"] == "pending_confirmation"
+        brain.handle(conn, "u", "nahi", now=NOW, renderer=None)
+    for category in ("earnings", "other", None):       # these do not settle it: still asked
+        u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"amount": 500, "category": category}]})]]))
+        res = brain.handle(conn, "u", "aaj 500", now=NOW, understander=u, renderer=None)
+        assert res.outcome.entries[0]["status"] == "needs_type"
+        brain.handle(conn, "u", "nahi", now=NOW, renderer=None)

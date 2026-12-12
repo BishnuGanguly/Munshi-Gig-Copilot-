@@ -72,7 +72,10 @@ date ("15 tareekh ko kitna kamaya"), counting days or entries, an average, the b
 above an amount, the last few entries, a custom range, how often the target was met - is `ask_data`: write \
 one SQLite SELECT that answers it. So is a question about PLACES or a choice with a condition of the rider's \
 own: "first wala area traffic mein hai, doosra best kaunsa", "mere paas sabse accha area", "Koramangala ke \
-alawa kahan jaun", "shaam ko kaunsa area best hai", "how far are my best areas". Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
+alawa kahan jaun", "shaam ko kaunsa area best hai", "how far are my best areas", "agar sirf X mein kaam karun \
+to target poora hoga". `analyze` gives only the plain highest and lowest: anything second-best, apart from a \
+named place, or narrowed by a shift, app, place or amount is `ask_data`. `how_far` is only distance or time to \
+a place, or "is it worth going there"; a question about earnings or the target in a place is `ask_data`. Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
 about another person's money is `help`: the records are only the rider's own.
 - "How far is <place>", "is it worth going to <place>", "where am I" is `how_far`, with the place in its \
 usual spelling, correcting a mis-transcribed name (leave it out for "where am I").
@@ -226,13 +229,16 @@ Answer the question from the rows in one or two short sentences.
 Rules:
 - Use only numbers that appear in the result, exactly as given. Never calculate, add, subtract, count, round or \
 compare numbers yourself. If the answer is not in the result, say you could not find it in their records.
-- If the rider asked where or when to work, or to choose (the second-best area, one near them), recommend the \
-row that answers it, with its figure, as their own records show. If they left a place out, say it is the best \
-AFTER or OTHER THAN that place, never "your best". Repeat a reason only if the rider said one, in their words; \
-never add a reason, and never claim to know traffic, weather or demand.
-- A distance (km) here is a straight line: say "about N km away". If a distance is null, the rider's location \
-is not known: give the rest of the answer and say that turning on Share location in the app gives the distance.
-- Per-day figures are averages per working day.
+- Answer exactly what was asked, in the rider's framing. If they asked where or when to work, recommend the row \
+that answers it, with its figure.
+- Only if the rider themselves ruled out a place ("X ke alawa", "X nahi", "after X", "X has traffic"): call the \
+answer the best apart from X, not their best overall.
+- Repeat a reason only if the rider gave one. Never add a reason, and never claim to know traffic, weather or \
+demand.
+- A distance column is a straight line: say "about N km away". Only if the question was about distance and the \
+distance is null: say their location is not known, and Share location in the app would give it.
+- Per-day figures are averages per working day. A column like days or days_worked is a number of days, never \
+an amount or a target.
 - No rows, or a value that is null, means there is nothing recorded for that: say so plainly.
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").
@@ -445,13 +451,43 @@ class Understander:
                 log.warning("dropped %s: numbers the rider did not say: %s", name, missing)
                 continue
             try:
-                return self.registry.execute(name, args, ctx)
+                outcome = self.registry.execute(name, args, ctx)
             except ActionError as exc:
                 log.warning("invalid call from the model: %s", exc)
+                continue
+            failed = [w for w in outcome.warnings if w.startswith("query_failed")]
+            if name == "ask_data" and failed:
+                return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)
+            return outcome
         log.info("no usable action (%d call(s)): answered as help", len(calls))
         outcome = self.registry.execute("help", {}, ctx)
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
+
+    def _repair_query(self, ctx: Context, text: str, context: str, already_said: str, args: dict, error: str,
+                      failed: Outcome) -> Outcome:
+        """One more try when the query the model wrote failed (a typo, an ambiguous column, a date modifier SQLite
+        does not know): the model sees its query and the error, like a person would. Same checks on the new one."""
+        note = (f"{context}\n\nYour ask_data query failed. Query: {args.get('sql', '')}\nError: "
+                f"{error.removeprefix('query_failed: ')}\nCall ask_data again with a corrected query.")
+        try:
+            calls = self._call(text, note)
+        except Exception as exc:               # a provider failing must never break the conversation
+            log.warning("query repair failed: %s: %s", type(exc).__name__, exc)
+            return failed
+        for name, new_args in calls:
+            if name != "ask_data" or not isinstance(new_args, dict) or \
+                    ungrounded_numbers(new_args, f"{text} {already_said}".strip()):
+                continue
+            try:
+                outcome = self.registry.execute(name, new_args, ctx)
+            except ActionError:
+                continue
+            outcome.actions = failed.actions + outcome.actions        # the audit keeps both queries
+            outcome.warnings.append("query_repaired" if not any(w.startswith("query_failed") for w in
+                                                               outcome.warnings) else "query_repair_failed")
+            return outcome
+        return failed
 
 
 def parse_render(raw: str) -> tuple[dict | None, str]:

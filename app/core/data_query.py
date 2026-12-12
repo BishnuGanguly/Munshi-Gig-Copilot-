@@ -72,6 +72,26 @@ AND occurred_on >= date(today(), '-29 days') GROUP BY area ORDER BY per_day DESC
 km(here_lat(), here_lon(), a.lat, a.lon)"""
 
 
+_LITERAL = re.compile(r"'((?:[^']|'')*)'")
+_DATE_WORDS = {"day", "days", "week", "weeks", "month", "months", "year", "years", "hour", "hours", "minute",
+               "minutes", "second", "seconds", "weekday", "start", "of"}
+
+
+def check_date_modifiers(sql: str) -> None:
+    """SQLite answers an invalid date modifier ('day 0', 'start of week') with NULL, silently: a count over
+    those dates is then 0 and the rider hears a wrong answer ("you filled petrol 0 times"). A string that looks
+    like a modifier must work as one; if it does not, the query is refused, so the model can fix it."""
+    probe = sqlite3.connect(":memory:")
+    try:
+        for literal in _LITERAL.findall(sql):
+            words = re.findall(r"[a-z]+", literal.lower())
+            if words and set(words) <= _DATE_WORDS and \
+                    probe.execute("SELECT date('2026-01-15', ?)", (literal,)).fetchone()[0] is None:
+                raise QueryError(f"invalid date modifier '{literal}' (SQLite would silently give NULL)")
+    finally:
+        probe.close()
+
+
 _NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
 
 
@@ -205,6 +225,7 @@ def run(ctx: Context, sql: str) -> tuple[list[str], list[dict], bool]:
         raise QueryError("only SELECT is allowed")
     # 'now' or 'today' as a date string is the server's UTC date, or nothing at all: the rider's today is meant.
     sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
+    check_date_modifiers(sql)
     box = sandbox(ctx)
     deadline = time.monotonic() + TIME_LIMIT_S
     box.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)

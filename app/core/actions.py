@@ -48,6 +48,8 @@ def _complete(e: dict, today: date) -> dict:
     e = dict(e)
     e.setdefault("type", None)
     e.setdefault("platform", None)
+    if e["type"] is None:          # live eval: "petrol 250" sometimes came without a type and was asked about
+        e["type"] = validate.type_of_category(e.get("category"))
     if not e.get("date"):
         e["date"] = today.isoformat()
     e["category"] = validate.fit_category(e["type"], e.get("category"))
@@ -502,7 +504,8 @@ def build_registry() -> Registry:
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost, week, area or shift is "
         "highest or lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', "
         "'where does my money go', 'which week was worst', 'which area pays best', 'which shift earns most'. Not "
-        "for a plain total (that is query_summary).",
+        "for a plain total (that is query_summary), and not for the second-best, one apart from a place the rider "
+        "names, or a pattern narrowed by a shift, app, place or amount (that is ask_data).",
         {"type": "object", "properties": {
             "group_by": {"type": "string", "enum": analysis.GROUPS,
                          "description": "weekday: which day of the week; platform: which app; category: which "
@@ -549,7 +552,9 @@ def build_registry() -> Registry:
     r.register(ActionSpec(
         "how_far", "How far a place is from where the rider is now (road distance and time), and whether it pays: "
         "their own earnings in that area against their usual day. Leave `place` out for 'where am I'. Use for "
-        "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'.",
+        "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'. Not "
+        "for earnings or the target in a place ('Indiranagar mein kitna kamaya', 'sirf X mein kaam karun to "
+        "target poora hoga'): that is ask_data.",
         {"type": "object", "properties": {
             "place": {"type": "string", "description": "the place the rider named, in its usual spelling: the "
                       "transcript may mis-spell it ('madapur' is Madhapur, 'nala gandla' is Nallagandla, 'hi tech "
@@ -570,7 +575,8 @@ def build_registry() -> Registry:
         "with a condition of the rider's own: the second-best area ('first wala traffic mein hai'), the best "
         "area near them or in their evening shift, which area other than one they name, how far their "
         "best-paying areas are from where they are now, where they were when they earned most. Prefer "
-        "query_summary, analyze, get_target_progress, suggest, how_far when one answers it fully. Return ONE row when the question asks for one number, with each column clearly named "
+        "query_summary, analyze, get_target_progress, suggest, how_far when one answers it fully. For a "
+        "question about the target, return the target amount as a column too. Return ONE row when the question asks for one number, with each column clearly named "
         "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
         "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
         "'income' GROUP BY occurred_on) WHERE s > 1000. "
