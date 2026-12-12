@@ -47,7 +47,7 @@ def test_the_guards_apply_to_what_the_model_sent():
     ]:
         conn, u = conversation(server("p", answers(name, args)))
         out = brain.handle(conn, "u", message, NOW, understander=u, renderer=None)
-        assert out.outcome.intent == "unknown"
+        assert out.outcome.intent == "help" and "no_usable_action" in out.warnings    # answered, nothing done
         assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0
 
 

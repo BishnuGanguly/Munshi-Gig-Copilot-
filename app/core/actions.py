@@ -567,7 +567,10 @@ def build_registry() -> Registry:
         "counting ('kitne din kaam kiya', 'how many times did I buy petrol'), an average, the biggest or smallest "
         "single entry, days above or below an amount, the last few entries, a custom range of dates, or "
         "comparing two periods the other tools do not name. Prefer query_summary, analyze, get_target_progress "
-        "when they fit. Give each result column a clear name (total_income, days_worked, ...); one row is best. "
+        "when they fit. Return ONE row when the question asks for one number, with each column clearly named "
+        "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
+        "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
+        "'income' GROUP BY occurred_on) WHERE s > 1000. "
         "Never put a number in the query that the rider did not say, except small ones like LIMIT 5.\n\n"
         + data_query.SCHEMA,
         {"type": "object", "properties": {

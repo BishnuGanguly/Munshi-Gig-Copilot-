@@ -36,7 +36,7 @@ jobs:
       - name: Robustness (loss days, free questions vs ground truth)
         id: robust
         continue-on-error: true
-        run: uv run python scripts/converse.py --file tests/conversations/robustness.json --verbose --json robustness.json
+        run: uv run python scripts/converse.py --file tests/conversations/robustness.json --repeat 2 --verbose --json robustness.json
       - name: Core conversations
         id: core
         continue-on-error: true

@@ -177,3 +177,20 @@ def test_no_answer_ever_states_negative_money(conn, seed):
     bad = [t for t in texts if NEGATIVE_MONEY.search(t) or negatives(t)]
     assert bad == []
     assert [f for f in facts if negatives(f)] == []
+
+
+def test_a_day_with_only_costs_so_far_is_not_called_a_loss(conn):
+    """Live eval: "petrol 250" first thing in the day was told as "aaj ₹250 ka nuksaan". Nothing earned yet is
+    not a loss; the costs are the fact."""
+    entries = [{"type": "expense", "amount": 250, "category": "fuel", "platform": None, "date": TODAY.isoformat()}]
+    add(conn, "expense", 250)
+    facts = insights.facts_after_save(conn, "u", TODAY, entries, income_before=0)
+    assert facts["today_costs"] == 250 and not any("spent_more" in k or "loss" in k for k in facts)
+    yesterday = TODAY - timedelta(days=1)
+    past = [dict(entries[0], date=yesterday.isoformat())]
+    add(conn, "expense", 400, day=yesterday, category="repair")
+    facts = insights.facts_after_save(conn, "u", TODAY, past, income_before=0)
+    assert facts["that_day_costs"] == 400 and not any("spent_more" in k for k in facts)
+    # the fixed English line, when no expense insight applies
+    assert "loss" not in insights.after_save(conn, "u", TODAY, past, income_before=0)
+    assert insights.after_save(conn, "u", TODAY, past, income_before=0) == "Yesterday's costs: ₹400."

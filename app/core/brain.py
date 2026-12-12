@@ -56,7 +56,9 @@ let the assistant ask.
 - Put every amount from one message into a single `log_entries` call, not several calls.
 - If an entry is already waiting for the rider's confirmation and they report something NEW, call \
 `log_entries` with only the new entries: they are added to the ones waiting. If they CORRECT a waiting entry, \
-call `log_entries` with the full corrected list and `replace_waiting` true.
+call `log_entries` with the full corrected list and `replace_waiting` true. If nothing is waiting and the \
+rider corrects what was JUST saved ("250 nahi 300 tha", "woh Zomato tha", "galat, 300 tha"), that is \
+`correct_entry`, never a new `log_entries`: a new entry would count the money twice.
 - On an expense, set `platform` only for a cost that belongs to one app (a penalty, commission or app fee). \
 Fuel, repairs and recharge are shared: leave `platform` out.
 - A question about the rider's own money is `query_summary`: "aaj ka hisaab" or "how was today" is \
@@ -226,7 +228,7 @@ compare numbers yourself. If the answer is not in the result, say you could not 
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").
 - A value "a loss of N" means more was spent than earned: say it as a loss of ₹N (nuksaan, ghaata), never as \
-profit or money kept.
+profit or money kept. Nothing else is a loss: an expense is money spent ("kharcha"), not a loss.
 - No advice, no reasons, no greetings, no questions. About 35 words at most: it will be spoken aloud.
 - Reply in the language and script the rider used. Hinglish (Hindi words in Roman letters) gets Hinglish, \
 not English. Devanagari gets Devanagari; another Indian language gets that language; English gets English.
@@ -413,9 +415,13 @@ class Understander:
         return [(c.name, c.args) for c in calls[: self.max_actions]]
 
     def understand(self, ctx: Context, text: str, context: str, already_said: str = "") -> Outcome | None:
-        """`already_said` carries amounts the rider stated earlier and is still being asked about (an entry
+        """Execute the first usable action the model chose. If it chose none we can use (no call, or only calls
+        refused by validation or the number guard), the message goes to `help`, where the model answers in its
+        own words from the conversation: "say that again" in any language must not end in "I did not
+        understand". None only when the provider itself failed.
+
+        `already_said` carries amounts the rider stated earlier and is still being asked about (an entry
         waiting for confirmation). Those count as grounded; nothing else from earlier turns does."""
-        """Execute the first usable action the model chose, or None if it gave us nothing we can trust."""
         try:
             calls = self._call(text, context)
         except Exception as exc:               # a provider failing must never break the conversation
@@ -433,7 +439,10 @@ class Understander:
                 return self.registry.execute(name, args, ctx)
             except ActionError as exc:
                 log.warning("invalid call from the model: %s", exc)
-        return None
+        log.info("no usable action (%d call(s)): answered as help", len(calls))
+        outcome = self.registry.execute("help", {}, ctx)
+        outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
+        return outcome
 
 
 def parse_render(raw: str) -> tuple[dict | None, str]:

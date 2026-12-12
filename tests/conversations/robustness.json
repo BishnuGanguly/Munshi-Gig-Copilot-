@@ -103,6 +103,22 @@
    ]
   },
   {
+   "name": "say that again, in Hindi, gets an answer",
+   "turns": [
+    {"say": "Zomato se 700 mile", "expect": {"intent": "log", "awaiting": "confirm"}},
+    {"say": "क्या कहा आपने, फिर से बोलिए", "expect": {"intent": "help", "awaiting": "confirm", "reply_numbers": [700]}}
+   ]
+  },
+  {
+   "name": "a correction right after a save changes it, it does not add a second entry",
+   "turns": [
+    {"say": "petrol 250", "expect": {"intent": "log", "awaiting": "confirm"}},
+    {"say": "haan", "expect": {"intent": "confirm", "saved_count": 1, "no_minus": true}},
+    {"say": "250 nahi 300 tha", "expect": {"intent": "correct", "awaiting": "confirm"}},
+    {"say": "haan", "expect": {"intent": "confirm", "saved_count": 1, "saved": [{"type": "expense", "amount": 300}]}}
+   ]
+  },
+  {
    "name": "outside the rider's records stays help",
    "sample_data": true,
    "turns": [

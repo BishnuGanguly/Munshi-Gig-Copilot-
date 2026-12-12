@@ -114,7 +114,12 @@ def after_save(conn, user_id: str, today: date, entries: list[dict], income_befo
         if line:
             return line
     day = date.fromisoformat(entries[0]["date"]) if len({e["date"] for e in entries}) == 1 else today
-    return _profit_line(day, today, tools.get_summary(conn, user_id, day, day)["profit"])
+    s = tools.get_summary(conn, user_id, day, day)
+    if s["income"] <= 0 < s["expense"]:     # only costs that day: no "loss" before anything was earned
+        name = _day_name(day, today)
+        return f"{name}'s costs: {fmt_money(s['expense'])}." if name in ("Today", "Yesterday") else (
+            f"Costs {name[0].lower()}{name[1:]}: {fmt_money(s['expense'])}.")
+    return _profit_line(day, today, s["profit"])
 
 
 # ------------------------------------------------------------------ facts for the model to choose from
@@ -141,7 +146,7 @@ def facts_after_save(conn, user_id: str, today: date, entries: list[dict], incom
             facts.update({"that_day_income": _rupees(s["income"]), "that_day_costs": _rupees(s["expense"])})
             if s["profit"] >= 0:
                 facts["that_day_after_costs"] = _rupees(s["profit"])
-            else:                                      # a loss is a positive amount with its own name, never "-300"
+            elif s["income"] > 0:                      # a loss is a positive amount with its own name, never "-300"
                 facts["that_day_spent_more_than_earned_by"] = _rupees(-s["profit"])
         return facts
 
@@ -151,7 +156,7 @@ def facts_after_save(conn, user_id: str, today: date, entries: list[dict], incom
         facts["today_costs"] = _rupees(s["expense"])
         if s["profit"] >= 0:
             facts["today_after_costs"] = _rupees(s["profit"])
-        else:
+        elif s["income"] > 0:      # with nothing earned yet, "a loss" misleads: the costs alone are the fact
             facts["today_spent_more_than_earned_by"] = _rupees(-s["profit"])
 
     target = tools.get_target(conn, user_id, today)

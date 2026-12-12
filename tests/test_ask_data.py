@@ -246,7 +246,8 @@ def test_a_query_that_fails_says_so_and_guesses_nothing(conn):
 
 def test_a_query_with_an_invented_figure_is_never_run(conn):
     res, _ = _say(conn, "aaj kitna kamaya", "SELECT 5000 AS income", renderer=False)
-    assert res.outcome.intent == "unknown" and "5000" not in res.reply_user and "5,000" not in res.reply_user
+    assert res.outcome.intent == "help" and "no_usable_action" in res.warnings
+    assert "5000" not in res.reply_user and "5,000" not in res.reply_user
 
 
 def test_the_router_is_told_when_to_write_a_query():
