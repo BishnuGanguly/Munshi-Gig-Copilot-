@@ -96,6 +96,7 @@ def main(argv=None, api=None) -> int:
     for k, v in VARIABLES.items():
         print(f"  variable {k}={v}")
     print(f"  secret   SARVAM_API_KEY={'*' * 8 if key else '(missing: set it in .env, or in the Space settings)'}")
+    print("  secret   GEOAPIFY_API_KEY: set it in the Space settings only; without it \"how far\" questions are off")
     print("  secret   DATABASE_URL: set it in the Space settings only (never uploaded); without it the books "
           "are on the Space's disk and reset on restart")
     if args.dry_run:

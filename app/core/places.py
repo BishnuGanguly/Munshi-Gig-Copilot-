@@ -1,6 +1,7 @@
 """Where and when, without asking: a phone's coordinates and the time turned into words a rider uses.
 
-Everything here is offline. No coordinates leave the server: no map or geocoding service is called.
+Everything here is offline: no map or geocoding service is called. (Only a "how far is X" question sends the
+rider's rounded position to a map service: app/core/maps.py and app/core/travel.py.)
 
     city      the nearest big city within its radius ("Bengaluru"), and its state (an id from
               app/knowledge/regions.py), so answers about state laws fit where the rider works

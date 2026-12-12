@@ -966,6 +966,56 @@
    "intent": "help",
    "entries": []
   }
- }
+ },
+  {
+   "id": "hf-01",
+   "lang": "Hinglish",
+   "noise": "clean",
+   "text": "Koramangala kitna door hai, wahan jaana worth hai kya",
+   "expect": {
+    "intent": "how_far",
+    "entries": [],
+    "args": {
+     "place": "Koramangala"
+    }
+   }
+  },
+  {
+   "id": "hf-02",
+   "lang": "English",
+   "noise": "clean",
+   "text": "How far is Phoenix Marketcity from here",
+   "expect": {
+    "intent": "how_far",
+    "entries": [],
+    "args": {
+     "place": "Phoenix Marketcity"
+    }
+   }
+  },
+  {
+   "id": "hf-03",
+   "lang": "Hindi",
+   "noise": "clean",
+   "text": "इंदिरानगर यहाँ से कितनी दूर है",
+   "expect": {
+    "intent": "how_far",
+    "entries": [],
+    "args": {
+     "place": "इंदिरानगर"
+    }
+   }
+  },
+  {
+   "id": "hf-04",
+   "lang": "Hinglish",
+   "noise": "noisy",
+   "text": "bhai main abhi kahan hoon",
+   "expect": {
+    "intent": "how_far",
+    "entries": [],
+    "args": {}
+   }
+  }
  ]
 }

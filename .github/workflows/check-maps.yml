@@ -1,0 +1,30 @@
+# A live check of the Geoapify key and of how Munshi reads Geoapify's answers (3 real requests).
+# Runs on a push that changes the maps code (any branch), and by hand: Actions -> "Check maps" -> Run workflow.
+# Needs the GEOAPIFY_API_KEY repository secret (Settings -> Secrets and variables -> Actions), the same key
+# as the Space secret. See scripts/check_maps.py.
+name: Check maps
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [app/core/maps.py, scripts/check_maps.py, .github/workflows/check-maps.yml]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Check
+        env:
+          GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+        run: |
+          if [ -z "$GEOAPIFY_API_KEY" ]; then
+            echo "::warning::No GEOAPIFY_API_KEY repository secret (Settings → Secrets and variables → Actions): not checked."
+            [ "${{ github.event_name }}" = "push" ] && exit 0 || exit 1
+          fi
+          uv run python scripts/check_maps.py

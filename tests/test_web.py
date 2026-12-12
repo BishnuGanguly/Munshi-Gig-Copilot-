@@ -43,7 +43,8 @@ def test_the_page_drives_the_real_endpoints():
 # ---------------------------------------------------------------- the key banner
 def test_status_with_no_keys_says_key_not_set():
     s = client().get("/status").json()
-    assert set(s) == {"notice", "sample_data", "database", "model", "speech_to_text", "voice", "knowledge"}
+    assert set(s) == {"notice", "sample_data", "database", "model", "speech_to_text", "voice", "knowledge",
+                      "maps"}
     assert s["knowledge"]["ready"] is False                    # switched off in tests
     assert s["notice"] is None and s["sample_data"] is False
     assert s["model"] == {"provider": "none", "ready": False,
@@ -114,7 +115,7 @@ def test_the_image_pins_its_tools():
 
 def test_every_documented_variable_is_passed_through():
     env = compose()["services"]["munshi"]["environment"]
-    for name in ("BRAIN", "SARVAM_API_KEY", "STT_PROVIDER", "TTS_PROVIDER"):
+    for name in ("BRAIN", "SARVAM_API_KEY", "STT_PROVIDER", "TTS_PROVIDER", "GEOAPIFY_API_KEY"):
         assert name in env
 
 

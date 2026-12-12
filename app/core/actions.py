@@ -3,7 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
 from datetime import date
 
-from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, validate
+from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, travel, validate
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money
 
@@ -370,6 +370,11 @@ def _progress_run(ctx: Context, args: dict) -> Outcome:
     return Outcome(text, intent="target")
 
 
+# ------------------------------------------------------------------ how_far
+def _how_far_run(ctx: Context, args: dict) -> Outcome:
+    return travel.how_far(ctx, args.get("place"))
+
+
 # ------------------------------------------------------------------ help
 def _help_run(ctx: Context, args: dict) -> Outcome:
     """Anything outside the fixed features. The model answers it itself from the context (brain.SYSTEM_CONVERSE);
@@ -501,6 +506,20 @@ def build_registry() -> Registry:
          "additionalProperties": False}, _progress_run,
         summary="How today's or yesterday's income compares with the daily target, and the streak of days it was met.",
         examples=("target kitna bacha", "kal target poora hua kya")))
+    r.register(ActionSpec(
+        "how_far", "How far a place is from where the rider is now (road distance and time), and whether it pays: "
+        "their own earnings in that area against their usual day. Leave `place` out for 'where am I'. Use for "
+        "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'.",
+        {"type": "object", "properties": {
+            "place": {"type": "string", "description": "the place exactly as the rider named it, with any area or "
+                      "city they said, e.g. 'Koramangala' or 'Phoenix Marketcity Whitefield'"}},
+         "additionalProperties": False}, _how_far_run,
+        summary="How far a place is from where the rider is now, by road, and whether it pays: what they earned "
+                "a day in that area lately against their usual day. Also says where they are.",
+        examples=("Koramangala kitna door hai", "Indiranagar jaana worth hai kya", "how far is Phoenix Marketcity",
+                  "main kahan hoon"),
+        limits="Needs Share location turned on in the app. Distance and time only, not turn-by-turn directions; "
+               "the time is for normal traffic."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "
