@@ -4,6 +4,7 @@ title: Rajasthan's law for platform-based gig workers
 status: published
 source_name: Rajasthan Platform Based Gig Workers (Registration and Welfare) Act, 2023 (PRS India)
 source_url: https://prsindia.org/files/bills_acts/acts_states/rajasthan/2023/Act29of2023Rajasthan.pdf
+source_terms: [Welfare Board, aggregator, welfare fee]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [law, rajasthan, welfare-board]

@@ -105,6 +105,45 @@ def test_every_shipped_article_is_valid_published_sourced_and_current():
 
 
 # ---------------------------------------------------------------- text and chunking
+def test_every_shipped_article_meets_the_quality_bar():
+    """Quality over quantity: findable in Hindi and Hinglish, short speakable sections, re-checked yearly, no
+    placeholders, and each outside source names the facts its page must still state (scripts/kb_sources.py)."""
+    loaded = documents.load_dir(CONTENT_DIR)
+    bad = {d.id: documents.quality_problems(d) for d in loaded.documents if documents.quality_problems(d)}
+    assert not bad, bad
+    assert not documents.duplicate_questions(loaded.documents)
+
+
+GOOD = article(questions=("e-Shram card kaise banaye", "ई-श्रम कार्ड कैसे बनाएं", "how to register on e-Shram",
+                          "e-Shram ke liye kya chahiye")).replace("tags: [scheme]", "tags: [scheme]\nsource_terms: [e-Shram]")
+
+
+@pytest.mark.parametrize("text,problem", [
+    (GOOD, None),
+    (article(), "only 2 rider questions"),
+    (GOOD.replace("  - ई-श्रम कार्ड कैसे बनाएं\n", "  - e-Shram kya hai\n"), "no question in Devanagari"),
+    (GOOD.replace("## What it is\n", "What it is\n").replace("## Who can register\n", "Who can register\n"),
+     "must start with a '## ' heading"),
+    (GOOD.replace("Registration is free.", "Registration is free. " + "More words here. " * 50), "is over 700"),
+    (GOOD.replace("review_by: 2027-03-07", "review_by: 2028-03-07"), "more than 366 days"),
+    (GOOD.replace("Registration is free.", "Registration costs Rs XXX. TODO check."), "placeholder"),
+    (GOOD.replace("source_terms: [e-Shram]\n", ""), "source_terms missing"),
+])
+def test_quality_problems_are_named(text, problem):
+    found = documents.quality_problems(documents.parse(text))
+    assert (found == []) if problem is None else any(problem in f for f in found), found
+
+
+def test_one_question_under_two_articles_is_reported():
+    a, b = documents.parse(GOOD), documents.parse(GOOD.replace("id: e-shram", "id: e-shram-2"))
+    assert documents.duplicate_questions([a, b])["e-shram card kaise banaye"] == ["e-shram", "e-shram-2"]
+
+
+def test_the_source_check_reads_numbers_however_they_are_grouped():
+    import scripts.kb_sources as ks
+    assert ks.squash("Rs. 3,000  per Month") == "rs. 3000 per month"
+
+
 def test_words_in_indian_scripts_are_kept_whole():
     assert T.tokens("ई-श्रम कार्ड कैसे बनाएं") == ["ई", "श्रम", "कार्ड", "कैसे", "बनाएं"]
     assert T.content_tokens("e-Shram card kaise banaye?") == ["shram", "card", "banaye"]

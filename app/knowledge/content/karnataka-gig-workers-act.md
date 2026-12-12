@@ -4,6 +4,7 @@ title: Karnataka's law for platform-based gig workers
 status: published
 source_name: Karnataka Platform Based Gig Workers (Social Security and Welfare) Act, 2025 (PRS India)
 source_url: https://prsindia.org/files/bills_acts/acts_states/karnataka/2025/Act72of2025KA.pdf
+source_terms: [Welfare Board, welfare fee, five per cent]
 checked_on: 2026-12-12
 review_by: 2027-03-12
 tags: [law, karnataka, welfare-board]

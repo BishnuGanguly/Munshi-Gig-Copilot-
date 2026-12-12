@@ -10,6 +10,7 @@
     review_by: 2027-03-07               # after this it is stale and not served
     tags: [scheme, registration]
     regions: [karnataka]                # optional: the states it applies in (see regions.py); none = all of India
+    source_terms: [16, 59, Aadhaar]     # optional: words the source page must contain (scripts/kb_sources.py)
     questions:                          # how riders ask it, in their languages; indexed for search
       - e-Shram card kaise banaye
       - ई-श्रम कार्ड कैसे बनाएं
@@ -52,6 +53,7 @@ class Document:
     tags: list[str] = field(default_factory=list)
     questions: list[str] = field(default_factory=list)
     regions: list[str] = field(default_factory=list)
+    source_terms: list[str] = field(default_factory=list)
 
     @property
     def content_hash(self) -> str:
@@ -121,7 +123,7 @@ def parse(text: str, path: str = "") -> Document:
         problems.append("source_url must start with https://")
     if not url and data["source_name"] != "Munshi":
         problems.append("source_url is required for an outside source")
-    for list_field in ("tags", "questions", "regions"):
+    for list_field in ("tags", "questions", "regions", "source_terms"):
         if list_field in data and not isinstance(data[list_field], list):
             problems.append(f"{list_field} must be a list")
     if isinstance(data.get("regions"), list):
@@ -140,7 +142,55 @@ def parse(text: str, path: str = "") -> Document:
     return Document(id=data["id"], title=data["title"], status=data["status"], source_name=data["source_name"],
                     source_url=url, checked_on=checked, review_by=review, body=body, path=path,
                     tags=list(data.get("tags") or []), questions=list(data.get("questions") or []),
-                    regions=list(data.get("regions") or []))
+                    regions=list(data.get("regions") or []),
+                    source_terms=list(data.get("source_terms") or []))
+
+
+# ---------------------------------------------------------------- quality (stricter than parsing)
+MIN_QUESTIONS = 4
+MAX_SECTION_CHARS = 700         # one section is what an answer is built from: short enough to speak
+MAX_REVIEW_DAYS = 366           # a published fact must be re-checked at least once a year
+_PLACEHOLDER = re.compile(r"\b(TODO|TBD|FIXME|lorem ipsum)\b|\[(citation needed|source)\]|XX+", re.IGNORECASE)
+_DEVANAGARI = re.compile(r"[\u0900-\u097f]")
+_LATIN = re.compile(r"[A-Za-z]")
+
+
+def quality_problems(doc: Document) -> list[str]:
+    """What keeps a parsable article from being a good one. Shipped articles must have none (a test checks
+    them all): the rule is a few accurate, findable, speakable articles, not many."""
+    problems = []
+    if len(doc.questions) < MIN_QUESTIONS:
+        problems.append(f"only {len(doc.questions)} rider questions; give at least {MIN_QUESTIONS}")
+    if not any(_DEVANAGARI.search(q) for q in doc.questions):
+        problems.append("no question in Devanagari: a Hindi question could miss it")
+    if not any(_LATIN.search(q) and not _DEVANAGARI.search(q) for q in doc.questions):
+        problems.append("no question in Roman letters (Hinglish or English)")
+    sections = re.split(r"(?m)^## ", doc.body)
+    if not doc.body.lstrip().startswith("## "):
+        problems.append("the body must start with a '## ' heading")
+    for sec in sections[1:]:
+        heading, _, text = sec.partition("\n")
+        if not text.strip():
+            problems.append(f"section {heading.strip()!r} is empty")
+        elif len(text.strip()) > MAX_SECTION_CHARS:
+            problems.append(f"section {heading.strip()!r} is over {MAX_SECTION_CHARS} characters; split it")
+    if (doc.review_by - doc.checked_on).days > MAX_REVIEW_DAYS:
+        problems.append(f"review_by is more than {MAX_REVIEW_DAYS} days after checked_on")
+    if _PLACEHOLDER.search(doc.body) or _PLACEHOLDER.search(doc.title):
+        problems.append("placeholder text left in")
+    if doc.source_url and not doc.source_terms:
+        problems.append("source_terms missing: name a few words the source page must contain, so a changed or "
+                        "moved source is noticed")
+    return problems
+
+
+def duplicate_questions(docs: list[Document]) -> dict[str, list[str]]:
+    """The same rider question listed under two articles: search could not tell them apart."""
+    seen: dict[str, list[str]] = {}
+    for d in docs:
+        for q in d.questions:
+            seen.setdefault(" ".join(q.lower().split()), []).append(d.id)
+    return {q: ids for q, ids in seen.items() if len(set(ids)) > 1}
 
 
 @dataclass

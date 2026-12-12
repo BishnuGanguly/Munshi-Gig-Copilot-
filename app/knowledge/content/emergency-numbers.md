@@ -4,6 +4,7 @@ title: Emergency numbers
 status: published
 source_name: Government of India emergency services
 source_url: https://112.gov.in
+source_terms: [112]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [safety, emergency]
