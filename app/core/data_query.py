@@ -59,6 +59,8 @@ Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). her
 here_area(), here_city(): where the rider is now, NULL when not known (no recent shared location). \
 home_city(): the city the rider works in, NULL when not known. km(lat1, lon1, lat2, lon2): straight-line \
 distance in km, rounded to 0.1.
+Period: filter on dates ONLY when the rider named a period (aaj/today, this week, last 10 days, this month...). \
+"kul", "total", "ab tak", "kitna kamaya" with no period means all records: no date filter at all.
 SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
 Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
 works more days in some places. Round rupee averages to whole rupees with round(x). Keep the columns the rider \

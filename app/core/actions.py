@@ -417,6 +417,10 @@ def _ask_data_run(ctx: Context, args: dict) -> Outcome:
     found = re.sub(r"\d", "#", str(args.get("question") or ""))[:200]
     facts = {"the_query_found": found, "columns": columns, "rows": rows, "rows_shown": len(rows),
              "more_rows_not_shown": more, "today": ctx.today.isoformat()}
+    # A what-if about the target needs the target itself, whether or not the query returned it: without it the
+    # answer could only guess whether the target is met.
+    target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
+    facts["daily_income_target_today"] = round(target) if target else None
     return Outcome(data_query.plain_answer(rows, more), intent="ask_data", facts=facts, facts_for="data")
 
 

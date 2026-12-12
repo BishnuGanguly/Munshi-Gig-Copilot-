@@ -160,6 +160,7 @@ def test_non_saves_carry_no_facts(app):
 FACTS = {"saved": "income ₹350", "today_income": 1650, "today_costs": 260, "today_after_costs": 1390,
          "daily_target": 1500, "target_reached_just_now": True, "above_target_by": 150,
          "biggest_cost_share_of_week_income_percent": 16, "target_met_days_in_a_row": 3}
+FIXED_HINGLISH = "Save ho gaya. Aaj ₹1,650 aaye, ₹260 kharcha: ₹1,390 bache. ₹1,500 ka target poora!"
 FIXED = "Saved. Today ₹1,650 in, ₹260 spent: ₹1,390 after costs. You reached your ₹1,500 target!"
 
 
@@ -213,16 +214,16 @@ def test_the_copied_example_is_refused_when_its_number_is_not_a_fact():
 
 def test_too_long_to_speak_falls_back():
     long = "Saved. " + "Aaj ka din bahut accha raha aur sab theek hai. " * 6
-    p = FakeProvider(texts=[insight(long), rendering("hi-Latn", "Save ho gaya.")])
+    p = FakeProvider(texts=[insight(long), rendering("hi-Latn", FIXED_HINGLISH)])
     reply, _, warnings = Renderer(p).render_insight(FIXED, FACTS, "x")
-    assert reply == "Save ho gaya." and "too long to speak" in warnings[0]
+    assert reply == FIXED_HINGLISH and "too long to speak" in warnings[0]
 
 
 @pytest.mark.parametrize("raw", ["", "I think the rider should save more.", '{"language": "hi-Latn"}'])
 def test_an_unusable_answer_falls_back(raw):
-    p = FakeProvider(texts=[raw, rendering("hi-Latn", "Save ho gaya.")])
+    p = FakeProvider(texts=[raw, rendering("hi-Latn", FIXED_HINGLISH)])
     reply, _, warnings = Renderer(p).render_insight(FIXED, FACTS, "x")
-    assert reply == "Save ho gaya." and warnings[0].startswith("insight_not_used")
+    assert reply == FIXED_HINGLISH and warnings[0].startswith("insight_not_used")
 
 
 def test_a_provider_that_is_down_costs_one_call_and_leaves_the_english():
@@ -275,3 +276,27 @@ def test_without_a_model_the_fixed_sentence_is_said(app):
     REGISTRY.execute("log_entries", {"entries": [income(500)]}, ctx)
     out = brain.handle(app.conn, "u", "haan", NOW, understander=None, renderer=None)
     assert out.reply_user == out.outcome.reply == "Saved. Today's profit is ₹500."
+
+
+def test_a_rewording_that_drops_a_figure_is_asked_once_more():
+    """Live eval: "Saved. Today ₹1,400 in, ₹250 spent: ₹1,150 after costs." came back without the ₹1,150."""
+    english = "Saved. Today ₹1,400 in, ₹250 spent: ₹1,150 after costs."
+    short = rendering("hi-Latn", "Save ho gaya. Aaj ₹1,400 aaye, ₹250 kharcha.")
+    full = rendering("hi-Latn", "Save ho gaya. Aaj ₹1,400 aaye, ₹250 kharcha: ₹1,150 bache.")
+    p = FakeProvider(texts=[short, full])
+    reply, lang, warnings = Renderer(p).render(english, "haan")
+    assert reply.endswith("₹1,150 bache.") and warnings == [] and lang == "hi-Latn"
+    assert "1150 must be said too" in p.completes[1]["user"]
+
+
+def test_a_rewording_that_keeps_dropping_a_figure_leaves_the_english():
+    english = "Saved. Today ₹1,400 in, ₹250 spent: ₹1,150 after costs."
+    short = rendering("hi-Latn", "Save ho gaya. Aaj ₹1,400 aaye, ₹250 kharcha.")
+    reply, _, warnings = Renderer(FakeProvider(texts=[short, short])).render(english, "haan")
+    assert reply == english and warnings == ["reply_numbers_dropped: 1150"]
+
+
+def test_example_numbers_in_a_help_sentence_need_not_be_kept():
+    reply, _, warnings = Renderer(FakeProvider(texts=[rendering("hi-Latn", "Main kamai likh sakta hoon.")])).render(
+        "I can log your earnings. Say for example: Got 1400 from Swiggy.", "kya kar sakte ho")
+    assert reply == "Main kamai likh sakta hoon." and warnings == []

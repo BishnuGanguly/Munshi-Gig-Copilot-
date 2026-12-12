@@ -244,6 +244,9 @@ demand.
 distance is null: say their location is not known, and Share location in the app would give it.
 - Per-day figures are averages per working day. A column like days or days_worked is a number of days, never \
 an amount or a target.
+- daily_income_target_today is the rider's daily income target (null: no target set). Mention it only when the \
+question is about the target: then say the figure from the rows AND the target, and whether the figure reaches \
+it. Never say a target is met or missed without both numbers; with no target set, say none is set.
 - No rows, or a value that is null, means there is nothing recorded for that: say so plainly.
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").
@@ -258,7 +261,7 @@ not English. Devanagari gets Devanagari; another Indian language gets that langu
 Example (the numbers here are made up; take numbers only from the result you are given):
 Rider: "is mahine kitne din kaam kiya"
 Facts: {"the_query_found": "days worked this month", "columns": ["days_worked"], "rows": [{"days_worked": 18}], \
-"rows_shown": 1, "more_rows_not_shown": false, "today": "2026-12-20"}
+"rows_shown": 1, "more_rows_not_shown": false, "today": "2026-12-20", "daily_income_target_today": null}
 {"language": "hi-Latn", "reply": "Is mahine aapne 18 din kaam kiya.", "used": ["days_worked"]}
 
 Reply with JSON only: {"language": "<BCP-47 code such as hi-IN, en-IN, ta-IN, or hi-Latn for Hinglish>", \
@@ -573,25 +576,41 @@ class Renderer:
         return english, DEFAULT_LANGUAGE, [warning]
 
     def render(self, english: str, rider_message: str) -> tuple[str, str, list[str]]:
-        """Returns (reply, language_code, warnings)."""
+        """Returns (reply, language_code, warnings).
+
+        Two guards: a rewording may not introduce a number our own sentence did not state, and may not drop one
+        it did as a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary). A dropped figure gets one more
+        try that names the figures to keep; then the English stands."""
         self.last_raw = self.last_problem = ""
-        try:
-            self.last_raw = self.provider.complete(
-                SYSTEM_RENDER, f"The rider wrote: {rider_message}\n\nThe assistant's English reply: {english}") or ""
-        except Exception as exc:
-            return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
-        body, problem = parse_render(self.last_raw)
-        if body is None:
-            return self._fail(english, problem)
-        reply = str(body["reply"]).strip()
-        language = str(body.get("language") or DEFAULT_LANGUAGE).strip()
-        # The guard: a rewording may not introduce a number our own sentence did not state.
         ours = numbers_in(normalize_digits(english))
-        extra = [n for n in numbers_in(normalize_digits(reply)) if n not in ours]
-        if extra:
-            return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
-                              f"reply_numbers_invented: {', '.join(extra)}")
-        return normalize_digits(reply), language, []
+        # Only rupee figures must survive: examples in a help sentence ("Got 1400 from Swiggy") are not facts.
+        money = numbers_in(" ".join(re.findall(r"₹\s?[\d,]+(?:\.\d+)?", normalize_digits(english))))
+        note = ""
+        for attempt in range(2):
+            try:
+                self.last_raw = self.provider.complete(
+                    SYSTEM_RENDER,
+                    f"The rider wrote: {rider_message}\n\nThe assistant's English reply: {english}{note}") or ""
+            except Exception as exc:
+                return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
+            body, problem = parse_render(self.last_raw)
+            if body is None:
+                return self._fail(english, problem)
+            reply = str(body["reply"]).strip()
+            language = str(body.get("language") or DEFAULT_LANGUAGE).strip()
+            said = numbers_in(normalize_digits(reply))
+            extra = [n for n in said if n not in ours]
+            if extra:
+                return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
+                                  f"reply_numbers_invented: {', '.join(extra)}")
+            dropped = [n for n in money if n not in said]
+            if not dropped:
+                return normalize_digits(reply), language, []
+            if attempt == 0:
+                log.warning("rewording dropped %s; asking once more", dropped)
+                note = f"\n\nKeep every figure of the English reply: {', '.join(dropped)} must be said too."
+        return self._fail(english, f"the rewording left out numbers we stated: {', '.join(dropped)}",
+                          f"reply_numbers_dropped: {', '.join(dropped)}")
 
 
     def render_conversation(self, english: str, facts: dict, rider_message: str) -> tuple[str, str, list[str]]:

@@ -421,3 +421,20 @@ def test_the_answer_is_told_what_the_query_found_but_never_given_a_figure_by_it(
     out = REGISTRY.execute("ask_data", {"question": "second-best weekday, days above 1500", "sql": sql}, ctx(conn))
     assert out.facts["the_query_found"] == "second-best weekday, days above ####"
     assert brain.numbers_in(out.facts["the_query_found"]) == []
+
+
+def test_a_target_what_if_always_has_the_target(conn):
+    """Live eval: asked "agar sirf Indiranagar mein kaam karun to target poora hoga", the query returned only the
+    area's per-day figure, and the answer claimed the target would be met without knowing it."""
+    sql = "SELECT round(sum(amount) / count(DISTINCT occurred_on)) AS per_day FROM transactions WHERE type = 'income'"
+    out = REGISTRY.execute("ask_data", {"question": "per day", "sql": sql}, ctx(conn))
+    assert out.facts["daily_income_target_today"] == 1500
+    conn.execute("DELETE FROM targets")
+    out = REGISTRY.execute("ask_data", {"question": "per day", "sql": sql}, ctx(conn))
+    assert out.facts["daily_income_target_today"] is None
+    assert "Never say a target is met or missed without both numbers" in brain.SYSTEM_DATA
+
+
+def test_no_period_means_all_records_is_in_the_schema():
+    """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya" was once filtered to today, answering ₹0."""
+    assert "no date filter at all" in data_query.SCHEMA
