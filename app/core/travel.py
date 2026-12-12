@@ -91,6 +91,26 @@ def worth(conn, user_id: str, found: Found, today: date) -> str:
     return said + ("." if n > 1 else ". One day is only a rough guide.")
 
 
+# ------------------------------------------------------------------ finding the place
+AREA_AGREES_KM = 3              # the map service's spot for a named area must be this close to our centre for it
+
+
+def find_place(maps, place: str, here: tuple[float, float]) -> Found | None:
+    """Speech-to-text spells areas as it hears them ("madapur", "nala gandla"), and a map search takes text
+    literally: "Madapur" is a real village 32 km from Madhapur. So a name that sounds like one of the rider's
+    city's areas (places.match_area) is searched by that area's spelling, and our centre for it is used if the
+    service puts it somewhere else. Anything else ("Inorbit mall") goes to the service as said."""
+    city = places.locate(*here).city
+    area = places.match_area(place, city)
+    if area is None:
+        return maps.search(place, here)
+    centre = places.AREAS[city][area]
+    found = maps.search(area, here)
+    if found is not None and places.km(found.lat, found.lon, *centre) <= AREA_AGREES_KM:
+        return found
+    return Found(area, centre[0], centre[1], area, city)
+
+
 # ------------------------------------------------------------------ the action
 def how_far(ctx: Context, place: str | None, maps=None) -> Outcome:
     maps = maps if maps is not None else get_maps()
@@ -106,7 +126,7 @@ def how_far(ctx: Context, place: str | None, maps=None) -> Outcome:
             if me is None:
                 return Outcome("I can see your location but can't name the area.", intent="how_far")
             return Outcome(f"You are near {me.label()}.", intent="how_far")
-        found = maps.search(place, here)
+        found = find_place(maps, place, here)
     except MapsError as exc:
         log.warning("maps: %s", exc)
         return Outcome(SERVICE_DOWN, intent="how_far", warnings=[f"maps_unavailable: {exc}"])

@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core import brain, dates, db, maps, presence, tools, travel
+from app.core import brain, dates, db, maps, places, presence, tools, travel
 from app.core.actions import REGISTRY
 from app.core.brain import Renderer, Understander
 from app.core.registry import Context
@@ -46,8 +46,12 @@ class FakeGeoapify:
             return httpx.Response(self.status, json={"statusCode": self.status, "message": "Invalid apiKey"})
         path, q = request.url.path, request.url.params
         if path == "/v1/geocode/search":
-            hit = self.search.get(q["text"])
-            return httpx.Response(200, json={"results": [hit] if hit else [], "query": {"text": q["text"]}})
+            hits = self.search.get(q["text"]) or []
+            hits = hits if isinstance(hits, list) else [hits]
+            if q["filter"].startswith("circle:"):                  # like Geoapify: only results inside the circle
+                lon, lat, metres = (float(x) for x in q["filter"][7:].split(","))
+                hits = [h for h in hits if places.km(lat, lon, h["lat"], h["lon"]) * 1000 <= metres]
+            return httpx.Response(200, json={"results": hits[:int(q["limit"])], "query": {"text": q["text"]}})
         if path == "/v1/routing":
             return httpx.Response(200, json=self.route)
         if path == "/v1/geocode/reverse":
@@ -83,8 +87,9 @@ def test_a_search_asks_near_the_rider_in_india_and_keeps_the_key_out_of_errors()
     found = fake.client().search("Koramangala", (12.971944, 77.641211))
     assert (found.name, found.city, found.lat, found.lon) == ("Koramangala", "Bengaluru", 12.93521, 77.62448)
     q = fake.requests[0].url.params
-    assert q["apiKey"] == "test-key" and q["filter"] == "countrycode:in"
+    assert q["apiKey"] == "test-key" and q["filter"] == "circle:77.641,12.972,30000" and q["limit"] == "5"
     assert q["bias"] == "proximity:77.641,12.972"          # Geoapify wants lon,lat; rounded to ~110 m
+    assert len(fake.requests) == 1                          # found nearby: no second search
 
     with pytest.raises(maps.MapsError) as e:
         FakeGeoapify(status=401).client().search("Koramangala", INDIRANAGAR)
@@ -213,16 +218,18 @@ def test_a_failed_route_falls_back_to_a_straight_line(conn):
 
 def test_a_match_in_another_city_is_not_given_as_a_distance(conn):
     here(conn)
-    far = {**KORAMANGALA, "name": "Koramangala", "city": "Kolar", "lat": 13.1367, "lon": 78.1292}
-    out = ask(conn, "Koramangala", FakeGeoapify(search={"Koramangala": far}))
-    assert out.reply.startswith("The closest Koramangala I found is Koramangala, Kolar, 56 km away")
+    far = {**WHITEFIELD, "name": "Orion Mall", "suburb": "", "city": "Kolar", "lat": 13.1367, "lon": 78.1292}
+    fake = FakeGeoapify(search={"Orion mall": far})
+    out = ask(conn, "Orion mall", fake)
+    assert out.reply.startswith("The closest Orion mall I found is Orion Mall, Kolar, 56 km away")
     assert "by road" not in out.reply
+    assert [r.url.params["filter"] for r in fake.requests[:2]] == ["circle:77.641,12.972,30000", "countrycode:in"]
 
 
 def test_an_unsure_match_and_no_match_are_said(conn):
     here(conn)
-    unsure = {**KORAMANGALA, "rank": {"confidence": 0.3}}
-    assert "If that is not the place you meant" in ask(conn, "Kormangla", FakeGeoapify(search={"Kormangla": unsure})).reply
+    unsure = {**FORUM_MALL, "rank": {"confidence": 0.3}}
+    assert "If that is not the place you meant" in ask(conn, "Forum", FakeGeoapify(search={"Forum": unsure})).reply
     assert ask(conn, "Xyz", FakeGeoapify()).reply.startswith("I couldn't find Xyz near you.")
 
 
@@ -286,3 +293,55 @@ def test_the_live_check_script_passes_on_good_answers_and_catches_bad_ones():
     assert any("expected 1-15" in p for p in script.check(wrong_place.client(), out=lambda *_: None))
     assert script.check(FakeGeoapify(status=401).client(), out=lambda *_: None) == \
         ["the map service failed: the map service answered 401"]
+
+
+# ---------------------------------------------------------------- spoken names, as speech-to-text spells them
+GACHIBOWLI = (17.4401, 78.3489)
+MADHAPUR = {"name": "Madhapur", "suburb": "Madhapur", "city": "Hyderabad", "lat": 17.4485, "lon": 78.3908,
+            "rank": {"confidence": 1}}
+MADAPUR_VILLAGE = {"name": "Madapur", "county": "Narsapur mandal", "lat": 17.7345, "lon": 78.2851,
+                   "rank": {"confidence": 1}}
+
+
+@pytest.mark.parametrize("spoken,area", [
+    ("madapur", "Madhapur"), ("Madhapur", "Madhapur"), ("Nalagandla", "Nallagandla"), ("nala gandla", "Nallagandla"),
+    ("hi-tech city", "Hitech City"), ("hitech city", "Hitech City"), ("Hitec City", "Hitech City"),
+    ("kondapoor", "Kondapur"), ("gachi bowli", "Gachibowli"), ("kukat palli", "Kukatpally"),
+    ("lingam palli", "Lingampally"), ("begum pet", "Begumpet"), ("Financial district", "Financial District"),
+    ("Madhapur metro station", None), ("Inorbit mall", None), ("pur", None), ("Koramangala", None),
+])
+def test_a_spoken_name_is_matched_to_an_area_of_the_riders_city(spoken, area):
+    assert places.match_area(spoken, "Hyderabad") == area
+
+
+def test_no_two_areas_of_a_city_sound_alike():
+    for city, areas in places.AREAS.items():
+        for name in areas:
+            assert places.match_area(name, city) == name, (city, name)
+
+
+def test_a_misspelt_area_is_searched_by_its_spelling_not_as_heard(conn):
+    """"madapur" is also a real village 32 km away: the rider means Madhapur."""
+    here(conn, where=GACHIBOWLI)
+    fake = FakeGeoapify(search={"madapur": MADAPUR_VILLAGE, "Madhapur": MADHAPUR})
+    out = ask(conn, "madapur", fake)
+    assert out.reply.startswith("Madhapur, Hyderabad is about 6.2 km by road")
+    assert [r.url.params["text"] for r in fake.requests if r.url.path.endswith("search")] == ["Madhapur"]
+
+
+def test_when_the_service_puts_an_area_elsewhere_our_centre_is_used(conn):
+    here(conn, where=GACHIBOWLI)
+    out = ask(conn, "nala gandla", FakeGeoapify(search={"Nallagandla": {**MADAPUR_VILLAGE, "name": "Nalla"}}))
+    assert out.reply.startswith("Nallagandla, Hyderabad is about 6.2 km by road")
+    out = ask(conn, "nala gandla", FakeGeoapify())                        # or nothing found at all
+    assert out.reply.startswith("Nallagandla, Hyderabad is about")
+
+
+def test_among_nearby_results_the_one_that_sounds_like_the_name_wins(conn):
+    """Geoapify's first nearby hit for "hi-tech city" was a shop called "ZARA Hi-Fi"."""
+    shop = {"name": "ZARA Hi-Fi", "suburb": "Kondapur", "city": "Hyderabad", "lat": 17.4560, "lon": 78.3700}
+    hitec = {"name": "HITEC City", "city": "Hyderabad", "lat": 17.4474, "lon": 78.3762}
+    client = FakeGeoapify(search={"hi tech city road": [shop, hitec]}).client()
+    assert client.search("hi tech city road", GACHIBOWLI).name == "HITEC City"
+    other = FakeGeoapify(search={"Sarath City": [shop, hitec]}).client()   # no name like it: the service's order
+    assert other.search("Sarath City", GACHIBOWLI).name == "ZARA Hi-Fi"
