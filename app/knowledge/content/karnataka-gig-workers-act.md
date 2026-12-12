@@ -4,8 +4,8 @@ title: Karnataka's law for platform-based gig workers
 status: published
 source_name: Karnataka Platform Based Gig Workers (Social Security and Welfare) Act, 2025 (PRS India)
 source_url: https://prsindia.org/files/bills_acts/acts_states/karnataka/2025/Act72of2025KA.pdf
-checked_on: 2026-12-07
-review_by: 2027-03-07
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [law, karnataka, welfare-board]
 regions: [karnataka]
 questions:
@@ -17,7 +17,7 @@ questions:
   - welfare fee Karnataka Swiggy Zomato
 ---
 ## The law
-Karnataka's Platform Based Gig Workers (Social Security and Welfare) Act, 2025 protects platform-based gig workers in the state, such as delivery and ride-hailing riders. Its rules were notified on 19 November 2025.
+Karnataka's Platform Based Gig Workers (Social Security and Welfare) Act, 2025 protects platform-based gig workers in the state, such as delivery and ride-hailing riders. It became law in 2025; the state then frames the rules that put it to work.
 
 ## Welfare board and fee
 The Act sets up the Karnataka Platform Based Gig Workers Welfare Board, with members from platforms, gig workers and civil society. Platforms must pay a welfare fee of not less than 1% and not more than 5% of the payout made to a gig worker for each transaction, into a welfare fund for gig workers.
