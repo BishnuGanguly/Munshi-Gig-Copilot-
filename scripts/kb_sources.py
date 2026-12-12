@@ -56,6 +56,10 @@ def check(doc) -> dict:
     if len(text) < 200:
         return row | {"result": "unreadable", "detail": f"only {len(text)} characters of text (a script-built page?)"}
     missing = [t for t in doc.source_terms if squash(t) not in text]
+    if missing:      # what the page says near each missing term's first word, to see whether it changed or moved
+        near = [text[max(0, m.start() - 80):m.end() + 80] for t in missing
+                for m in list(re.finditer(re.escape(squash(t).split()[0][:6]), text))[:2]]
+        row["near"] = near
     return row | ({"result": "missing", "detail": f"not on the page: {missing}"} if missing
                   else {"result": "ok", "detail": f"{len(doc.source_terms)} terms found"})
 
@@ -68,6 +72,8 @@ def main() -> int:
     rows = [check(d) for d in loaded.documents if d.source_url]
     for r in rows:
         print(f"{r['result']:<10} {r['id']:<30} {r['detail']}")
+        for snippet in r.get("near", []):
+            print(f"{'':<10} ... {snippet} ...")
     if args.json:
         Path(args.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return 1 if any(r["result"] == "missing" for r in rows) else 0
