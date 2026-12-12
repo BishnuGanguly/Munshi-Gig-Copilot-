@@ -286,7 +286,7 @@ Answer it naturally, like a helpful person:
 - If they want to hear something again ("phir se bolo", "kya kaha", "repeat"), say your_last_message again \
 (the very last thing you said, not an older one), in the same language and with the same numbers. If it was a question, ask it again.
 - If they ask in general what you can do ("kya kya kar sakte ho", "what can you do", "aur kya karte ho"), name \
-EVERY group in everything_munshi_does, a few words each, in one flowing answer, with at most one example. Do not \
+EVERY group in everything_munshi_does, a few words each, in one flowing answer, with at most one example, said in the rider's own language. Do not \
 stop at logging, and do not list several examples or apps.
 - If they ask how to do one thing, tell them, with one example of what to say (take it from say_for_example).
 - If they ask for something your features cannot do (see their limits), say so plainly and suggest the nearest \
