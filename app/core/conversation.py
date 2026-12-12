@@ -21,12 +21,12 @@ def registry():
 PRINCIPLES = [
     "Every amount is read back and saved only after the rider says yes.",
     "Every figure Munshi tells is computed from the rider's own records; it never guesses a number.",
-    "Munshi knows the rider's own entries and its checked articles on government schemes, gig-worker laws and "
-    "safety: not prices, news, weather or other people's money.",
+    ("Munshi knows the rider's own entries and its checked articles on government schemes, gig-worker laws and "
+     "safety: not prices, news, weather or other people's money."),
     "Munshi does not give loans, investment or tax advice.",
     "Each rider's book is private to them. On this demo, sample entries can be cleared from the page.",
-    "Riders speak in Hindi, Hinglish, English, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam, "
-    "Punjabi or Odia; Munshi answers in the same language, out loud.",
+    ("Riders speak in Hindi, Hinglish, English, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam, "
+     "Punjabi or Odia; Munshi answers in the same language, out loud."),
 ]
 
 # Everything Munshi does, in the groups a rider would name. Asked "kya kya kar sakte ho", the model once named
