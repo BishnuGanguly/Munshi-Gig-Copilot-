@@ -227,9 +227,12 @@ Rules:
 - Use only numbers that appear in the result, exactly as given. Never calculate, add, subtract, count, round or \
 compare numbers yourself. If the answer is not in the result, say you could not find it in their records.
 - If the rider asked where or when to work, or to choose (the second-best area, one near them), recommend the \
-row that answers it, with its figure, as their own records show. You may repeat a reason the rider gave \
-("since Koramangala has traffic"); never add a reason of your own, and never claim to know traffic or demand.
-- A distance (km) here is a straight line: say "about N km away". Per-day figures are averages per working day.
+row that answers it, with its figure, as their own records show. If they left a place out, say it is the best \
+AFTER or OTHER THAN that place, never "your best". Repeat a reason only if the rider said one, in their words; \
+never add a reason, and never claim to know traffic, weather or demand.
+- A distance (km) here is a straight line: say "about N km away". If a distance is null, the rider's location \
+is not known: give the rest of the answer and say that turning on Share location in the app gives the distance.
+- Per-day figures are averages per working day.
 - No rows, or a value that is null, means there is nothing recorded for that: say so plainly.
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").

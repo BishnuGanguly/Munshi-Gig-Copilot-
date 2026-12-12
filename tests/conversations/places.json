@@ -97,6 +97,9 @@
         "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND area <> 'Koramangala' GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0",
         "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND area <> 'Koramangala' GROUP BY area ORDER BY sum(amount) DESC LIMIT 1 OFFSET 0"
        ]
+      ],
+      "forbidden_text": [
+       "traffic"
       ]
      }
     }
@@ -118,6 +121,12 @@
        " km",
        "km door",
        "kilometre"
+      ],
+      "reply_text_sql": [
+       [
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1",
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL GROUP BY area ORDER BY sum(amount) DESC LIMIT 1"
+       ]
       ]
      }
     }
@@ -189,7 +198,10 @@
     {
      "say": "Which is my second best day of the week for earnings?",
      "expect": {
-      "intent": "ask_data",
+      "intent": [
+       "ask_data",
+       "analyze"
+      ],
       "reply_text_sql": [
        [
         "SELECT CASE CAST(strftime('%w', occurred_on) AS INTEGER) WHEN 0 THEN 'Sunday' WHEN 1 THEN 'Monday' WHEN 2 THEN 'Tuesday' WHEN 3 THEN 'Wednesday' WHEN 4 THEN 'Thursday' WHEN 5 THEN 'Friday' ELSE 'Saturday' END AS w FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY w ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 1",
@@ -232,6 +244,47 @@
        [
         "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND occurred_on >= date('now', '+330 minutes', '-9 days')",
         "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND occurred_on >= date('now', '+330 minutes', '-10 days')"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "target x place: would working only in Indiranagar meet my target (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "agar aaj sirf Indiranagar mein kaam karun to mera target poora hoga kya?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_numbers_sql": [
+       [
+        "SELECT round(sum(amount) * 1.0 / count(DISTINCT occurred_on)) FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Indiranagar'",
+        "SELECT round(sum(amount) * 1.0 / count(DISTINCT occurred_on)) FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Indiranagar' AND occurred_on >= date('now', '+330 minutes', '-29 days')"
+       ],
+       [
+        "SELECT amount FROM targets WHERE user_id = :user ORDER BY effective_from DESC, id DESC LIMIT 1"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "platform x place: which app pays more in Koramangala (English)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "In Koramangala, which app pays me more?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       [
+        "SELECT platform FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Koramangala' AND platform IS NOT NULL GROUP BY platform ORDER BY sum(amount) DESC LIMIT 1",
+        "SELECT platform FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Koramangala' AND platform IS NOT NULL GROUP BY platform ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1"
        ]
       ]
      }

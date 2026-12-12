@@ -349,3 +349,17 @@ def test_a_recommendation_is_worded_from_the_rows(conn):
     bad = Renderer(FakeProvider(text=json.dumps({"language": "en-IN", "reply": f"Try {best['area']}, 1.5 km away."})))
     res = brain.handle(conn, "r", "doosra best area kaunsa hai", now=NOW, understander=u, renderer=bad)
     assert "1.5" not in res.reply_user
+
+
+def test_now_or_today_as_a_date_string_means_the_riders_today(conn):
+    """Live eval: the model wrote date('today', '-29 days'), which SQLite reads as NULL, and the answer was
+    "could not find it". 'now' would be the server's UTC date. Both mean the rider's today."""
+    assert rows(conn, "SELECT date('today', '-10 days') AS a, date('now') AS b, date( 'NOW' ) AS c") == [
+        {"a": "2026-11-15", "b": "2026-11-25", "c": "2026-11-25"}]
+    assert rows(conn, "SELECT 'today is a day' AS words") == [{"words": "today is a day"}]   # only a bare literal
+
+
+def test_the_answer_prompt_never_suggests_a_reason_the_rider_did_not_give():
+    assert "Koramangala has traffic" not in brain.SYSTEM_DATA
+    assert "Repeat a reason only if the rider said one" in brain.SYSTEM_DATA
+    assert "AFTER or OTHER THAN" in brain.SYSTEM_DATA and "Share location" in brain.SYSTEM_DATA

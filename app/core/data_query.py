@@ -14,6 +14,7 @@ The rows then become facts; the rider hears an answer the model words from them,
 every other answer (brain.Renderer.render_insight): a figure not in the rows is refused.
 """
 import logging
+import re
 import sqlite3
 import time
 from datetime import date
@@ -60,13 +61,18 @@ home_city(): the city the rider works in, NULL when not known. km(lat1, lon1, la
 distance in km, rounded to 0.1.
 SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
 Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
-works more days in some places. Keep the columns the rider needs to hear (the area, its figure, its distance).
+works more days in some places. Round rupee averages to whole rupees with round(x). Keep the columns the rider \
+needs to hear (the area, its figure, its distance). A distance is NULL when the rider's location is not known: \
+still return the rows (do not filter on here_lat()), so the rider hears the answer without the distance.
 Examples:
   earnings per working day by area, best first: SELECT area, round(sum(amount) / count(DISTINCT occurred_on)) \
 AS per_day, count(DISTINCT occurred_on) AS days FROM transactions WHERE type = 'income' AND area IS NOT NULL \
 AND occurred_on >= date(today(), '-29 days') GROUP BY area ORDER BY per_day DESC
   how far each of those areas is: join areas a ON a.area = t.area AND a.city = home_city(), then \
 km(here_lat(), here_lon(), a.lat, a.lon)"""
+
+
+_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
 
 
 class QueryError(ValueError):
@@ -197,6 +203,8 @@ def run(ctx: Context, sql: str) -> tuple[list[str], list[dict], bool]:
         raise QueryError("query too long")
     if not sql.split(None, 1)[0].lower() in ("select", "with"):
         raise QueryError("only SELECT is allowed")
+    # 'now' or 'today' as a date string is the server's UTC date, or nothing at all: the rider's today is meant.
+    sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
     box = sandbox(ctx)
     deadline = time.monotonic() + TIME_LIMIT_S
     box.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)
