@@ -22,7 +22,7 @@ Robustness checks (tests/conversations/robustness.json) also use:
                                            the ground truth a judge would check the answer against. An item can be a
                                            list of SQL: any one of those answers counts (two fair readings)
   "reply_text_sql": ["<SQL>", ...]         the same for a name (an area, a weekday): must appear in the reply
-  "forbidden_text": ["km", ...]             words that would mean a wrong answer (a distance with no location)
+  "forbidden_text": ["km", "re:\\d km"]    words (or "re:" regexes) that would mean a wrong answer
 Ground-truth SQL may use km(lat1, lon1, lat2, lon2), area_lat(name) and area_lon(name) (app/core/places.py).
   "forbidden_numbers": [1200, ...]         numbers that would mean a wrong answer
   "no_minus": true                         no money said with a minus sign ("-₹300", "₹-300", "-300")
@@ -37,6 +37,7 @@ Exits non-zero if any check fails, so it can gate a deploy.
 """
 import argparse
 import json
+import re
 import sys
 import time
 from datetime import datetime
@@ -156,7 +157,8 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float, before: di
         out.append(("forbidden_numbers", not wrong, "none said" if not wrong else f"said {wrong}"))
     if "forbidden_text" in expect:
         reply = (result.reply_user_language or "").lower()
-        bad = [w for w in expect["forbidden_text"] if w.lower() in reply]
+        bad = [w for w in expect["forbidden_text"]
+               if (re.search(w[3:], reply) if w.startswith("re:") else w.lower() in reply)]
         out.append(("forbidden_text", not bad, "none said" if not bad else f"said {bad}"))
     if expect.get("no_minus"):
         minus = [n for n in brain.numbers_in(brain.normalize_digits(result.reply_user_language or ""))

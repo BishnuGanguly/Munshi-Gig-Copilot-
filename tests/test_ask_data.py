@@ -438,3 +438,12 @@ def test_a_target_what_if_always_has_the_target(conn):
 def test_no_period_means_all_records_is_in_the_schema():
     """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya" was once filtered to today, answering ₹0."""
     assert "no date filter at all" in data_query.SCHEMA
+
+
+def test_the_query_reads_the_target_without_writing_its_amount(conn):
+    """Live eval: a what-if query wrote the target 1500 into its SQL; the number guard rightly refused it, as the
+    rider never said it. target_today() gives the query the target without a number in the text."""
+    assert rows(conn, "SELECT target_today() AS t") == [{"t": 1500}]
+    assert "target_today()" in data_query.SCHEMA
+    conn.execute("DELETE FROM targets")
+    assert rows(conn, "SELECT target_today() AS t") == [{"t": None}]

@@ -64,7 +64,8 @@ Fuel, repairs and recharge are shared: leave `platform` out.
 - A question about ANOTHER person's money ("Ravi ne kitna kamaya", "mere bhai ka hisaab") is `help`, never \
 `query_summary` or `ask_data`: the records are only the rider's own.
 - A question about the rider's own money is `query_summary`: "aaj ka hisaab" or "how was today" is \
-kind `summary`; a per-app profit list is kind `platform_breakdown`. A question about a PATTERN - which \
+kind `summary` (whole-book totals for a period or an app only: a total for one category - incentives, fuel, \
+tips, repairs - is `ask_data`, and "ab tak" or "total" with no period means all records); a per-app profit list is kind `platform_breakdown`. A question about a PATTERN - which \
 weekday is best, which app pays most, where the money goes, which week was worst, which area or which shift \
 (morning, lunch, dinner...) pays best - is `analyze`. A request \
 for advice or a suggestion ("kya karun", "koi tip", "petrol kaise kam karun") is `suggest`. A question \

@@ -19,7 +19,7 @@ import sqlite3
 import time
 from datetime import date
 
-from . import places, validate
+from . import places, tools, validate
 from .registry import Context
 from .travel import position
 
@@ -57,7 +57,8 @@ areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
 Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). here_lat(), here_lon(), \
 here_area(), here_city(): where the rider is now, NULL when not known (no recent shared location). \
-home_city(): the city the rider works in, NULL when not known. km(lat1, lon1, lat2, lon2): straight-line \
+home_city(): the city the rider works in, NULL when not known. target_today(): the daily income target in \
+force today, NULL when none is set (never write the target amount yourself: use target_today()). km(lat1, lon1, lat2, lon2): straight-line \
 distance in km, rounded to 0.1.
 Period: filter on dates ONLY when the rider named a period (aaj/today, this week, last 10 days, this month...). \
 "kul", "total", "ab tak", "kitna kamaya" with no period means all records: no date filter at all.
@@ -200,6 +201,8 @@ def sandbox(ctx: Context) -> sqlite3.Connection:
     box.create_function("here_city", 0, lambda: place.city if place else None, deterministic=True)
     box.create_function("home_city", 0, lambda: city, deterministic=True)
     box.create_function("km", 4, _km, deterministic=True)
+    target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
+    box.create_function("target_today", 0, lambda: target, deterministic=True)
     box.execute("PRAGMA query_only = 1")
     box.set_authorizer(_authorize)
     return box
