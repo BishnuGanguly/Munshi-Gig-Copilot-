@@ -667,6 +667,13 @@ class Renderer:
             except Exception as exc:
                 return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
             body, problem = parse_render(self.last_raw)
+            if body is None and problem == "no JSON object in the model's reply" and script.indian_script(rider_message):
+                # Live eval: a correct Telugu rewording came back as a plain sentence and the rider heard English.
+                # Only for an Indian-script rider (English is the worst fallback there); the script check below
+                # still applies, so a stray English remark is not taken for the reply.
+                plain = plain_reply(self.last_raw)
+                if plain:
+                    body = {"reply": plain, "language": guess_language(plain)}
             if body is None:
                 return self._fail(english, problem)
             reply = str(body["reply"]).strip()

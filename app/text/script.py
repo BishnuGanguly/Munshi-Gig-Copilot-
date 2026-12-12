@@ -42,9 +42,12 @@ def share(text: str, code: str) -> float:
 
 
 def instruction(rider_text: str) -> str:
-    """One line for the model: the language and script to write in. Empty for Roman letters."""
+    """One line for the model: the language and script to write in."""
     code = indian_script(rider_text)
     if code is None:
+        if sum(c.isascii() and c.isalpha() for c in rider_text or "") >= 3:
+            return ("The rider wrote in Roman letters: reply in Roman letters too (Hinglish if they wrote Hindi "
+                    "words, English if they wrote English), even if earlier messages were in another script.")
         return ""
     _, _, script, language = SCRIPTS[code]
     if language:
@@ -55,9 +58,15 @@ def instruction(rider_text: str) -> str:
 
 
 def mismatch(reply: str, rider_text: str) -> str | None:
-    """Why the reply cannot be read by this rider, or None. Only an Indian-script rider is checked."""
+    """Why the reply cannot be read by this rider, or None. A rider writing in an Indian script must get that
+    script; one writing in Roman letters (Hinglish, English) must not get a reply mostly in another script."""
     code = indian_script(rider_text)
     if code is None:
+        roman = sum(c.isascii() and c.isalpha() for c in rider_text or "")
+        letters = [c for c in reply or "" if c.isalpha()]
+        other = sum(not c.isascii() for c in letters)
+        if roman >= 3 and letters and other / len(letters) > 0.5:
+            return f"the rider wrote in Roman letters but {other / len(letters):.0%} of the reply is in another script"
         return None
     got = share(reply, code)
     if got >= MIN_SHARE:

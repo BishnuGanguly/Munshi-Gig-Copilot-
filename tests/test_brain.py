@@ -2,6 +2,7 @@
 The tests pin down what the code does with whatever a model returns - including output that invents numbers.
 Vendor wire formats are tested separately (tests/test_llm_*.py)."""
 import base64
+import json
 from datetime import datetime
 
 import pytest
@@ -151,7 +152,7 @@ def test_render_cannot_invent_a_number():
 
 def test_render_may_keep_our_numbers():
     rend, _ = renderer_for("hi-IN", "सेव हो गया। आज का मुनाफ़ा ₹350 है।")
-    reply, lang, warnings = rend.render("Saved. Today's profit is ₹350.", "250 ka petrol")
+    reply, lang, warnings = rend.render("Saved. Today's profit is ₹350.", "250 का पेट्रोल")
     assert reply == "सेव हो गया। आज का मुनाफ़ा ₹350 है।" and lang == "hi-IN" and warnings == []
 
 
@@ -426,3 +427,19 @@ def test_a_model_that_copies_an_example_number_is_caught_by_the_guard():
     r = Renderer(FakeProvider(text=rendering("hi-Latn", "Save ho gaya. Aaj ka munafa ₹480 hai.")))
     reply, lang, warnings = r.render("Saved. Today's profit is ₹1,150.", "kitna hua")
     assert reply == "Saved. Today's profit is ₹1,150." and warnings[0].startswith("reply_numbers_invented")
+
+
+def test_a_plain_sentence_in_the_riders_indian_script_is_used():
+    """Live eval: "Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?" came without JSON and the Telugu rider heard English."""
+    reply, lang, warnings = Renderer(FakeProvider(text="Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?")).render(
+        "Please confirm: income ₹800 from Swiggy. Is that correct?", "ఈరోజు స్విగ్గీ నుండి 800 రూపాయలు వచ్చాయి")
+    assert reply == "Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?" and lang == "te-IN" and warnings == []
+
+
+def test_a_hinglish_rider_is_not_answered_in_devanagari():
+    """Live eval: a Hinglish follow-up after a Tamil question was answered in Devanagari Hindi."""
+    fixed = json.dumps({"language": "hi-Latn", "reply": "16 se 59 saal tak."})
+    p = FakeProvider(texts=[json.dumps({"language": "hi-IN", "reply": "16 से 59 साल तक।"}), fixed])
+    reply, _, warnings = Renderer(p).render("16 to 59 years.", "isme kitne saal tak register kar sakte hain")
+    assert reply == "16 se 59 saal tak." and warnings == []
+    assert "reply in Roman letters too" in p.completes[1]["user"]
