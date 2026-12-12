@@ -63,11 +63,11 @@ def test_base_url_can_be_overridden_per_provider(monkeypatch):
 
 def test_the_provider_builds_without_a_key():
     """Building is cheap and contacts nothing: a missing key is only an error when a call is made."""
-    assert build_provider("sarvam").name == "sarvam" and KNOWN == ["sarvam"]
+    assert build_provider("sarvam").name == "sarvam" and KNOWN == ["sarvam", "openai"]
 
 
 @pytest.mark.parametrize("value", ["sarvam,other", "openai_compat", "anthropic"])
-def test_only_sarvam_is_accepted(monkeypatch, value):
+def test_only_known_providers_are_accepted(monkeypatch, value):
     monkeypatch.setenv("BRAIN", value)
     with pytest.raises(ValueError, match="Unknown BRAIN provider"):
         get_provider()
@@ -214,3 +214,25 @@ def test_check_llm_does_not_pass_english_that_was_only_relabelled(capsys):
         text=json.dumps({"language": "hi-Latn", "reply": english}))
     assert mod.check(lazy) is False
     assert "word for word in English" in capsys.readouterr().out
+
+
+def test_another_model_behind_an_openai_compatible_api(monkeypatch):
+    """For comparing models on the live eval: any OpenAI-compatible server, a bearer key, no reasoning field
+    unless asked for (not every server accepts it)."""
+    monkeypatch.setenv("BRAIN", "openai")
+    monkeypatch.setenv("BRAIN_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setenv("BRAIN_MODEL", "some-model")
+    monkeypatch.setenv("BRAIN_API_KEY", "k")
+    p = get_provider()
+    assert (p.name, p.url, p.model, p.auth) == ("openai", "https://api.example.com/v1/chat/completions",
+                                                "some-model", "bearer")
+    assert p._headers()["Authorization"] == "Bearer k" and p._reasoning_field("choose") == {}
+
+
+@pytest.mark.parametrize("url, model", [("", "m"), ("http://plain.example.com/v1", "m"), ("https://x.example/v1", "")])
+def test_the_openai_compatible_provider_needs_an_https_url_and_a_model(monkeypatch, url, model):
+    monkeypatch.setenv("BRAIN", "openai")
+    monkeypatch.setenv("BRAIN_BASE_URL", url)
+    monkeypatch.setenv("BRAIN_MODEL", model)
+    with pytest.raises(ValueError, match="BRAIN_BASE_URL"):
+        get_provider()

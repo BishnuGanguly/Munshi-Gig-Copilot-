@@ -9,6 +9,16 @@ name: Live eval
 
 on:
   workflow_dispatch:
+    inputs:
+      brain:
+        description: "sarvam, or openai for another model behind an OpenAI-compatible API (needs the BRAIN_API_KEY secret)"
+        default: sarvam
+      model:
+        description: "with brain=openai: the model id, exactly as the API names it"
+        default: ""
+      base_url:
+        description: "with brain=openai: the API's base URL, e.g. https://api.deepseek.com/v1"
+        default: ""
   push:
 
 jobs:
@@ -17,7 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      BRAIN: sarvam
+      BRAIN: ${{ inputs.brain || 'sarvam' }}
+      BRAIN_MODEL: ${{ inputs.model }}
+      BRAIN_BASE_URL: ${{ inputs.base_url }}
+      BRAIN_API_KEY: ${{ secrets.BRAIN_API_KEY }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
       GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
       STT_PROVIDER: mock
@@ -31,10 +44,15 @@ jobs:
         run: pip install uv==0.11.32
       - name: Key present
         run: |
-          if [ -z "$SARVAM_API_KEY" ]; then
+          if [ "$BRAIN" = sarvam ] && [ -z "$SARVAM_API_KEY" ]; then
             echo "::error::No SARVAM_API_KEY repository secret (Settings → Secrets and variables → Actions)."
             exit 1
           fi
+          if [ "$BRAIN" = openai ] && [ -z "$BRAIN_API_KEY" ]; then
+            echo "::error::brain=openai needs a BRAIN_API_KEY repository secret (the other model's API key)."
+            exit 1
+          fi
+          echo "::notice::model: $BRAIN ${BRAIN_MODEL:-sarvam-105b} ${BRAIN_BASE_URL}"
       - name: Robustness (loss days, free questions vs ground truth)
         id: robust
         continue-on-error: true
