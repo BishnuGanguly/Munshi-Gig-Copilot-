@@ -640,12 +640,12 @@
      }
     },
     {
-     "say": "isme kis umar tak register kar sakte hain?",
+     "say": "isme kitni umar se register kar sakte hain?",
      "expect": {
       "intent": "help",
       "sources": true,
       "reply_numbers": [
-       59
+       16
       ],
       "reply_script": "Latn"
      }

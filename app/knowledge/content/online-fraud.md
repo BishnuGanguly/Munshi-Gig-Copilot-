@@ -3,8 +3,8 @@ id: online-fraud
 title: Payout, KYC and UPI fraud
 status: published
 source_name: Ministry of Home Affairs, National Cyber Crime Reporting Portal
-source_url: https://cybercrime.gov.in
-source_terms: [1930]
+source_url: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2274249
+source_terms: [1930, cybercrime.gov.in]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [safety, fraud, upi]

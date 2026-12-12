@@ -3,8 +3,8 @@ id: pm-shram-yogi-maandhan
 title: PM Shram Yogi Maan-dhan pension (PM-SYM)
 status: published
 source_name: Ministry of Labour and Employment
-source_url: https://labour.gov.in/pm-sym
-source_terms: [3000, 55, 200, 15000]
+source_url: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2108082
+source_terms: [3000, 18, 40, 55, 200, 15000]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [scheme, pension]
