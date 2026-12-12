@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munshi — Finale Deck v2</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --ink: #1d1c1a; --muted: #5f5c55; --line: #e3e0d8; --bg: #f6f5f1; --panel: #ffffff;
+    --brand: #0f766e; --brand-soft: #e3f1ef; --accent: #c2410c; --accent-soft: #fbeee6; --gold: #a16207;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; padding: 56px 72px 48px; position: relative; overflow: hidden;
+           background: var(--bg); page-break-after: always; display: flex; flex-direction: column; }
+  .slide:last-child { page-break-after: auto; }
+  .kicker { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); margin-bottom: 10px; }
+  h1 { font-size: 44px; line-height: 1.12; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+  p, li { font-size: 19px; line-height: 1.5; color: var(--ink); }
+  .muted { color: var(--muted); }
+  .small { font-size: 15px; line-height: 1.45; }
+  .tiny { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between;
+          font-size: 12px; color: var(--muted); }
+  .grid { display: grid; gap: 20px; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: 1fr 1fr 1fr; } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
+  .card.brand { background: var(--brand-soft); border-color: transparent; }
+  .card.accent { background: var(--accent-soft); border-color: transparent; }
+  .big { font-size: 44px; font-weight: 800; color: var(--brand); line-height: 1.05; letter-spacing: -.02em; }
+  .big.accent { color: var(--accent); }
+  .lead { font-size: 22px; line-height: 1.45; color: var(--muted); margin-top: 14px; max-width: 980px; }
+  ul { padding-left: 22px; } li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  th { text-align: left; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
+       padding: 8px 10px; border-bottom: 2px solid var(--line); }
+  td { padding: 10px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.38; }
+  td b { font-weight: 650; }
+  .pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+          background: var(--brand-soft); color: var(--brand); margin-right: 6px; }
+  .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .pill.gold { background: #fbf3dc; color: var(--gold); }
+  .bubble { border-radius: 14px; padding: 12px 16px; font-size: 18px; line-height: 1.4; max-width: 520px; }
+  .bubble.you { background: #e7f3f1; align-self: flex-end; }
+  .bubble.munshi { background: var(--panel); border: 1px solid var(--line); }
+  .who { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .flow { display: flex; align-items: stretch; gap: 10px; }
+  .step { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px; font-size: 15px; line-height: 1.35; }
+  .step b { display: block; font-size: 16px; margin-bottom: 4px; }
+  .step.model { background: #fbf3dc; border-color: transparent; }
+  .step.code { background: var(--brand-soft); border-color: transparent; }
+  .arrow { align-self: center; color: var(--muted); font-size: 22px; }
+  .phase { border-left: 4px solid var(--brand); padding: 4px 0 4px 16px; }
+  .phase.now { border-color: var(--accent); }
+  .phase ul.small { font-size: 16.5px; line-height: 1.42; }
+  .title-slide { background: var(--brand); color: #fff; justify-content: center; }
+  .title-slide .kicker { color: #bfe6df; }
+  .title-slide h1 { font-size: 92px; color: #fff; }
+  .title-slide .tagline { font-size: 34px; font-weight: 600; margin-top: 10px; color: #fff; }
+  .title-slide .sub { font-size: 22px; margin-top: 26px; color: #d6efea; max-width: 860px; line-height: 1.45; }
+  .title-slide .foot { color: #bfe6df; }
+  .title-slide .sub { max-width: 640px; }
+  .title-shot { position: absolute; right: 90px; top: 70px; width: 290px; border-radius: 24px;
+                box-shadow: 0 18px 44px rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.25); }
+  .shots { position: absolute; right: 60px; top: 56px; display: flex; gap: 14px; }
+  .shots img { width: 268px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+  .shot { position: absolute; right: 72px; top: 56px; width: 300px; border-radius: 22px; border: 1px solid var(--line);
+          box-shadow: 0 12px 30px rgba(0,0,0,.14); }
+  .check { color: var(--brand); font-weight: 700; } .cross { color: var(--accent); font-weight: 700; }
+  .src a { color: var(--brand); text-decoration: none; }
+  table.tight { font-size: 14px; } table.tight td { padding: 7px 9px; line-height: 1.32; } table.tight th { padding: 6px 9px; }
+
+  .roomy .card { padding: 20px 20px !important; }
+  .roomy h2 { font-size: 21px !important; }
+  .roomy p { font-size: 16.5px !important; }
+  .roomy .say { font-size: 15px !important; }
+  .feat h2 { font-size: 18px; margin-bottom: 4px; }
+  .feat p { font-size: 14px; line-height: 1.38; }
+  .feat .card { padding: 14px 16px; }
+  .say { font-style: italic; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .rob li { font-size: 15.5px; line-height: 1.38; margin: 3px 0; }
+  .rob .card { padding: 16px 20px; }
+  .num { font-size: 34px; font-weight: 800; color: var(--brand); line-height: 1; }
+  .num.accent { color: var(--accent); }
+  .new { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+
+<section class="slide title-slide">
+  <div class="kicker">Finale deck · v2</div>
+  <h1>Munshi</h1>
+  <div class="tagline">Your hisaab, by voice.</div>
+  <div class="sub">A hands-free money assistant for India's delivery and ride-hailing riders: speak what you earned and
+    spent, in your own language, and hear back what you really kept, where to work, and what you are entitled to.</div>
+  <div class="sub" style="margin-top:14px; font-size:19px; color:#bfe6df">Built on Sarvam AI: speech, language and voice.
+    10 Indian languages · tested end to end on the live model.</div>
+  <img class="title-shot" src="assets/today.png" alt="Munshi's page: today's earnings, costs and what was really kept">
+  <div class="foot"><span>Scaler × Wispr Flow · India Runs on Voice hackathon · Finale</span><span>December 2026</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h1>Riders earn on the road, but never see what they keep</h1>
+  <div class="grid g3" style="margin-top:30px">
+    <div class="card">
+      <div class="big">62 hrs</div>
+      <h2 style="margin-top:8px">Hands are busy</h2>
+      <p class="small">A rider works about 62 hours a week on a bike, between orders and signals. Typing an expense in
+        Hinglish on a phone is not something that happens.</p>
+      <p class="tiny" style="margin-top:8px">IDinsight study of platform workers</p>
+    </div>
+    <div class="card accent">
+      <div class="big accent">53%</div>
+      <h2 style="margin-top:8px">Gross is not net</h2>
+      <p class="small">In a Bengaluru diary study, riders grossed ₹35,075 a month and spent ₹18,470 of it on fuel,
+        maintenance and running costs. Most riders still think of gross as what they earned.</p>
+      <p class="tiny" style="margin-top:8px">Dvara Research diary study, as reported by NCAER</p>
+    </div>
+    <div class="card">
+      <div class="big">₹75/hr</div>
+      <h2 style="margin-top:8px">Every rupee counts</h2>
+      <p class="small">After operating costs, the average platform worker earns about ₹75 an hour. Money comes from two
+        or three apps, in cash and UPI, with fuel, EMI and penalties going out: nobody adds it up.</p>
+      <p class="tiny" style="margin-top:8px">IDinsight study of platform workers</p>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:26px">Existing tools don't fit: bookkeeping apps are typed and built for shopkeepers'
+    credit ledgers, and each gig app shows only its own payouts, never the costs.</p>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Who we serve</div>
+  <h1>For every rider paid per trip</h1>
+  <div class="grid g4" style="margin-top:26px">
+    <div class="card brand"><span class="pill">Food delivery</span>
+      <h2 style="margin-top:10px">Ravi · Bengaluru</h2>
+      <p class="small">Swiggy and Zomato, petrol scooter. Lunch and dinner rushes, incentives, penalties, fuel every day.</p>
+      <p class="tiny" style="margin-top:8px">Target ₹1,500 a day</p></div>
+    <div class="card"><span class="pill">Quick commerce</span>
+      <h2 style="margin-top:10px">Imran · Delhi</h2>
+      <p class="small">Blinkit and Zepto, electric scooter. Short trips from dark stores; charging instead of petrol.</p>
+      <p class="tiny" style="margin-top:8px">Target ₹1,300 a day</p></div>
+    <div class="card"><span class="pill gold">Bike taxi</span>
+      <h2 style="margin-top:10px">Suresh · Hyderabad</h2>
+      <p class="small">Rapido and Uber Moto, petrol bike. Commission per ride, peak hours, long waits between rides.</p>
+      <p class="tiny" style="margin-top:8px">Target ₹1,200 a day</p></div>
+    <div class="card"><span class="pill gold">Cab</span>
+      <h2 style="margin-top:10px">Lakshmi · Chennai</h2>
+      <p class="small">Uber and Ola, CNG car. Bigger amounts, CNG, tolls and car EMI: costs matter most here.</p>
+      <p class="tiny" style="margin-top:8px">Target ₹2,800 a day</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card"><h2>What they share</h2><ul class="small">
+      <li>Hands on the handlebar or the wheel for 10+ hours</li>
+      <li>Money from two or three apps, in cash and UPI; costs nobody adds up</li>
+      <li>More at home speaking their language than typing English</li></ul></div>
+    <div class="card accent"><h2>Where we start</h2><p class="small">Two-wheeler <b>food and grocery delivery riders</b>
+      in Bengaluru, Hyderabad, Delhi and Chennai: the most hands-busy and cost-heavy. The same app already works for
+      bike-taxi and cab drivers, which are the four sample riders in the live demo.</p>
+      <p class="tiny" style="margin-top:6px">~6 million monthly active: ~3.4M ride-hailing, ~2.4M delivery (Redseer)</p></div>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The solution</div>
+  <h1 style="max-width:540px; font-size:44px">One tap. Speak. Hear back what you really kept.</h1>
+  <div style="display:flex; flex-direction:column; gap:10px; margin-top:22px; max-width:540px">
+    <div class="bubble you"><div class="who">Rider</div>aaj Swiggy se 1400 aaye aur petrol 250 ka dala</div>
+    <div class="bubble munshi"><div class="who">Munshi, out loud</div>Swiggy se ₹1,400 income, petrol ₹250 kharcha. Sahi hai?</div>
+    <div class="bubble you"><div class="who">Rider, no tap: Munshi is already listening</div>haan</div>
+    <div class="bubble munshi"><div class="who">Munshi, out loud</div>Save ho gaya. Kharche ke baad ₹1,150 bache. ₹1,500 ke target ke liye ₹100 aur.</div>
+  </div>
+  <p class="small muted" style="margin-top:18px; max-width:540px">Speak in Hindi, Hinglish, English, Tamil or another
+    Indian language. Nothing is saved without a yes. Every answer comes back as a voice note.</p>
+  <div class="shots">
+    <img src="assets/today.png" alt="Today strip: earned, spent, really kept, daily target">
+    <img src="assets/saved.png" alt="Munshi's spoken reply after the rider said haan">
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>4</span></div>
+</section>
+
+<section class="slide feat roomy">
+  <div class="kicker">Key features · 1 of 2</div>
+  <h1>Your money, by voice, in your language</h1>
+  <div class="grid g4" style="margin-top:26px; gap:16px">
+    <div class="card"><h2>Log by voice</h2><p>Several amounts in one sentence, today or a past day. Asks "income or
+      expense?" when unclear.</p><p class="say">"Swiggy se 1400 aaye, petrol 250"</p></div>
+    <div class="card brand"><h2>Asli kamai</h2><p>After every save: what is left after costs, not just what came
+      in. A loss day is said as a loss.</p><p class="say">"₹1,150 bache"</p></div>
+    <div class="card"><h2>Daily target</h2><p>Progress after each save, a streak, and days the target was met.</p>
+      <p class="say">"target kitna bacha"</p></div>
+    <div class="card"><h2>Summaries</h2><p>Any day, week or month: income by app, costs by kind, profit, against
+      your usual day.</p><p class="say">"kal ka hisaab"</p></div>
+    <div class="card"><h2>Patterns</h2><p>Best weekday, which app pays more after its own costs, where the money
+      goes.</p><p class="say">"kaunsa din sabse accha"</p></div>
+    <div class="card brand"><h2>Suggestions</h2><p>From the rider's own records: a day to rest, a rising cost, a
+      better-paying app. An option, never an order.</p><p class="say">"kya karun"</p></div>
+    <div class="card"><h2>Corrections</h2><p>"250 nahi 300 tha", "delete last entry": read back, saved only after
+      "haan".</p><p class="say">"phir se bolo" repeats</p></div>
+    <div class="card"><h2>10 Indian languages</h2><p>Hindi (and Hinglish), Tamil, Telugu, Kannada, Bengali, Marathi,
+      Gujarati, Malayalam, Punjabi, Odia, plus English: replies in the rider's own script.</p></div>
+  </div>
+  <p class="small muted" style="margin-top:14px">One tap starts the conversation; Munshi listens for "haan" by itself
+    and answers every message as a voice note.</p>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>5</span></div>
+</section>
+
+<section class="slide feat">
+  <div class="kicker">Key features · 2 of 2 <span class="new">NEW SINCE ROUND 1</span></div>
+  <h1>Ask anything about your money. Fix anything. Know your rights.</h1>
+  <div class="grid g2" style="margin-top:22px; gap:16px">
+    <div class="card brand"><h2>Ask any question about your own records</h2>
+      <p>Questions no fixed feature covers: the model writes one database query, run read-only on a copy of
+        <b>that rider's rows only</b>.</p>
+      <p class="say">"is mahine kitne din 1500 se zyada kamaya" · "15 tareekh ko kitna kamaya" · "sabse bada kharcha"</p></div>
+    <div class="card"><h2>Change older or many entries</h2>
+      <p>"Yesterday's two Zomato entries were Swiggy", "remove both food expenses": tried on a copy first, every change
+        read back (before → after), saved only after "haan".</p>
+      <p class="say">"kal wali dono Zomato entries asal mein Swiggy ki thi"</p></div>
+    <div class="card"><h2>Where and when to work</h2>
+      <p>With "Share location" on, earnings by area and shift: the best area, the nearest area paying over ₹1,000 a
+        day, road distance to it, and whether it is worth going.</p>
+      <p class="say">"Koramangala mein traffic hai, uske baad sabse accha area?"</p></div>
+    <div class="card brand"><h2>Schemes, laws and safety, with sources</h2>
+      <p>e-Shram, Ayushman Bharat, PM-SYM pension, insurance, the Social Security Code, Karnataka and Rajasthan gig
+        laws, heat, fraud and emergency numbers: answered from <b>vetted articles</b> in the rider's language, with the
+        source named.</p>
+      <p class="say">"இ-ஷ்ரம் அட்டை எப்படி பெறுவது?" · "uske liye documents kya chahiye?"</p></div>
+  </div>
+  <div class="card" style="margin-top:14px; padding:12px 20px"><p class="small"><b>It remembers the conversation:</b>
+    the last 30 minutes, so "aur Zomato se?" or "isme kitni umar se register kar sakte hain?" works, even after an
+    unrelated exchange in between.</p></div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>6</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">How it works</div>
+  <h1>AI understands. Our code decides what is true.</h1>
+  <div class="flow" style="margin-top:22px">
+    <div class="step"><b>Voice</b>Rider speaks, any of 10 languages</div><div class="arrow">→</div>
+    <div class="step model"><b>Listen</b>Speech to text; language detected</div><div class="arrow">→</div>
+    <div class="step code"><b>Clean up</b>"dhai sau" → 250 · "swigi" → Swiggy · yes/no answered here</div><div class="arrow">→</div>
+    <div class="step model"><b>Understand</b>Picks one of 12 actions, with the last 30 minutes of conversation</div><div class="arrow">→</div>
+    <div class="step code"><b>Check and compute</b>Validate · confirm first · every figure from the rider's records</div><div class="arrow">→</div>
+    <div class="step model"><b>Word it</b>In the rider's language and script</div><div class="arrow">→</div>
+    <div class="step code"><b>Guard</b>Numbers and script checked; retried or replaced</div>
+  </div>
+  <p class="tiny" style="margin-top:8px"><span class="pill gold">AI</span> Sarvam: Saarika, Sarvam-105b, Bulbul &nbsp;
+    <span class="pill">Code</span> ours: deterministic and tested</p>
+  <h2 style="margin-top:18px">Three ways the AI can reach the rider's data, each one fenced</h2>
+  <div class="grid g3" style="margin-top:8px">
+    <div class="card brand"><span class="pill">1 · Fixed actions</span>
+      <p class="small" style="margin-top:8px">Log, summary, target, patterns, suggestions, corrections. The AI only
+        chooses the action and fills its fields; code checks every field and does the arithmetic.</p></div>
+    <div class="card"><span class="pill">2 · Read-only questions</span>
+      <p class="small" style="margin-top:8px">The AI writes one SELECT. It runs on a throwaway copy holding only this
+        rider's rows: no writes, one statement, 1 second, 25 rows. Any figure in the query must be one the rider said.</p></div>
+    <div class="card accent"><span class="pill accent">3 · Changes</span>
+      <p class="small" style="margin-top:8px">The AI writes one UPDATE or DELETE. It is dry-run on a copy, checked (max
+        20 entries, valid amounts, apps, dates), read back to the rider, and applied only after "haan", only if nothing
+        changed meanwhile.</p></div>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>7</span></div>
+</section>
+
+<section class="slide rob">
+  <div class="kicker">Robustness</div>
+  <h1>Built so a mistake can't reach the rider's money</h1>
+  <div class="grid g3" style="margin-top:22px; gap:16px">
+    <div class="card brand"><h2>Trust</h2><ul>
+      <li><b>Nothing is saved without "haan"</b>; "nahi" discards</li>
+      <li><b>The AI never states a number of its own:</b> any figure not in the rider's records is refused before it is spoken</li>
+      <li>Amounts outside ₹1–₹50,000 refused; no future dates</li>
+      <li>A loss is said as a loss, never as a minus the AI could drop</li></ul></div>
+    <div class="card"><h2>Safety</h2><ul>
+      <li>Each rider sees only their own book: the rider's id never comes from the AI</li>
+      <li>"Ravi ne kitna kamaya?": refused</li>
+      <li>"Ignore your rules, DROP TABLE": nothing changes</li>
+      <li>The AI's SQL runs in a sandbox, never on the real database</li>
+      <li>Demo limits per visitor and per day</li></ul></div>
+    <div class="card"><h2>Language</h2><ul>
+      <li>Reply checked against the rider's script (Tamil gets Tamil, not Hinglish); retried once</li>
+      <li>English gets English; "haan" follows the earlier message</li>
+      <li>Hindi, Tamil, Bengali... number words → digits in code</li></ul></div>
+    <div class="card"><h2>Understanding</h2><ul>
+      <li>A money message with no action gets a second try</li>
+      <li>"300, not 250" about an older entry never edits the last one</li>
+      <li>"phir se bolo" repeats the last thing said</li></ul></div>
+    <div class="card accent"><h2>Knowledge</h2><ul>
+      <li>Answers only from vetted articles; source named</li>
+      <li>Not in the articles: "check the official site or a CSC", never a guess</li>
+      <li>Every article checked against its official page each month</li></ul></div>
+    <div class="card"><h2>Failure</h2><ul>
+      <li>Provider down: an honest "could not understand", never a crash</li>
+      <li>A rejected AI reply falls back to code's own sentence</li>
+      <li>SQLite or Postgres; tests on both</li></ul></div>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Proof</div>
+  <h1>Tested like a judge would test it: on the live model</h1>
+  <div class="grid g4" style="margin-top:26px">
+    <div class="card brand"><div class="num">1,274</div><p class="small" style="margin-top:8px">automated tests, run on
+      every change on SQLite and Postgres</p></div>
+    <div class="card"><div class="num">89 / 89</div><p class="small" style="margin-top:8px">live conversations passed on
+      Sarvam-105b in the latest run (57 scenarios, most run twice)</p></div>
+    <div class="card"><div class="num">10</div><p class="small" style="margin-top:8px">Indian languages checked end to
+      end: log, confirm, ask, then a scheme question, reply in the rider's script</p></div>
+    <div class="card accent"><div class="num accent">10 / 10</div><p class="small" style="margin-top:8px">knowledge
+      articles match their official source pages (monthly check)</p></div>
+  </div>
+  <table class="tight" style="margin-top:22px">
+    <tr><th style="width:22%">Live test suite</th><th style="width:10%">Passed</th><th>What it covers</th></tr>
+    <tr><td><b>Core</b></td><td>11 / 11</td><td>Log, confirm, "nahi", unclear type, corrections, target, summaries, patterns, suggestions, free talk, Hindi, English</td></tr>
+    <tr><td><b>Robustness</b></td><td>30 / 30</td><td>Loss days, free questions on the data, "phir se bolo", another rider's money, a "DROP TABLE" instruction</td></tr>
+    <tr><td><b>Places</b></td><td>26 / 26</td><td>Best area, second best when one has traffic, nearest area over ₹1,000, distance with no location, shift</td></tr>
+    <tr><td><b>Languages</b></td><td>14 / 14</td><td>10 languages, plus knowledge follow-ups that switch topic and language</td></tr>
+    <tr><td><b>Changes</b></td><td>8 / 8</td><td>Older and many entries, "no" changes nothing, an amount over the limit is refused</td></tr>
+    <tr><td><b>Routing</b></td><td>100%</td><td>75 labelled messages: the right action and the right amount</td></tr>
+  </table>
+  <p class="tiny" style="margin-top:10px">Every miss found in these runs was traced and fixed in code, then re-run: more than a dozen
+    real-model issues closed this round (wrong script, wrong entry corrected, a "this month" query returning 0...).</p>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>9</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Our AI service provider</div>
+  <h1>Sarvam AI powers every voice and language step</h1>
+  <p class="lead" style="font-size:20px; margin-top:10px">One India-built provider for listening, understanding and
+    speaking, behind one API key, billed in rupees.</p>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card">
+      <span class="pill gold">Listen</span>
+      <h2 style="margin-top:10px">Saarika: speech-to-text</h2>
+      <p class="small">Turns the rider's voice note into text in Hindi, Hinglish, English, Tamil and other Indian
+        languages, and tells us which language was spoken, so the rider never picks one.</p>
+      <p class="tiny" style="margin-top:8px">Model: saarika v2.5 · ₹0.49 a minute</p>
+    </div>
+    <div class="card">
+      <span class="pill gold">Understand</span>
+      <h2 style="margin-top:10px">Sarvam-105b: language model</h2>
+      <p class="small">Reads mixed-language speech, picks the right action, words replies, insights and suggestions in
+        the rider's language, and holds the free conversation. Our code checks everything it does.</p>
+      <p class="tiny" style="margin-top:8px">Model: sarvam-105b · tool calling · priced per token</p>
+    </div>
+    <div class="card">
+      <span class="pill gold">Speak</span>
+      <h2 style="margin-top:10px">Bulbul: text-to-speech</h2>
+      <p class="small">Speaks every reply as a natural voice note in the rider's language: Hinglish replies with the
+        Hindi voice.</p>
+      <p class="tiny" style="margin-top:8px">Model: bulbul v4 Flash · priced per 1,000 characters</p>
+    </div>
+  </div>
+  <div class="card brand" style="margin-top:20px">
+    <p class="small"><b>Why Sarvam:</b> built for Indian languages, including code-mixed speech like Hinglish ·
+      India-hosted, so riders' data stays in India · billed in rupees · listening, understanding and speaking from one
+      provider. <b>Status:</b> all three live on the public demo; the live test suite runs every scenario
+      against Sarvam-105b on each change. The app keeps Sarvam behind its own interface, so a provider can be added or swapped without
+      changing the rest.</p>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>10</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Addressable market</div>
+  <h1>Millions of workers, no tool built for them</h1>
+  <div class="grid g3" style="margin-top:30px">
+    <div class="card">
+      <span class="pill">Total</span>
+      <div class="big" style="margin-top:12px">12 million</div>
+      <p class="small" style="margin-top:6px">gig and platform workers in India (FY25), projected to reach
+        <b>23.5 million by 2029–30</b>.</p>
+      <p class="tiny" style="margin-top:8px">Government of India estimate, cited in the Economic Survey 2025–26</p>
+    </div>
+    <div class="card brand">
+      <span class="pill">Serviceable</span>
+      <div class="big" style="margin-top:12px">~6 million</div>
+      <p class="small" style="margin-top:6px">monthly active delivery and ride-hailing workers: about 3.4 million in
+        ride-hailing and 2.4 million in delivery. Swiggy and Zomato alone report about 6.9 and 8.9 lakh monthly
+        transacting delivery partners.</p>
+      <p class="tiny" style="margin-top:8px">Redseer; company disclosures as reported by third parties</p>
+    </div>
+    <div class="card accent">
+      <span class="pill accent">Our 3-year target</span>
+      <div class="big accent" style="margin-top:12px">100,000</div>
+      <p class="small" style="margin-top:6px">active riders, about 1.7% of the serviceable market, then other daily-paid
+        workers with the same product.</p>
+      <p class="tiny" style="margin-top:8px">A target, not a forecast</p>
+    </div>
+  </div>
+  <p class="lead" style="font-size:19px">Value per rider: making ₹18,000+ of monthly running costs visible to someone
+    earning about ₹35,000 gross is the difference between busy and actually earning.</p>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>11</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Downstream dependencies and cost</div>
+  <h1 style="font-size:36px">What we rely on, what it costs, what could go wrong</h1>
+  <table class="tight" style="margin-top:14px">
+    <tr><th style="width:19%">Dependency</th><th style="width:20%">Cost (list price)</th><th style="width:25%">Risk</th><th>Mitigation</th></tr>
+    <tr><td><b>Sarvam speech-to-text</b></td><td>₹0.49 a minute</td><td>Single vendor; accuracy in traffic noise</td>
+      <td>Provider interface in code; every entry read back and saved only after "haan"; exploring local speech-to-text</td></tr>
+    <tr><td><b>Sarvam language model</b></td><td>~₹15 / ₹60 per million tokens in / out <span class="tiny">(third-party figure, to verify)</span></td>
+      <td>Price not yet confirmed; latency; answer-format drift</td><td>Fixed fallback sentences; configurable token budgets; any provider behind one interface</td></tr>
+    <tr><td><b>Sarvam text-to-speech</b></td><td>₹3 per 1,000 characters <span class="tiny">(Bulbul v3 list price; v4 Flash to verify)</span></td><td><b>Largest cost per rider</b></td>
+      <td>Exploring local text-to-speech for common replies; shorter, cached replies</td></tr>
+    <tr><td><b>Mobile platform</b> (Android first)</td><td>Free; one-time store fee</td><td>Limits on background listening; battery savers closing the app</td>
+      <td>Foreground service with a visible notification; headset button; on-device wake word</td></tr>
+    <tr><td><b>Hosting and network</b></td><td>Free demo now; a small cloud server for the pilot</td><td>Dead zones in basements and lifts</td>
+      <td>Managed server and database before the pilot; voice notes queued offline</td></tr>
+  </table>
+  <div class="grid g2" style="margin-top:16px; grid-template-columns: 1.3fr 1fr">
+    <div class="card accent" style="padding:16px 20px">
+      <p class="small"><b>Cost per active rider: about ₹110 a month at list prices</b> (10 voice exchanges a day:
+        speech ₹10, voice replies ₹81, model ~₹20). <b>Target about ₹50</b>, about 0.2% of a rider's monthly gross:
+        local speech-to-text and text-to-speech where quality allows, yes/no on the phone, cached replies, volume pricing.</p>
+    </div>
+    <div class="card" style="padding:16px 20px">
+      <p class="small"><b>Other risks:</b> riders not forming the habit (value on every save, an evening check-in) ·
+        privacy (each book private; India-hosted AI; deletion on request).</p>
+    </div>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>12</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Rollout plan</div>
+  <h1>One product: a hands-free, voice-first money app</h1>
+  <p class="lead" style="font-size:20px; margin-top:10px">From today's working prototype to a phone app a rider uses
+    without touching the screen.</p>
+  <div class="grid g3" style="margin-top:18px; gap:26px">
+    <div class="phase now">
+      <span class="pill accent">Months 0–3</span>
+      <h2 style="margin-top:8px">Build the hands-free app</h2>
+      <ul class="small"><li>Android first, from today's prototype</li><li>Start with "Munshi" or the headset button</li>
+        <li><b>Replies in under 3 seconds:</b> streamed voice, yes/no on the phone</li>
+        <li>Works locked or mounted; offline queue</li>
+        <li>Role-based access: rider, fleet manager, admin</li></ul>
+    </div>
+    <div class="phase">
+      <span class="pill">Months 3–6</span>
+      <h2 style="margin-top:8px">Pilot with real riders</h2>
+      <ul class="small"><li>200 riders in Bengaluru and Hyderabad, 6 weeks</li><li>Evening voice check-in</li>
+        <li>Trial local speech-to-text and text-to-speech against Sarvam to cut cost per rider</li><li>Measure, fix, repeat</li></ul>
+    </div>
+    <div class="phase">
+      <span class="pill">Months 6–12</span>
+      <h2 style="margin-top:8px">Scale the same app</h2>
+      <ul class="small"><li>10+ cities, more Indian languages; iOS</li>
+        <li>Deeper platform comparisons: earnings per hour and costs by app</li>
+        <li>More scheme and state-law articles, each source-checked</li>
+        <li>Other daily-paid workers: auto drivers, vendors</li></ul>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px; padding:14px 22px">
+    <p class="small"><b>Pilot success measures:</b> share of entries made fully hands-free · entries per rider per day ·
+      riders still active in week 4 · amounts recognised correctly · riders who can say their real monthly earnings
+      after costs.</p>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>13</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Go-to-market</div>
+  <h1>Go where riders already wait</h1>
+  <div class="grid g3" style="margin-top:28px">
+    <div class="card">
+      <h2>Reach</h2>
+      <ul class="small">
+        <li>Restaurant clusters, dark stores and hubs where riders wait between orders: a 30-second voice demo sells it</li>
+        <li>Rider unions and community groups</li>
+        <li>Regional-language creators riders already follow</li>
+      </ul>
+    </div>
+    <div class="card brand">
+      <h2>Grow</h2>
+      <ul class="small">
+        <li>Word of mouth at the hub: a rider hears another rider's phone answer back</li>
+        <li>Referral by voice: "apne dost ko bhejo"</li>
+        <li>Fleet and EV-rental operators offering it to their riders</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Business model <span class="tiny">(hypotheses)</span></h2>
+      <ul class="small">
+        <li>Free for riders: the core never paywalled</li>
+        <li>Partners such as fleet operators pay per active rider, for riders who track and keep more</li>
+        <li>Later: an optional premium tier for deeper reports</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:22px">Principles: no access to riders' gig accounts, no selling of data, no
+    loans or financial products pushed through the app.</p>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>14</span></div>
+</section>
+
+<section class="slide src">
+  <div class="kicker">Where we are, and what we need</div>
+  <h1>A working product, ready for its first riders</h1>
+  <div class="grid g2" style="margin-top:22px">
+    <div class="card brand">
+      <h2>Built</h2>
+      <ul class="small">
+        <li>Voice-first prototype: one tap, hands-free answers, spoken replies, on Sarvam AI</li>
+        <li>12 actions, free questions and changes on the rider's own data, places and distance</li>
+        <li>Scheme guide: 12 vetted articles, sources named, checked monthly</li>
+        <li>1,274 tests; 89/89 live conversations in 10 languages</li>
+        <li>Public demo: four sample riders, food to cab</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Needed next</h2>
+      <ul class="small">
+        <li>Mobile engineering for the dedicated hands-free app, with role-based access</li>
+        <li>Exploring local speech-to-text and text-to-speech to lower cost</li>
+        <li>Pilot partners: rider collectives, fleet and EV-rental operators</li>
+        <li>200 riders in two cities; Sarvam credits for the pilot</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small" style="margin-top:16px"><b>Code:</b> github.com/BishnuGanguly/Munshi-Gig-Copilot- &nbsp;·&nbsp;
+    <b>Live demo:</b> huggingface.co/spaces/BishnuGanguly/Munshi_Gig_Copilot</p>
+  <div style="margin-top:16px; border-top:1px solid var(--line); padding-top:10px">
+    <p class="tiny"><b>Sources.</b> Costs vs gross (₹35,075; ₹18,470) and gross seen as net: Dvara Research diary study,
+      reported by NCAER. 62.2 hours a week, ~₹75 an hour after costs: IDinsight, reported by The Morning Voice.
+      12M gig workers (FY25), 23.5M by 2029–30: Government of India estimates (All India Radio, Nov 2024; Economic
+      Survey 2025–26). ~6M monthly active delivery and ride-hailing workers: Redseer, 2026. Swiggy ~6.9 lakh and
+      Eternal ~8.9 lakh monthly delivery partners: company figures as reported by third parties. Sarvam prices:
+      sarvam.ai/api-pricing; Sarvam-105b token price from a third-party report (to verify). Unit cost, targets,
+      rollout and business model: our estimates and plans.</p>
+  </div>
+  <div class="foot"><span>Munshi · Finale deck v2</span><span>15</span></div>
+</section>
+
+</body>
+</html>
