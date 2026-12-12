@@ -71,6 +71,7 @@ def dry_run(ctx: Context, sql: str) -> list[dict]:
         box.executemany(f"INSERT INTO transactions VALUES ({', '.join('?' * len(_COLUMNS))})",
                         [tuple(r[c] for c in _COLUMNS) for r in before.values()])
         box.create_function("today", 0, lambda: ctx.today.isoformat(), deterministic=True)
+        box.create_function("month_start", 0, lambda: ctx.today.replace(day=1).isoformat(), deterministic=True)
         box.set_authorizer(_authorizer)
         box.execute(sql)        # one statement only: sqlite3 refuses a second
         box.set_authorizer(None)

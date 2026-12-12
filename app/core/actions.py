@@ -540,7 +540,7 @@ def build_registry() -> Registry:
         "Change or delete saved entries that correct_entry and delete_entry cannot reach: SEVERAL entries, or an "
         "entry that is not the last one, picked by date, app, category or amount. Write ONE SQLite statement on "
         "transactions(id, type, amount, category, platform, occurred_on): UPDATE transactions SET ... WHERE ... "
-        "or DELETE FROM transactions WHERE .... Only the rider's own entries are there; today() is today's date. "
+        "or DELETE FROM transactions WHERE .... Only the rider's own entries are there; today() is today's date, month_start() the first day of this month. "
         "Columns you may set: type, amount, category, platform, occurred_on. Never for the last entry alone "
         "(correct_entry / delete_entry), never to add money (log_entries) or set the target (set_target). It "
         "is read back to the rider and applied only after a yes.",

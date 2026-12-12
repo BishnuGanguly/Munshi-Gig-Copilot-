@@ -55,7 +55,8 @@ presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT
   where the rider's phone was when they used the app (only with Share location on); at is IST time.
 areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
-Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). here_lat(), here_lon(), \
+Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). month_start() is the first day \
+of this month 'YYYY-MM-01' (use it for "this month": occurred_on >= month_start()). here_lat(), here_lon(), \
 here_area(), here_city(): where the rider is now, NULL when not known (no recent shared location). \
 home_city(): the city the rider works in, NULL when not known. target_today(): the daily income target in \
 force today, NULL when none is set (never write the target amount yourself: use target_today()). km(lat1, lon1, lat2, lon2): straight-line \
@@ -197,6 +198,8 @@ def sandbox(ctx: Context) -> sqlite3.Connection:
     today = ctx.today.isoformat()
     place, city = _where(ctx)
     box.create_function("today", 0, lambda: today, deterministic=True)
+    month_start = ctx.today.replace(day=1).isoformat()
+    box.create_function("month_start", 0, lambda: month_start, deterministic=True)
     box.create_function("here_lat", 0, lambda: place.lat if place else None, deterministic=True)
     box.create_function("here_lon", 0, lambda: place.lon if place else None, deterministic=True)
     box.create_function("here_area", 0, lambda: place.area if place else None, deterministic=True)

@@ -510,6 +510,8 @@ class Understander:
         except Exception as exc:               # a provider failing must never break the conversation
             log.warning("understanding failed: %s: %s", type(exc).__name__, exc)
             return None
+        if not calls and re.search(r"\d", text):
+            calls = self._retry_no_call(text, context)
         for name, args in calls:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
@@ -531,6 +533,18 @@ class Understander:
         outcome = self.registry.execute("help", {}, ctx)
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
+
+    def _retry_no_call(self, text: str, context: str) -> list[tuple[str, dict]]:
+        """Live eval: "Swiggy se 600 aaye" right after a target was set came back with no tool call, and the
+        rider heard help text instead of a confirmation. A message with an amount almost always means an
+        action, so it is asked once more; a second empty answer still goes to help."""
+        note = ("\n\nYour last answer called no action. This message has an amount: call the action it asks "
+                "for (an amount earned or spent is log_entries); call help only if no action fits at all.")
+        try:
+            return self._call(text, context + note)
+        except Exception as exc:
+            log.warning("second try failed: %s: %s", type(exc).__name__, exc)
+            return []
 
     @staticmethod
     def _book_numbers(ctx: Context, name: str) -> str:

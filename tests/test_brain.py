@@ -443,3 +443,20 @@ def test_a_hinglish_rider_is_not_answered_in_devanagari():
     reply, _, warnings = Renderer(p).render("16 to 59 years.", "isme kitne saal tak register kar sakte hain")
     assert reply == "16 se 59 saal tak." and warnings == []
     assert "reply in Roman letters too" in p.completes[1]["user"]
+
+
+def test_a_message_with_an_amount_and_no_action_chosen_is_asked_once_more(chat):
+    """Live eval: "Swiggy se 600 aaye" came back with no tool call and the rider heard help text."""
+    provider = FakeProvider(turns=[[], [("log_entries", {"entries": [
+        {"type": "income", "amount": 600, "category": "earnings", "platform": "Swiggy"}]})]])
+    out = chat("Swiggy se 600 aaye", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "log" and "no_action_chosen" not in out.warnings
+    asks = [r for r in provider.requests if r["kind"] == "choose"]
+    assert len(asks) == 2 and "called no action" in asks[1]["user"]
+
+
+def test_a_message_without_an_amount_is_not_asked_again(chat):
+    provider = FakeProvider(turns=[[]])
+    out = chat("kuch bhi", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "no_action_chosen" in out.warnings
+    assert len([r for r in provider.requests if r["kind"] == "choose"]) == 1

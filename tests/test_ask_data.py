@@ -67,6 +67,13 @@ def test_today_is_the_riders_today_not_the_servers(conn):
         {"d": "2026-11-25", "ten_ago": "2026-11-15"}]
 
 
+def test_this_month_starts_at_month_start(conn):
+    """Live eval: the model wrote date(strftime('%Y-%m', today()), '+1 month'), which is NULL, and a rider who
+    worked 9 days heard 0. month_start() gives the date ready-made."""
+    assert rows(conn, "SELECT month_start() AS m") == [{"m": "2026-11-01"}]
+    assert "month_start()" in data_query.SCHEMA
+
+
 def test_floats_are_rounded_to_paise(conn):
     assert rows(conn, "SELECT 1.0 * sum(amount) / 3 AS third FROM transactions WHERE type = 'income'") == [
         {"third": 766.67}]
