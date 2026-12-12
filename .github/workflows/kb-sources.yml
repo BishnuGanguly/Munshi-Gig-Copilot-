@@ -31,7 +31,7 @@ jobs:
         run: pip install uv==0.11.32
       - name: Check the sources
         env:
-          SHOW: ${{ github.event.inputs.show || 'karnataka-gig-workers-act:fee social-security-code-gig:november social-security-code-gig:force' }}
+          SHOW: ${{ github.event.inputs.show }}
         run: |
           set -o pipefail
           uv run --with pypdf==5.1.0 python scripts/kb_sources.py --json sources.json \

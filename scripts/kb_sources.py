@@ -61,7 +61,10 @@ def _near(term: str, text: str, per_word: int = 2) -> list[str]:
 def check(doc) -> dict:
     row = {"id": doc.id, "url": doc.source_url, "terms": doc.source_terms}
     try:
-        text = squash(page_text(doc.source_url))
+        try:
+            text = squash(page_text(doc.source_url))
+        except (urllib.error.URLError, OSError):     # government sites are slow at times: one more try
+            text = squash(page_text(doc.source_url, timeout=60))
     except (urllib.error.URLError, OSError, ValueError, ImportError) as exc:
         return row | {"result": "unreadable", "detail": f"{type(exc).__name__}: {exc}"[:200]}
     if len(text) < 200:

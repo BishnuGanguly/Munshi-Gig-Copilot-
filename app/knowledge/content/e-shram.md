@@ -5,8 +5,8 @@ status: published
 source_name: Ministry of Labour and Employment (PIB, 5 Years of e-Shram, August 2026)
 source_url: https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/aug/doc_9692_20260825_14270901.pdf
 source_terms: [16 years and above, income tax, EPFO, ESIC, free of cost, Common Service Centre]
-checked_on: 2026-12-07
-review_by: 2027-03-07
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [scheme, registration, social-security]
 questions:
   - How do I get an e-Shram card?
