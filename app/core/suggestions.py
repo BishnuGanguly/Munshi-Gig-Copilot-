@@ -132,13 +132,19 @@ def platform_per_day(conn, user_id, today) -> Candidate | None:
     if len(per_day) < 2:
         return None
     (best, a, _), (other, c, _) = per_day[0], per_day[-1]
-    if c > 0 and a < c * 1.2:
+    if a <= 0 or (c > 0 and a < c * 1.2):            # no app pays after its own costs: nothing to suggest
         return None
+    facts = {"best_platform": best, "best_platform_per_working_day": a, "other_platform": other,
+             "difference_per_day": a - c, "based_on": "the last 30 days"}
+    if c >= 0:
+        facts["other_platform_per_working_day"] = c
+        other_says = f"{other} {fmt_money(c)}"
+    else:                          # its own costs (penalties) are more than it pays: a loss, never "-₹50"
+        facts["other_platform_loss_per_working_day"] = -c
+        other_says = f"{other} loses you {fmt_money(-c)}"
     return Candidate(
-        "platform_per_day", "platform", "one app earning clearly more per working day, after its own costs",
-        {"best_platform": best, "best_platform_per_working_day": a, "other_platform": other,
-         "other_platform_per_working_day": c, "difference_per_day": a - c, "based_on": "the last 30 days"},
-        f"{best} earns you {fmt_money(a)} a working day after its own costs, {other} {fmt_money(c)}. "
+        "platform_per_day", "platform", "one app earning clearly more per working day, after its own costs", facts,
+        f"{best} earns you {fmt_money(a)} a working day after its own costs, {other_says}. "
         f"If you can choose your hours, {best} pays more.",
         (a - c) * 3)
 

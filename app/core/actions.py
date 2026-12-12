@@ -5,7 +5,7 @@ from datetime import date
 
 from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, travel, validate
 from .registry import ActionSpec, Context, Outcome, Registry
-from .replies import fmt_money
+from .replies import fmt_money, profit_or_loss
 
 CATEGORIES = validate.ALL_CATEGORIES
 PLATFORMS = validate.PLATFORMS
@@ -158,6 +158,10 @@ def _kinds(d: dict) -> str:
     return next(iter(d)) if len(d) == 1 else _top(d)
 
 
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _income_part(s: dict) -> str:
     text = f"income {fmt_money(s['income'])}"
     return text + f" ({_top(s['income_by_platform'])})" if len(s["income_by_platform"]) >= 2 else text
@@ -177,7 +181,7 @@ def daily_summary(ctx: Context, day: date, label: str) -> str:
     if s["count"] == 0:
         return f"No entries recorded {label}."
     parts = [_phrase(label, f": {_income_part(s)}").replace(" :", ":"),
-             _expense_part(s)[0].upper() + _expense_part(s)[1:], f"Profit {fmt_money(s['profit'])}"]
+             _expense_part(s)[0].upper() + _expense_part(s)[1:], _cap(profit_or_loss(s['profit']))]
     if s["saving"] > 0:
         parts.append(f"You also saved {fmt_money(s['saving'])}")
     p = tools.target_progress(ctx.conn, ctx.user_id, day)
@@ -214,7 +218,7 @@ def platform_profit(ctx: Context, platform: str, label: str, start, end) -> str:
         return f"Nothing recorded for {platform} {label}."
     text = _phrase(label, f"from {platform}: earned {fmt_money(p['income'])}")
     if p["costs"] > 0:
-        text += f", {_costs_part(p)}, net {fmt_money(p['net'])}"
+        text += f", {_costs_part(p)}, {profit_or_loss(p['net'], 'net')}"
     return text + "." + _shared_note(b["shared"])
 
 
@@ -227,11 +231,13 @@ def platform_report(ctx: Context, label: str, start, end, period: str) -> str:
     single_day = period in ("today", "yesterday")
     items = []
     for name, p in b["platforms"].items():
-        item = f"{name} net {fmt_money(p['net'])}"
+        item = f"{name} {profit_or_loss(p['net'], 'net')}"
         if p["costs"] > 0:
             item += f" (earned {fmt_money(p['income'])}, {_costs_part(p)})"
         if not single_day and p["days"] > 1:
-            item += f", {fmt_money(round(p['net'] / p['days']))} a day over {p['days']} days"
+            per_day = round(p["net"] / p["days"])
+            item += (f", {fmt_money(per_day)} a day over {p['days']} days" if per_day >= 0
+                     else f", a loss of {fmt_money(-per_day)} a day over {p['days']} days")
         items.append(item)
     return _phrase(label, "by platform: ") + "; ".join(items) + "." + _shared_note(b["shared"])
 
@@ -273,9 +279,9 @@ def answer_query(ctx: Context, q: validate.Query) -> str:
         return f"No entries recorded {label}."
     head = f"{label[0].upper()}{label[1:]}"
     if q.kind == "summary":
-        text = f"{head}: {_income_part(s)}. {_expense_part(s)[0].upper()}{_expense_part(s)[1:]}. Profit {fmt_money(s['profit'])}."
+        text = f"{head}: {_income_part(s)}. {_expense_part(s)[0].upper()}{_expense_part(s)[1:]}. {_cap(profit_or_loss(s['profit']))}."
         return text + (f" You also saved {fmt_money(s['saving'])}." if s["saving"] > 0 else "")
-    return f"{head}: income {fmt_money(s['income'])}, expenses {fmt_money(s['expense'])}, profit {fmt_money(s['profit'])}."
+    return f"{head}: income {fmt_money(s['income'])}, expenses {fmt_money(s['expense'])}, {profit_or_loss(s['profit'])}."
 
 
 def _query_run(ctx: Context, args: dict) -> Outcome:

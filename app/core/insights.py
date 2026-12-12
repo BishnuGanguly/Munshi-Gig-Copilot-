@@ -26,12 +26,22 @@ from .replies import fmt_money
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
-def _profit_of(day: date, today: date) -> str:
+def _day_name(day: date, today: date) -> str:
     if day == today:
-        return "Today's profit is"
+        return "Today"
     if day == today - timedelta(days=1):
-        return "Yesterday's profit is"
-    return f"Profit on {day.day} {_MONTHS[day.month - 1]} is"          # "20 Nov", easy to say aloud
+        return "Yesterday"
+    return f"On {day.day} {_MONTHS[day.month - 1]}"          # "20 Nov", easy to say aloud
+
+
+def _profit_line(day: date, today: date, profit: float) -> str:
+    """"Today's profit is ₹480." or "Today you spent ₹300 more than you earned: a loss." Never a negative amount."""
+    name = _day_name(day, today)
+    if round(profit, 2) >= 0:
+        if name in ("Today", "Yesterday"):
+            return f"{name}'s profit is {fmt_money(profit)}."
+        return f"Profit {name[0].lower()}{name[1:]} is {fmt_money(profit)}."        # "Profit on 20 Nov is ₹700."
+    return f"{name} you spent {fmt_money(-profit)} more than you earned: a loss."
 
 
 def _after_costs(income: float, spent: float) -> str:
@@ -104,8 +114,7 @@ def after_save(conn, user_id: str, today: date, entries: list[dict], income_befo
         if line:
             return line
     day = date.fromisoformat(entries[0]["date"]) if len({e["date"] for e in entries}) == 1 else today
-    profit = tools.get_summary(conn, user_id, day, day)["profit"]
-    return f"{_profit_of(day, today)} {fmt_money(profit)}."
+    return _profit_line(day, today, tools.get_summary(conn, user_id, day, day)["profit"])
 
 
 # ------------------------------------------------------------------ facts for the model to choose from
@@ -129,8 +138,11 @@ def facts_after_save(conn, user_id: str, today: date, entries: list[dict], incom
             s = tools.get_summary(conn, user_id, day, day)
             facts["entries_were_for"] = ("yesterday" if day == today - timedelta(days=1)
                                          else f"{day.day} {_MONTHS[day.month - 1]}")
-            facts.update({"that_day_income": _rupees(s["income"]), "that_day_costs": _rupees(s["expense"]),
-                          "that_day_after_costs": _rupees(s["profit"])})
+            facts.update({"that_day_income": _rupees(s["income"]), "that_day_costs": _rupees(s["expense"])})
+            if s["profit"] >= 0:
+                facts["that_day_after_costs"] = _rupees(s["profit"])
+            else:                                      # a loss is a positive amount with its own name, never "-300"
+                facts["that_day_spent_more_than_earned_by"] = _rupees(-s["profit"])
         return facts
 
     s = tools.get_summary(conn, user_id, today, today)

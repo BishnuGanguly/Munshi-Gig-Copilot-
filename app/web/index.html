@@ -108,6 +108,7 @@
   .today .stat b { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
   .today .stat span { font-size: .78rem; color: var(--muted); }
   .today .stat.kept b { color: var(--brand); }
+  .today .stat.kept.loss b { color: var(--warn-ink); }
   .bar { height: 6px; border-radius: 999px; background: var(--chip); margin-top: 10px; overflow: hidden; }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brand), #22c55e);
            border-radius: inherit; transition: width .6s ease; }
@@ -352,7 +353,9 @@
       $("#today").hidden = false;
       $("#t-in").textContent = rupees(t.income);
       $("#t-out").textContent = rupees(t.expense);
-      $("#t-kept").textContent = rupees(t.kept);
+      $("#t-kept").textContent = rupees(Math.abs(t.kept));          // a loss is shown as one, never "₹-300"
+      $("#t-kept").parentElement.classList.toggle("loss", t.kept < 0);
+      $("#t-kept").nextElementSibling.textContent = t.kept < 0 ? "lost (spent more)" : "really kept";
       const hasTarget = !!t.target;
       $("#t-target").hidden = !hasTarget;
       if (hasTarget) {
