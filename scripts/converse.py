@@ -31,6 +31,7 @@ Ground-truth SQL may use km(lat1, lon1, lat2, lon2), area_lat(name) and area_lon
                                            Taml Telu Knda Mlym Latn): a Tamil question is not answered in Hindi
   "sources": true                          the reply cites knowledge-base sources
   "reply_contains": ["Aadhaar", ["e-Shram", "ई-श्रम"]]   words the reply must contain (a list: any one of them)
+  "saved": [{"amount": 1100, "days_ago": 2}]   in saved/proposed: the day the money was for (a list: any counts)
 
 Each conversation starts with a fresh database (in memory), so they never affect each other or your data.
 Checks look at what HAPPENED - the intent, what is awaited, the entries proposed and saved, the numbers said -
@@ -72,6 +73,10 @@ def _matches(entry: dict, want: dict) -> bool:
         if k == "amount":
             if got is None or abs(float(got) - float(v)) > 0.005:
                 return False
+        elif k == "days_ago":                   # the day the money was for, counted back from today (IST)
+            day = (entry.get("occurred_on") or entry.get("date") or "")[:10]
+            if not day or (now_ist().date() - datetime.fromisoformat(day).date()).days not in _as_list(v):
+                return False
         elif (got or "").lower() != str(v).lower():
             return False
     return True
@@ -80,7 +85,7 @@ def _matches(entry: dict, want: dict) -> bool:
 def saved_rows(conn, user: str) -> list[dict]:
     """The rider's own entries (sample data excluded)."""
     return [dict(r) for r in conn.execute(
-        "SELECT type, amount, category, platform FROM transactions WHERE user_id = ? AND source IS NULL ORDER BY id",
+        "SELECT type, amount, category, platform, occurred_on FROM transactions WHERE user_id = ? AND source IS NULL ORDER BY id",
         (user,))]
 
 
