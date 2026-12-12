@@ -2,10 +2,11 @@
 id: heat-safety
 title: Riding safely in a heatwave
 status: published
-source_name: NDMA and Ministry of Health heatwave advisories
-source_url: https://ndma.gov.in/Natural-Hazards/Heat-Wave/Dos-Donts
-checked_on: 2026-12-07
-review_by: 2027-03-07
+source_name: Ministry of Health public health advisory on extreme heat (PIB, May 2026)
+source_url: https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/may/doc2026518872201.pdf
+source_terms: [ORS, thirsty, heat stroke]
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [safety, heat, health]
 questions:
   - How do I stay safe in the heat?

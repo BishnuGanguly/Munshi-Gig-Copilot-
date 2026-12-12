@@ -4,8 +4,9 @@ title: Ayushman Bharat health cover for gig workers
 status: published
 source_name: Ministry of Labour and Employment (PIB)
 source_url: https://www.newsonair.gov.in/labour-employment-ministry-urges-platform-workers-to-register-themselves-on-e-shram-portal-to-access-benefits-of-ab-pmjay
-checked_on: 2026-12-07
-review_by: 2027-03-07
+source_terms: [union budget 2025-26, AB-PMJAY, 5 lakh rupees per family per year, 31000]
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [scheme, health, insurance]
 questions:
   - Do gig workers get Ayushman Bharat?
@@ -16,7 +17,7 @@ questions:
   - PM-JAY for platform workers
 ---
 ## What was announced
-In the Union Budget 2025-26 the government announced health cover under Ayushman Bharat PM-JAY for gig and platform workers, aiming at about 1 crore workers. PM-JAY gives hospital cover of up to Rs 5 lakh per family per year for secondary and tertiary care.
+The Union Budget 2025-26 included registration of online platform workers on the e-Shram portal, identity cards for them, and healthcare coverage. The health cover is Ayushman Bharat PM-JAY, which gives hospital cover of up to Rs 5 lakh per family per year for secondary and tertiary care, at more than 31,000 public and private empanelled hospitals.
 
 ## How riders get it
 The Labour Ministry has asked platform workers to register on the e-Shram portal to access PM-JAY benefits. Registering on e-Shram is the first step.

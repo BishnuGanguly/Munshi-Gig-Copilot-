@@ -165,13 +165,17 @@ class KnowledgeService:
             found = search(question)
             trace["search_query"] = question if self.trace_questions else None
             if not found.hits and self.provider is not None and found.words:
+                # A question in an Indian script finds nothing by its own words (the articles are English), so
+                # the rewritten query is searched even when the model also called it "not general": live eval, a
+                # Gujarati e-Shram question was marked so and went unanswered. A message that really is not a
+                # knowledge question finds no article, or the answer step declines it.
                 rw = self._rewrite(question, [], deadline, timings)
-                if rw is not None and not rw.general:
-                    trace["candidates"] = []
-                    return KnowledgeAnswer(NOT_GENERAL)
                 if rw is not None and rw.query:
                     found = search(rw.query)
                     trace["search_query"] = rw.query if self.trace_questions else None
+                if rw is not None and not rw.general and not found.hits:
+                    trace["candidates"] = []
+                    return KnowledgeAnswer(NOT_GENERAL)
         trace["candidates"] = [h.brief() for h in found.hits + found.rejected]
         if not found.hits:
             return KnowledgeAnswer(NO_MATCH)

@@ -55,7 +55,8 @@ presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT
   where the rider's phone was when they used the app (only with Share location on); at is IST time.
 areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
-Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). here_lat(), here_lon(), \
+Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). month_start() is the first day \
+of this month 'YYYY-MM-01' (use it for "this month": occurred_on >= month_start()). here_lat(), here_lon(), \
 here_area(), here_city(): where the rider is now, NULL when not known (no recent shared location). \
 home_city(): the city the rider works in, NULL when not known. target_today(): the daily income target in \
 force today, NULL when none is set (never write the target amount yourself: use target_today()). km(lat1, lon1, lat2, lon2): straight-line \
@@ -65,6 +66,8 @@ Period: filter on dates ONLY when the rider named a period (aaj/today, this week
 A place the rider ruled out ("X has traffic", "X ke alawa", "uske baad") is removed with area != 'X': the first \
 remaining row is then the answer, so do not ALSO skip a row with OFFSET.
 SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
+A question about DAYS ("kitne din 1500 se zyada kamaya", "days I earned over 1000") compares each day's TOTAL \
+income, never one entry: SELECT count(*) FROM days WHERE income > 1500 AND day >= month_start().
 Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
 works more days in some places. Round rupee averages to whole rupees with round(x). Keep the columns the rider \
 needs to hear (the area, its figure, its distance). A distance is NULL when the rider's location is not known: \
@@ -197,6 +200,8 @@ def sandbox(ctx: Context) -> sqlite3.Connection:
     today = ctx.today.isoformat()
     place, city = _where(ctx)
     box.create_function("today", 0, lambda: today, deterministic=True)
+    month_start = ctx.today.replace(day=1).isoformat()
+    box.create_function("month_start", 0, lambda: month_start, deterministic=True)
     box.create_function("here_lat", 0, lambda: place.lat if place else None, deterministic=True)
     box.create_function("here_lon", 0, lambda: place.lon if place else None, deterministic=True)
     box.create_function("here_area", 0, lambda: place.area if place else None, deterministic=True)

@@ -105,6 +105,45 @@ def test_every_shipped_article_is_valid_published_sourced_and_current():
 
 
 # ---------------------------------------------------------------- text and chunking
+def test_every_shipped_article_meets_the_quality_bar():
+    """Quality over quantity: findable in Hindi and Hinglish, short speakable sections, re-checked yearly, no
+    placeholders, and each outside source names the facts its page must still state (scripts/kb_sources.py)."""
+    loaded = documents.load_dir(CONTENT_DIR)
+    bad = {d.id: documents.quality_problems(d) for d in loaded.documents if documents.quality_problems(d)}
+    assert not bad, bad
+    assert not documents.duplicate_questions(loaded.documents)
+
+
+GOOD = article(questions=("e-Shram card kaise banaye", "ई-श्रम कार्ड कैसे बनाएं", "how to register on e-Shram",
+                          "e-Shram ke liye kya chahiye")).replace("tags: [scheme]", "tags: [scheme]\nsource_terms: [e-Shram]")
+
+
+@pytest.mark.parametrize("text,problem", [
+    (GOOD, None),
+    (article(), "only 2 rider questions"),
+    (GOOD.replace("  - ई-श्रम कार्ड कैसे बनाएं\n", "  - e-Shram kya hai\n"), "no question in Devanagari"),
+    (GOOD.replace("## What it is\n", "What it is\n").replace("## Who can register\n", "Who can register\n"),
+     "must start with a '## ' heading"),
+    (GOOD.replace("Registration is free.", "Registration is free. " + "More words here. " * 50), "is over 700"),
+    (GOOD.replace("review_by: 2027-03-07", "review_by: 2028-03-07"), "more than 366 days"),
+    (GOOD.replace("Registration is free.", "Registration costs Rs XXX. TODO check."), "placeholder"),
+    (GOOD.replace("source_terms: [e-Shram]\n", ""), "source_terms missing"),
+])
+def test_quality_problems_are_named(text, problem):
+    found = documents.quality_problems(documents.parse(text))
+    assert (found == []) if problem is None else any(problem in f for f in found), found
+
+
+def test_one_question_under_two_articles_is_reported():
+    a, b = documents.parse(GOOD), documents.parse(GOOD.replace("id: e-shram", "id: e-shram-2"))
+    assert documents.duplicate_questions([a, b])["e-shram card kaise banaye"] == ["e-shram", "e-shram-2"]
+
+
+def test_the_source_check_reads_numbers_however_they_are_grouped():
+    import scripts.kb_sources as ks
+    assert ks.squash("Rs. 3,000  per Month") == "rs. 3000 per month"
+
+
 def test_words_in_indian_scripts_are_kept_whole():
     assert T.tokens("ई-श्रम कार्ड कैसे बनाएं") == ["ई", "श्रम", "कार्ड", "कैसे", "बनाएं"]
     assert T.content_tokens("e-Shram card kaise banaye?") == ["shram", "card", "banaye"]
@@ -234,11 +273,46 @@ def test_the_service_answers_with_sources_and_records_a_trace(store):
     assert "Sources:" in provider.completes[0]["user"] and "[1] e-Shram card" in provider.completes[0]["user"]
 
 
+TAMIL_ANSWER = good_answer("e-Shram போர்ட்டலின்படி பதிவு இலவசம்.", language="ta-IN")
+
+
 def test_a_question_in_another_script_is_searched_again_in_english(store):
-    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}), good_answer()])
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}), TAMIL_ANSWER])
     a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
     assert a.status == ANSWERED and len(provider.completes) == 2
     assert store.recent_traces(1)[0]["search_query"] == "e-Shram card registration"
+    assert "Write the reply in Tamil, in Tamil script" in provider.completes[1]["user"]
+
+
+def test_a_tamil_question_answered_in_hinglish_is_asked_again_in_tamil(store):
+    """Live eval: every Indian-language scheme question was answered in Hinglish."""
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}),
+                                   good_answer(), TAMIL_ANSWER])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == ANSWERED and a.reply == "e-Shram போர்ட்டலின்படி பதிவு இலவசம்."
+    assert "not in the rider's script" in provider.completes[2]["user"]
+
+
+def test_a_question_in_an_indian_script_called_not_general_is_still_searched(store):
+    """Live eval: a Gujarati e-Shram question was marked "not general" by the rewrite and went unanswered."""
+    provider = FakeProvider(texts=[json.dumps({"general": False, "query": "e-Shram card registration"}),
+                                   TAMIL_ANSWER])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == ANSWERED
+
+
+def test_an_answer_the_rider_cannot_read_is_never_given(store):
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}),
+                                   good_answer(), good_answer()])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == UNANSWERED and "not in the rider's script" in a.warnings[0]
+
+
+def test_an_answer_in_prose_instead_of_json_is_asked_for_once_more(store):
+    """Live eval: "accident insurance sasta kaun sa hai" got prose back and the rider heard nothing useful."""
+    provider = FakeProvider(texts=["e-Shram registration is free.", good_answer()])   # found directly: no rewrite
+    a = KnowledgeService(store, provider).answer("e-Shram card kaise banaye", TODAY)
+    assert a.status == ANSWERED and "Reply with the JSON object only" in provider.completes[1]["user"]
 
 
 def test_small_talk_and_unknown_topics_are_left_to_the_usual_reply(store):
@@ -378,16 +452,17 @@ def _log(conn, text, intent, reply="ok"):
     db.log_message(conn, "u", normalized_text=text, reply_english=reply, reply_user_language=reply, intent=intent)
 
 
-def test_the_conversation_is_the_last_general_turns_only():
+def test_the_conversation_reaches_back_past_money_turns_to_a_general_question():
     conn = db.connect(":memory:")
     db.ensure_user(conn, "u")
     assert brain.knowledge_history(conn, "u") == []
     _log(conn, "aaj 500 kamaye", "log_entries")
+    assert brain.knowledge_history(conn, "u") == []              # money only: no general question to follow up
     _log(conn, "e-Shram kaise banaye", "help", "e-Shram portal par.")
-    assert brain.knowledge_history(conn, "u") == [{"rider": "e-Shram kaise banaye", "munshi": "e-Shram portal par."}]
-    _log(conn, "aaj ka hisaab", "query_summary")                 # back to money: not a follow-up any more
-    assert brain.knowledge_history(conn, "u") == []
-    _log(conn, "pension ke baare mein", "help")
+    _log(conn, "aaj ka hisaab", "query_summary")                 # money in between: the topic is still there
+    history = brain.knowledge_history(conn, "u")
+    assert [h["rider"] for h in history] == ["aaj 500 kamaye", "e-Shram kaise banaye", "aaj ka hisaab"]
+    assert history[1]["munshi"] == "e-Shram portal par."
     long_ago = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
     conn.execute("UPDATE messages SET created_at = ?", (long_ago,))
     assert brain.knowledge_history(conn, "u") == []              # too long ago to be a follow-up
@@ -505,3 +580,14 @@ def test_no_shipped_case_leaks_another_state_s_law():
     s = KnowledgeStore(":memory:")
     ingest(s)
     assert evaluate(Retriever(s)).leaks == 0
+
+
+def test_a_source_number_in_the_answer_is_not_spoken_or_taken_for_a_fact(hits):
+    """Live eval: "Source 1 ke mutabik ..." was refused because "1" is not a number in the sources."""
+    raw = good_answer("Source 1 ke mutabik, e-Shram portal par registration free hai.")
+    a = generation.check(raw, "e-Shram kaise banaye", hits)
+    assert a.ok and a.answer == "e-Shram portal par registration free hai."
+
+
+def test_a_scheme_detail_not_found_is_never_called_not_my_job():
+    assert "never say it is not your job" in brain.SYSTEM_CONVERSE

@@ -52,4 +52,7 @@ def context(ctx: Context, turns: int = 6) -> dict:
     facts["conversation_so_far"] = [
         {"rider_said": r["transcript"], "munshi_said": r["reply_user_language"] or r["reply_english"]}
         for r in reversed(rows)]
+    if facts["conversation_so_far"]:
+        # Named on its own: told only the list, the model once repeated an older reply for "phir se bolo".
+        facts["your_last_message"] = facts["conversation_so_far"][-1]["munshi_said"]
     return facts

@@ -23,9 +23,11 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from app.llm import LlmProvider, get_provider
 from app.text import normalize, normalize_digits
+from app.text import script
 from . import db, replies, tools, validate
 from .actions import REGISTRY, ask_type
 from .dates import now_ist
@@ -59,6 +61,10 @@ let the assistant ask.
 call `log_entries` with the full corrected list and `replace_waiting` true. If nothing is waiting and the \
 rider corrects what was JUST saved ("250 nahi 300 tha", "woh Zomato tha", "galat, 300 tha"), that is \
 `correct_entry`, never a new `log_entries`: a new entry would count the money twice.
+- A change to an OLDER entry or to SEVERAL saved entries ("kal ki saari Zomato entries Swiggy ki thi", "15 \
+tareekh wali petrol entry 300 ki thi", "chai wale saare kharche hata do", "kal wali 500 income nahi expense \
+thi") is `change_data`: write one UPDATE or DELETE that picks exactly those entries. It is read back and \
+needs a yes, so never use it to add money, and never for the last entry alone.
 - On an expense, set `platform` only for a cost that belongs to one app (a penalty, commission or app fee). \
 Fuel, repairs and recharge are shared: leave `platform` out.
 - A question about ANOTHER person's money ("Ravi ne kitna kamaya", "mere bhai ka hisaab") is `help`, never \
@@ -277,8 +283,8 @@ today's date, anything waiting for the rider's yes, their daily target, and the 
 rider said and what you said, oldest first. Then the rider's new message.
 
 Answer it naturally, like a helpful person:
-- If they want to hear something again ("phir se bolo", "kya kaha", "repeat"), say your last message again, in \
-the same language and with the same numbers. If it was a question, ask it again.
+- If they want to hear something again ("phir se bolo", "kya kaha", "repeat"), say your_last_message again \
+(the very last thing you said, not an older one), in the same language and with the same numbers. If it was a question, ask it again.
 - If they ask what you can do or how to do something, tell them, with an example of what to say (take it \
 from say_for_example).
 - If they ask for something your features cannot do (see their limits), say so plainly and suggest the nearest \
@@ -286,8 +292,12 @@ thing they can ask instead.
 - If something is waiting for their yes and their message is not an answer, answer it briefly and remind them \
 what is waiting.
 - If the message is unclear, say what you understood and ask one short question.
-- If they ask about something you cannot know (prices, news, weather, schemes, other people) or want loan, \
+- If they ask about something you cannot know (prices, news, weather, other people) or want loan, \
 investment or tax advice, say so kindly and suggest something you can do for them instead.
+- Government schemes, gig-worker laws, safety and fraud ARE things you answer, from checked articles, \
+elsewhere. If such a question reaches you, that detail was not found in them: say you could not find that in \
+your checked information, suggest the official website or a Common Service Centre, and never say it is not \
+your job or make up the answer.
 - When it helps, end with one thing they could ask you next, as words they could say.
 
 Rules:
@@ -368,7 +378,7 @@ def ungrounded_numbers(args: dict, text: str) -> list[str]:
     # `question` is only for the log. `sql` is checked separately: its dates and small numbers (LIMIT 5,
     # '-30 days', round(x, 2)) are structure, but a larger figure must be one the rider said.
     sql = args.get("sql") if isinstance(args.get("sql"), str) else None
-    checked = {k: v for k, v in args.items() if k not in ("date", "question", "sql")}
+    checked = {k: v for k, v in args.items() if k not in ("date", "question", "request", "sql")}
     if isinstance(checked.get("entries"), list):
         checked["entries"] = [{k: v for k, v in e.items() if k != "date"} if isinstance(e, dict) else e
                               for e in checked["entries"]]
@@ -384,6 +394,18 @@ def ungrounded_numbers(args: dict, text: str) -> list[str]:
             continue
         missing.append(n)
     if sql is not None:
+        # A value an UPDATE sets is money being written: every number there must be one the rider said, however
+        # small (SET amount = 50). Elsewhere small numbers are structure.
+        setting = re.match(r"(?is)\s*update\s+\w+\s+set\s+(.*?)(?:\swhere\s|$)", sql)
+        if setting:
+            for n in numbers_in(_SQL_STRUCTURE.sub(" ", setting.group(1))):
+                f = _as_float(n)
+                if n not in said and not (f is not None and any(abs(abs(f) - s) < 0.005 for s in said_floats)):
+                    missing.append(n)
+        if re.match(r"(?is)\s*(update|delete)\s", sql):
+            # In a change, the rest only PICKS entries (WHERE amount IN (900, 700)): whatever it picks is read
+            # back in full and needs a yes, so a figure from the rider's book there is safe.
+            return missing
         for n in numbers_in(_SQL_STRUCTURE.sub(" ", sql)):
             f = _as_float(n)
             if f is None or abs(f) <= SQL_SMALL_NUMBER or n in said or any(abs(abs(f) - s) < 0.005 for s in said_floats):
@@ -413,12 +435,55 @@ def build_context(ctx: Context, pending: dict | None, turns: list[dict], target:
         if pending.get("awaiting") == "type":
             lines.append("The assistant has just asked whether that was income or an expense. If the rider answers, "
                          "call log_entries again with the same amount and the type they gave.")
-    for t in turns[-4:]:
+    if turns:
+        lines.append(f"The conversation so far (the last {HISTORY_MINUTES} minutes, oldest first). The new message "
+                     "may follow up on any of it, even with an unrelated exchange in between: a short message like "
+                     "\"aur Zomato se?\" or \"uske liye kya chahiye\" means the same kind of question about the "
+                     "new thing. A new topic stands on its own.")
+    for t in turns[-HISTORY_TURNS:]:
+        ago = _minutes_ago(t.get("created_at"), ctx.now)
+        when = f" ({ago} min ago)" if ago is not None else ""
         if t.get("normalized_text"):
-            lines.append(f"Earlier - rider: {t['normalized_text']}")
+            lines.append(f"Earlier{when} - rider: {t['normalized_text']}")
         if t.get("reply_english"):
-            lines.append(f"Earlier - assistant: {t['reply_english']}")
+            lines.append(f"Earlier - assistant ({t.get('intent') or 'reply'}): {t['reply_english']}")
+        sql = _query_of(t)
+        if sql:
+            lines.append(f"  (that answer came from the ask_data query: {sql})")
     return "\n".join(lines)
+
+
+HISTORY_TURNS = 6          # exchanges of every kind the model reads a new message with
+HISTORY_MINUTES = 30       # older than this is a new conversation
+
+
+def _minutes_ago(created_at, now) -> int | None:
+    """created_at is UTC: text 'YYYY-MM-DD HH:MM:SS' in SQLite, a datetime in Postgres."""
+    try:
+        at = created_at if isinstance(created_at, datetime) else datetime.fromisoformat(str(created_at))
+    except (TypeError, ValueError):
+        return None
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return max(0, round((now - at).total_seconds() / 60))
+
+
+def _query_of(turn: dict) -> str:
+    """The SELECT behind an earlier ask_data answer, so "aur Zomato se?" can change one condition of it."""
+    if turn.get("intent") != "ask_data" or not turn.get("actions_json"):
+        return ""
+    try:
+        actions = json.loads(turn["actions_json"])
+    except (TypeError, ValueError):
+        return ""
+    sql = [a.get("args", {}).get("sql") for a in actions if isinstance(a, dict) and a.get("name") == "ask_data"]
+    return str(sql[-1])[:600] if sql and sql[-1] else ""
+
+
+# A message with an amount or one of these words is almost always about the rider's money: when the model calls
+# no action for it, it is asked once more (live eval: "kal ka hisaab" and "Swiggy se 600 aaye" got help text).
+_MONEY_WORDS = re.compile(r"(?i)\b(hisaab|hisab|kamai|kamaya|kamaye|kharch\w*|munafa|profit|income|earn\w*|spent|"
+                          r"expenses?|summary|target)\b|हिसाब|कमाई|कमाया|खर्च|मुनाफा")
 
 
 # ------------------------------------------------------------------ the two model calls
@@ -451,9 +516,16 @@ class Understander:
         except Exception as exc:               # a provider failing must never break the conversation
             log.warning("understanding failed: %s: %s", type(exc).__name__, exc)
             return None
+        if not calls and (re.search(r"\d", text) or _MONEY_WORDS.search(text)):
+            calls = self._retry_no_call(text, context)
+        if calls and calls[0][0] == "correct_entry" and self._other_entry(ctx, text, calls[0][1]):
+            calls = self._retry_other_entry(ctx, text, context)
         for name, args in calls:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
+                continue
+            if name == "correct_entry" and self._other_entry(ctx, text, args):
+                log.warning("dropped correct_entry: the rider named another entry")
                 continue
             missing = ungrounded_numbers(args, f"{text} {already_said} {self._book_numbers(ctx, name)}".strip())
             if missing:
@@ -472,6 +544,43 @@ class Understander:
         outcome = self.registry.execute("help", {}, ctx)
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
+
+    @staticmethod
+    def _other_entry(ctx: Context, text: str, args) -> str | None:
+        """An amount the rider said that is neither the last entry's nor the new one: they mean another entry.
+        Live eval: "yesterday's petrol was actually 300, not 250", with today's Rapido ₹1,000 entered last, was
+        read as correct_entry and the readback offered to turn the Rapido income into ₹300."""
+        if not isinstance(args, dict):
+            return None
+        last = tools.get_last_transaction(ctx.conn, ctx.user_id)
+        if not last:
+            return None
+        known = set(numbers_in([last["amount"], args.get("amount")]))
+        said = [n for n in numbers_in(normalize_digits(text)) if n not in known]
+        return said[0] if said else None
+
+    def _retry_other_entry(self, ctx: Context, text: str, context: str) -> list[tuple[str, dict]]:
+        last = tools.get_last_transaction(ctx.conn, ctx.user_id)
+        note = (f"\n\nNot correct_entry: that changes only the LAST entry ({replies.describe_tx(last, ctx.today)}), "
+                "and the rider means another, older entry. Use change_data to change the entry they named.")
+        try:
+            return self._call(text, context + note)
+        except Exception as exc:
+            log.warning("second try failed: %s: %s", type(exc).__name__, exc)
+            return []
+
+    def _retry_no_call(self, text: str, context: str) -> list[tuple[str, dict]]:
+        """Live eval: "Swiggy se 600 aaye" right after a target was set came back with no tool call, and the
+        rider heard help text instead of a confirmation. A message with an amount almost always means an
+        action, so it is asked once more; a second empty answer still goes to help."""
+        note = ("\n\nYour last answer called no action. This message is about the rider's money: call the action "
+                "it asks for (an amount earned or spent is log_entries, a day's or week's hisaab is query_summary); "
+                "call help only if no action fits at all.")
+        try:
+            return self._call(text, context + note)
+        except Exception as exc:
+            log.warning("second try failed: %s: %s", type(exc).__name__, exc)
+            return []
 
     @staticmethod
     def _book_numbers(ctx: Context, name: str) -> str:
@@ -568,6 +677,11 @@ def guess_language(text: str) -> str:
     return DEFAULT_LANGUAGE
 
 
+def _language_note(rider_message: str) -> str:
+    line = script.instruction(rider_message)
+    return f"\n\n{line}" if line else ""
+
+
 class Renderer:
     """Turns our English reply into the rider's language. Never raises: on any failure the English stands.
 
@@ -588,14 +702,17 @@ class Renderer:
     def render(self, english: str, rider_message: str) -> tuple[str, str, list[str]]:
         """Returns (reply, language_code, warnings).
 
-        Two guards: a rewording may not introduce a number our own sentence did not state, and may not drop one
-        it did as a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary). A dropped figure gets one more
-        try that names the figures to keep; then the English stands."""
+        Guards: a rewording may not introduce a number our own sentence did not state; may not drop one it did as
+        a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary); and must be in the
+        rider's script (a Tamil "yes" answered in Tamil words spelt in Roman letters cannot be read). A dropped
+        figure or a wrong script gets one more try that names what to fix; then the English stands."""
         self.last_raw = self.last_problem = ""
         ours = numbers_in(normalize_digits(english))
         # Only rupee figures must survive: examples in a help sentence ("Got 1400 from Swiggy") are not facts.
         money = numbers_in(" ".join(re.findall(r"₹\s?[\d,]+(?:\.\d+)?", normalize_digits(english))))
-        note = ""
+        language_line = script.instruction(rider_message)
+        note = f"\n\n{language_line}" if language_line else ""
+        problem, warning = "", ""
         for attempt in range(2):
             try:
                 self.last_raw = self.provider.complete(
@@ -604,6 +721,13 @@ class Renderer:
             except Exception as exc:
                 return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
             body, problem = parse_render(self.last_raw)
+            if body is None and problem == "no JSON object in the model's reply" and script.indian_script(rider_message):
+                # Live eval: a correct Telugu rewording came back as a plain sentence and the rider heard English.
+                # Only for an Indian-script rider (English is the worst fallback there); the script check below
+                # still applies, so a stray English remark is not taken for the reply.
+                plain = plain_reply(self.last_raw)
+                if plain:
+                    body = {"reply": plain, "language": guess_language(plain)}
             if body is None:
                 return self._fail(english, problem)
             reply = str(body["reply"]).strip()
@@ -614,13 +738,20 @@ class Renderer:
                 return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
                                   f"reply_numbers_invented: {', '.join(extra)}")
             dropped = [n for n in money if n not in said]
-            if not dropped:
+            wrong_script = script.mismatch(reply, rider_message)
+            if not dropped and not wrong_script:
                 return normalize_digits(reply), language, []
+            if dropped:
+                problem = f"the rewording left out numbers we stated: {', '.join(dropped)}"
+                warning = f"reply_numbers_dropped: {', '.join(dropped)}"
+                fix = f"Keep every figure of the English reply: {', '.join(dropped)} must be said too."
+            else:
+                problem, warning = f"the rewording is not in the rider's script: {wrong_script}", "reply_wrong_script"
+                fix = f"Your last reply was not in the rider's script. {language_line}"
             if attempt == 0:
-                log.warning("rewording dropped %s; asking once more", dropped)
-                note = f"\n\nKeep every figure of the English reply: {', '.join(dropped)} must be said too."
-        return self._fail(english, f"the rewording left out numbers we stated: {', '.join(dropped)}",
-                          f"reply_numbers_dropped: {', '.join(dropped)}")
+                log.warning("rewording problem: %s; asking once more", problem)
+                note = f"\n\n{language_line}\n{fix}" if language_line else f"\n\n{fix}"
+        return self._fail(english, problem, warning)
 
 
     def render_conversation(self, english: str, facts: dict, rider_message: str) -> tuple[str, str, list[str]]:
@@ -641,7 +772,8 @@ class Renderer:
         self.last_used = []
         try:
             self.last_raw = self.provider.complete(
-                system or SYSTEM_INSIGHT, f"The rider wrote: {rider_message}\n\nFacts: {json.dumps(facts, ensure_ascii=False)}") or ""
+                system or SYSTEM_INSIGHT, f"The rider wrote: {rider_message}\n\nFacts: {json.dumps(facts, ensure_ascii=False)}"
+                + _language_note(rider_message)) or ""
         except Exception as exc:
             return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
         body, problem = parse_render(self.last_raw)
@@ -658,6 +790,8 @@ class Renderer:
                 problem = f"the insight used numbers that are not in the facts: {', '.join(extra)}"
             elif len(reply) > max_chars:
                 problem = f"the insight is too long to speak ({len(reply)} characters)"
+            elif script.mismatch(reply, rider_message):
+                problem = f"the insight is not in the rider's script: {script.mismatch(reply, rider_message)}"
         if problem:
             log.warning("insight not used: %s | model said: %r", problem, self.last_raw[:300])
             out, language, warnings = self.render(english, rider_message)
@@ -679,7 +813,8 @@ class Renderer:
         try:
             self.last_raw = self.provider.complete(
                 SYSTEM_SUGGEST, f"The rider wrote: {rider_message}\n\n"
-                                f"Suggestions found: {json.dumps(facts, ensure_ascii=False)}") or ""
+                                f"Suggestions found: {json.dumps(facts, ensure_ascii=False)}"
+                + _language_note(rider_message)) or ""
         except Exception as exc:
             reply, language, warnings = self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
             return reply, language, warnings, default
@@ -697,6 +832,8 @@ class Renderer:
                     problem = f"the suggestion used numbers that are not in its facts: {', '.join(extra)}"
                 elif len(reply) > MAX_INSIGHT_CHARS:
                     problem = f"the suggestion is too long to speak ({len(reply)} characters)"
+                elif script.mismatch(reply, rider_message):
+                    problem = f"the suggestion is not in the rider's script: {script.mismatch(reply, rider_message)}"
         if problem:
             log.warning("suggestion not used: %s | model said: %r", problem, self.last_raw[:300])
             out, language, warnings = self.render(english, rider_message)
@@ -786,8 +923,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     if outcome is None:
         understander = understander or get_understander()
         if understander is not None:
-            context = build_context(ctx, pending, db.recent_turns(conn, user_id),
-                                    tools.get_target(conn, user_id, ctx.today))
+            turns = db.recent_turns(conn, user_id, HISTORY_TURNS, HISTORY_MINUTES)
+            context = build_context(ctx, pending, turns, tools.get_target(conn, user_id, ctx.today))
             already_said = " ".join(f"{e.get('amount'):g}" for e in (pending or {}).get("entries", [])
                                     if isinstance(e.get("amount"), (int, float)))
             outcome = understander.understand(ctx, normalized, context, already_said)
@@ -814,6 +951,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     # After a save the model also chooses which computed fact to tell the rider; it still states no figure of its own.
     reply_user, language = outcome.reply, DEFAULT_LANGUAGE
     renderer = renderer or get_renderer()
+    if renderer is not None:
+        rider_message = _with_earlier_message(conn, user_id, rider_message)
     if knowledge is not None and knowledge.answered:
         reply_user, language = normalize_digits(knowledge.reply), knowledge.language
     elif outcome.facts_for == "suggestion" and outcome.choices:
@@ -844,20 +983,31 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
                        knowledge.sources if knowledge is not None and knowledge.answered else [])
 
 
-KNOWLEDGE_HISTORY_TURNS = 2
-KNOWLEDGE_HISTORY_MINUTES = 10
+KNOWLEDGE_HISTORY_TURNS = 6
+KNOWLEDGE_HISTORY_MINUTES = 15
+
+
+def _with_earlier_message(conn, user_id: str, rider_message: str) -> str:
+    """A one- or two-word message ("yes", "haan", "சரி") does not show the rider's language; their message
+    before it does. Live eval: an English rider's "yes" was answered "Save ho gaya..." in Hinglish."""
+    if len(rider_message.split()) > 2:
+        return rider_message
+    earlier = db.recent_turns(conn, user_id, 1, HISTORY_MINUTES)
+    if not earlier or not earlier[-1].get("normalized_text"):
+        return rider_message
+    return f"{rider_message} (earlier: {earlier[-1]['normalized_text']})"
 
 
 def knowledge_history(conn, user_id: str) -> list[dict]:
-    """The general questions just before this message (oldest first), when the last exchange was one: this
-    message may be a follow-up to them. Empty otherwise, so a new topic costs no extra model call."""
+    """The recent conversation (oldest first, every kind of exchange) when it holds a general question: this
+    message may follow up on it, even after a money entry in between ("e-Shram kya hai" - "aaj 600 aaye" -
+    "haan" - "uske liye kya chahiye"). Empty when no general question was asked lately, so a new topic in a
+    money conversation costs no extra model call."""
     turns = db.recent_exchanges(conn, user_id, KNOWLEDGE_HISTORY_TURNS, KNOWLEDGE_HISTORY_MINUTES)
-    run: list[dict] = []
-    for t in reversed(turns):                  # the trailing run of general ("help") exchanges
-        if t["intent"] != "help":
-            break
-        run.insert(0, {"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]})
-    return run
+    if not any(t["intent"] == "help" for t in turns):
+        return []
+    return [{"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]}
+            for t in turns]
 
 
 def answer_from_knowledge(question: str, history: list[dict] | None = None, region: str | None = None):

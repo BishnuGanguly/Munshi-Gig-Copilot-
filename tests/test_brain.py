@@ -2,6 +2,7 @@
 The tests pin down what the code does with whatever a model returns - including output that invents numbers.
 Vendor wire formats are tested separately (tests/test_llm_*.py)."""
 import base64
+import json
 from datetime import datetime
 
 import pytest
@@ -151,7 +152,7 @@ def test_render_cannot_invent_a_number():
 
 def test_render_may_keep_our_numbers():
     rend, _ = renderer_for("hi-IN", "सेव हो गया। आज का मुनाफ़ा ₹350 है।")
-    reply, lang, warnings = rend.render("Saved. Today's profit is ₹350.", "250 ka petrol")
+    reply, lang, warnings = rend.render("Saved. Today's profit is ₹350.", "250 का पेट्रोल")
     assert reply == "सेव हो गया। आज का मुनाफ़ा ₹350 है।" and lang == "hi-IN" and warnings == []
 
 
@@ -426,3 +427,76 @@ def test_a_model_that_copies_an_example_number_is_caught_by_the_guard():
     r = Renderer(FakeProvider(text=rendering("hi-Latn", "Save ho gaya. Aaj ka munafa ₹480 hai.")))
     reply, lang, warnings = r.render("Saved. Today's profit is ₹1,150.", "kitna hua")
     assert reply == "Saved. Today's profit is ₹1,150." and warnings[0].startswith("reply_numbers_invented")
+
+
+def test_a_plain_sentence_in_the_riders_indian_script_is_used():
+    """Live eval: "Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?" came without JSON and the Telugu rider heard English."""
+    reply, lang, warnings = Renderer(FakeProvider(text="Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?")).render(
+        "Please confirm: income ₹800 from Swiggy. Is that correct?", "ఈరోజు స్విగ్గీ నుండి 800 రూపాయలు వచ్చాయి")
+    assert reply == "Swiggy నుండి ₹800 ఆదాయం. సరైనదేనా?" and lang == "te-IN" and warnings == []
+
+
+def test_a_hinglish_rider_is_not_answered_in_devanagari():
+    """Live eval: a Hinglish follow-up after a Tamil question was answered in Devanagari Hindi."""
+    fixed = json.dumps({"language": "hi-Latn", "reply": "16 se 59 saal tak."})
+    p = FakeProvider(texts=[json.dumps({"language": "hi-IN", "reply": "16 से 59 साल तक।"}), fixed])
+    reply, _, warnings = Renderer(p).render("16 to 59 years.", "isme kitne saal tak register kar sakte hain")
+    assert reply == "16 se 59 saal tak." and warnings == []
+    assert "reply in Roman letters too" in p.completes[1]["user"]
+
+
+def test_a_message_with_an_amount_and_no_action_chosen_is_asked_once_more(chat):
+    """Live eval: "Swiggy se 600 aaye" came back with no tool call and the rider heard help text."""
+    provider = FakeProvider(turns=[[], [("log_entries", {"entries": [
+        {"type": "income", "amount": 600, "category": "earnings", "platform": "Swiggy"}]})]])
+    out = chat("Swiggy se 600 aaye", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "log" and "no_action_chosen" not in out.warnings
+    asks = [r for r in provider.requests if r["kind"] == "choose"]
+    assert len(asks) == 2 and "called no action" in asks[1]["user"]
+
+
+def test_a_message_without_an_amount_is_not_asked_again(chat):
+    provider = FakeProvider(turns=[[]])
+    out = chat("kuch bhi", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "no_action_chosen" in out.warnings
+    assert len([r for r in provider.requests if r["kind"] == "choose"]) == 1
+
+
+def test_a_correction_that_names_another_entry_is_not_put_on_the_last_one(chat):
+    """Live eval: "yesterday's petrol was actually 300, not 250" with today's Rapido ₹1,000 last was read as
+    correct_entry, and the readback offered to make the Rapido income ₹300. It is asked again as change_data."""
+    tools.add_transaction(chat.conn, "u", "expense", 250, "fuel", None, "2026-11-24")
+    tools.add_transaction(chat.conn, "u", "income", 1000, "earnings", "Rapido", "2026-11-25")
+    sql = "UPDATE transactions SET amount = 300 WHERE category = 'fuel' AND amount = 250"
+    provider = FakeProvider(turns=[[("correct_entry", {"amount": 300})],
+                                   [("change_data", {"request": "petrol 300 not 250", "sql": sql})]])
+    out = chat("yesterday's petrol was actually 300, not 250", understander=Understander(REGISTRY, provider),
+               renderer=None)
+    assert out.outcome.intent == "change" and "Rapido" not in out.outcome.reply
+    asks = [r for r in provider.requests if r["kind"] == "choose"]
+    assert len(asks) == 2 and "Not correct_entry" in asks[1]["user"]
+
+
+def test_a_correction_of_the_last_entry_is_kept(chat):
+    tools.add_transaction(chat.conn, "u", "expense", 250, "fuel", None, "2026-11-25")
+    provider = FakeProvider(turns=[[("correct_entry", {"amount": 300})]])
+    out = chat("nahi, 250 nahi 300 tha", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "correct" and len([r for r in provider.requests if r["kind"] == "choose"]) == 1
+
+
+def test_a_one_word_yes_is_answered_in_the_language_of_the_message_before_it(chat):
+    """Live eval: an English rider's "yes" was answered in Hinglish."""
+    db.log_message(chat.conn, "u", transcript="got 1000 from Rapido today", normalized_text="got 1000 from Rapido today",
+                   reply_english="Please confirm", intent="log")
+    provider = FakeProvider(turns=[[]], text=rendering("en-IN", "OK."))
+    chat("yes", understander=Understander(REGISTRY, provider), renderer=Renderer(provider))
+    asked = [r for r in provider.requests if r["kind"] == "complete"][-1]["user"]
+    assert "got 1000 from Rapido today" in asked and "plain English" in asked
+
+
+def test_a_money_question_with_no_action_chosen_is_asked_once_more(chat):
+    """Live eval: "kal ka hisaab" came back with no tool call."""
+    provider = FakeProvider(turns=[[], [("query_summary", {"period": "yesterday"})]])
+    out = chat("kal ka hisaab", understander=Understander(REGISTRY, provider), renderer=None)
+    assert len([r for r in provider.requests if r["kind"] == "choose"]) == 2
+    assert "no_action_chosen" not in out.warnings

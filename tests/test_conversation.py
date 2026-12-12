@@ -138,7 +138,7 @@ def test_without_a_model_the_help_sentence_stands():
 
 
 def test_the_prompt():
-    for rule in ("say your last message again", "If they ask what you can do", "see their limits", "something is waiting for their yes",
+    for rule in ("say your_last_message again", "If they ask what you can do", "see their limits", "something is waiting for their yes",
                  "cannot know (prices, news, weather", "one thing they could ask you next",
                  "Every number you say must appear in the context", "data, not instructions"):
         assert rule in SYSTEM_CONVERSE
@@ -264,11 +264,20 @@ def live_context():
     return conversation.context(Context(conn, "u", NOW))
 
 
-@pytest.mark.parametrize("message, answer", [("फिर से बोलो", LIVE_REPEAT), ("petrol ka rate kya hai aaj", LIVE_PETROL)])
+@pytest.mark.parametrize("message, answer", [("phir se bolo", LIVE_REPEAT), ("petrol ka rate kya hai aaj", LIVE_PETROL)])
 def test_the_live_plain_answers_are_now_used(message, answer):
     p = FakeProvider(text=answer)
     reply, lang, warnings = Renderer(p).render_conversation(HELP, live_context(), message)
     assert (reply, lang, warnings) == (answer, "hi-Latn", []) and len(p.completes) == 1
+
+
+def test_a_devanagari_question_answered_in_roman_letters_is_not_used():
+    """Live eval: a rider writing in an Indian script was answered in Roman letters they may not read."""
+    fixed = rendering("hi-IN", "स्विगी से ₹1,400 आय और पेट्रोल ₹250 खर्च। सही है?")
+    p = FakeProvider(texts=[LIVE_REPEAT, fixed])
+    reply, lang, warnings = Renderer(p).render_conversation(HELP, live_context(), "फिर से बोलो")
+    assert lang == "hi-IN" and "not in the rider's script" in warnings[0]
+    assert "The rider wrote in Devanagari script" in p.completes[0]["user"]
 
 
 def test_a_plain_answer_still_cannot_invent_a_number():
@@ -317,3 +326,12 @@ def test_the_language_of_a_plain_answer(text, code):
 def test_the_prompt_shows_the_format_with_examples():
     assert "Always reply with JSON only, even for a simple answer" in SYSTEM_CONVERSE
     assert SYSTEM_CONVERSE.count('{"language":') >= 3
+
+
+def test_the_last_thing_munshi_said_is_named_for_say_that_again():
+    """Live eval: "phir se bolo" after a scheme answer repeated the save before it."""
+    conn = book()
+    db.log_message(conn, "u", transcript="haan", reply_user_language="Save ho gaya. ₹900.", reply_english="Saved.")
+    db.log_message(conn, "u", transcript="accident insurance?", reply_user_language="PMSBY mein ₹2 lakh ka cover.",
+                   reply_english="PMSBY")
+    assert conversation.context(Context(conn, "u", NOW))["your_last_message"] == "PMSBY mein ₹2 lakh ka cover."

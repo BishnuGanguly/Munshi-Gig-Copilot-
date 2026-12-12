@@ -1,0 +1,27 @@
+# Lists the chat models Sarvam serves and sends each candidate one tool call (scripts/probe_models.py).
+name: Model probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "model ids to try (space-separated); empty = every deepseek model listed"
+        default: ""
+  push:
+    paths:
+      - "scripts/probe_models.py"
+      - ".github/workflows/model-probe.yml"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install httpx==0.28.1
+      - run: python scripts/probe_models.py ${{ inputs.models || 'deepseekv4.1-flash-1017 deepseek-v4.1-flash-1017 deepseek-v4.1-flash sarvam-105b' }}

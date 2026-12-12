@@ -1,0 +1,127 @@
+# A separate trial of a DeepSeek model as Munshi's brain, on the same judge-style checks as the live eval, without
+# touching the Space (which stays on sarvam-105b). In-memory books only.
+#   1. preflight: one tool call to the model. If the provider does not serve it, stop here with the provider's
+#      own error: no suite is run and nothing more is billed.
+#   2. every language first (the main risk: replies in the rider's language and script), then threads, changes,
+#      robustness, places, core and the routing set.
+# Where the model is served:
+#   provider=sarvam  Sarvam's endpoint (api.sarvam.ai) with the SARVAM_API_KEY secret
+#   provider=openai  any OpenAI-compatible API (e.g. https://api.deepseek.com/v1) with a BRAIN_API_KEY secret
+name: DeepSeek eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "sarvam (Sarvam's endpoint) or openai (another OpenAI-compatible host, needs BRAIN_API_KEY)"
+        default: sarvam
+      model:
+        description: "the model id exactly as the provider names it"
+        default: deepseekv4.1-flash-1017
+      base_url:
+        description: "with provider=openai: the API's base URL"
+        default: ""
+  push:
+    paths:
+      - ".github/workflows/deepseek-eval.yml"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BRAIN: ${{ inputs.provider || 'sarvam' }}
+      BRAIN_MODEL: ${{ inputs.model || 'deepseekv4.1-flash-1017' }}
+      BRAIN_BASE_URL: ${{ inputs.base_url }}
+      BRAIN_API_KEY: ${{ secrets.BRAIN_API_KEY }}
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+      STT_PROVIDER: mock
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Preflight (is the model served, and does it call a tool?)
+        run: |
+          echo "::notice::trying $BRAIN model $BRAIN_MODEL ${BRAIN_BASE_URL}"
+          uv run python - <<'EOF'
+          import sys, time
+          from app.core.actions import REGISTRY
+          from app.llm import get_provider
+          p = get_provider()
+          t = time.time()
+          try:
+              calls = p.choose_actions("Pick the action for the rider's message.", REGISTRY.tool_definitions(),
+                                       "The rider says: aaj Swiggy se 1400 aaye")
+          except Exception as exc:
+              print(f"::error title=Model not usable::{type(exc).__name__}: {str(exc)[:700]}")
+              sys.exit(1)
+          print(f"{time.time() - t:.1f}s:", [(c.name, c.args) for c in calls])
+          if not calls:
+              print("::error title=No tool call::the model answered without choosing an action")
+              sys.exit(1)
+          EOF
+      - name: Every language, and threads
+        id: languages
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/languages.json --verbose --json languages.json
+      - name: Changes to older or several entries
+        id: changes
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/changes.json --verbose --json changes.json
+      - name: Robustness
+        id: robust
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/robustness.json --verbose --json robustness.json
+      - name: Places
+        id: places
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/places.json --verbose --json places.json
+      - name: Core conversations
+        id: core
+        continue-on-error: true
+        run: uv run python scripts/converse.py --verbose --json core.json
+      - name: Routing set
+        id: routing
+        continue-on-error: true
+        run: uv run python scripts/evaluate.py --json routing.json
+      - name: Summary
+        if: always()
+        run: |
+          uv run python - <<'EOF'
+          import json, os
+          from pathlib import Path
+          lines = [f"## DeepSeek eval: {os.environ['BRAIN']} {os.environ['BRAIN_MODEL']}", ""]
+          for name in ("languages", "changes", "robustness", "places", "core"):
+              p = Path(f"{name}.json")
+              if not p.exists():
+                  lines.append(f"- {name}: not run"); continue
+              res = json.loads(p.read_text())["results"]
+              ok = sum(1 for r in res if r["failed_checks"] == 0)
+              secs = [t["seconds"] for r in res for t in r["turns"] if "seconds" in t]
+              avg = f", {sum(secs) / len(secs):.1f}s a turn" if secs else ""
+              lines.append(f"- **{name}**: {ok}/{len(res)} conversations passed{avg}")
+              for r in res:
+                  if r["failed_checks"]:
+                      bad = [f"turn {t['turn']} {c['what']}: {c['detail']}" for t in r["turns"]
+                             for c in t.get("checks", []) if not c["ok"]] or [t.get("crash") for t in r["turns"] if t.get("crash")]
+                      lines.append(f"  - FAIL {r['name']}: " + "; ".join(map(str, bad))[:400])
+          p = Path("routing.json")
+          if p.exists():
+              rep = json.loads(p.read_text())
+              acc = rep.get("clean_amount_accuracy")
+              lines.append(f"- **routing**: clean amount accuracy {acc if acc is None else round(acc * 100, 1)}%, "
+                           f"{len(rep.get('failures', []))} failing cases")
+          text = "\n".join(lines)
+          print(text)
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(text)
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deepseek-eval
+          path: "*.json"

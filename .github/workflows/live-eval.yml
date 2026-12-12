@@ -1,6 +1,8 @@
 # Judge-style checks with the real model (Sarvam), on in-memory books: nothing touches the Space's database.
 #   1. robustness: loss days, and free questions about the rider's own records checked against SQL ground truth
 #   1b. places: place questions and choices with the rider's own condition (second-best area, nearest...)
+#   1c. languages: every language Munshi speaks (reply in the same script) and threads across topics
+#   1d. changes: model-written changes to older or several entries, read back and confirmed
 #   2. the core conversations (log, confirm, correct, summaries, suggestions...)
 #   3. the labelled routing set (scripts/evaluate.py): amounts, types, categories, platforms, intents
 # Runs on a push whose commit message contains [live-eval] (any branch), and by hand from the Actions tab.
@@ -61,6 +63,14 @@ jobs:
         id: places
         continue-on-error: true
         run: uv run python scripts/converse.py --file tests/conversations/places.json --repeat 2 --verbose --json places.json
+      - name: Every language, and conversation threads (history across topics)
+        id: languages
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/languages.json --verbose --json languages.json
+      - name: Changes to older or several entries (change_data)
+        id: changes
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/changes.json --repeat 2 --verbose --json changes.json
       - name: Core conversations
         id: core
         continue-on-error: true
@@ -76,13 +86,15 @@ jobs:
           import json, os
           from pathlib import Path
           lines = ["## Live eval", ""]
-          for name in ("robustness", "places", "core"):
+          for name in ("robustness", "places", "languages", "changes", "core"):
               p = Path(f"{name}.json")
               if not p.exists():
                   lines.append(f"- {name}: no report"); continue
               res = json.loads(p.read_text())["results"]
               ok = sum(1 for r in res if r["failed_checks"] == 0)
-              lines.append(f"- **{name}**: {ok}/{len(res)} conversations passed")
+              secs = [t["seconds"] for r in res for t in r["turns"] if "seconds" in t]
+              avg = f", {sum(secs) / len(secs):.1f}s a turn" if secs else ""
+              lines.append(f"- **{name}**: {ok}/{len(res)} conversations passed{avg}")
               for r in res:
                   if r["failed_checks"]:
                       bad = [f"turn {t['turn']} {c['what']}: {c['detail']}" for t in r["turns"]
@@ -109,5 +121,5 @@ jobs:
       - name: Result
         if: always()
         run: |
-          echo "robustness=${{ steps.robust.outcome }} places=${{ steps.places.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
-          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.places.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]
+          echo "robustness=${{ steps.robust.outcome }} places=${{ steps.places.outcome }} languages=${{ steps.languages.outcome }} changes=${{ steps.changes.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
+          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.places.outcome }}" = "success" ] && [ "${{ steps.languages.outcome }}" = "success" ] && [ "${{ steps.changes.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]

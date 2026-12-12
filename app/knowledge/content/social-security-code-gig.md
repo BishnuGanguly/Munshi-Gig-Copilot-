@@ -4,8 +4,9 @@ title: Gig workers under the Code on Social Security, 2020
 status: published
 source_name: Ministry of Labour and Employment (PIB)
 source_url: https://pib.gov.in/PressReleasePage.aspx?PRID=2200767
-checked_on: 2026-12-07
-review_by: 2027-03-07
+source_terms: [four labour codes implemented, 1-2% of their annual turnover, capped at 5%, e-Shram]
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [law, social-security]
 questions:
   - What does the new labour code say about gig workers?
@@ -15,7 +16,7 @@ questions:
   - aggregator contribution for gig workers
 ---
 ## The law
-The Code on Social Security, 2020 came into force across India on 21 November 2025, together with the other three labour codes. It recognises gig workers and platform workers in national law for the first time.
+The Code on Social Security, 2020 is one of the four labour codes now in force across India (PIB, December 2025). It recognises gig workers and platform workers in national law for the first time.
 
 ## What platforms must pay
 Aggregators (the app companies) must contribute between 1% and 2% of their annual turnover towards social security for gig and platform workers, capped at 5% of the amount they pay to these workers. The money goes into a fund for welfare schemes. It is not a personal savings account for each rider.

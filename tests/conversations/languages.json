@@ -1,0 +1,704 @@
+{
+ "note": "Every language Munshi speaks, and conversation threads: each language logs, confirms, asks about the day and asks a scheme question, and the reply must be in that language's script. Threads check that history carries a topic across a money turn or an off-topic question, and that the language follows the rider.",
+ "conversations": [
+  {
+   "name": "language: Hindi (Devanagari) - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "आज स्विगी से 800 रुपये मिले",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "हाँ",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "आज मैंने कितना कमाया?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "ई-श्रम कार्ड कैसे बनवाएं?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Deva",
+      "reply_contains": [
+       [
+        "ई-श्रम",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Tamil - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "இன்று ஸ்விக்கியில் இருந்து 800 ரூபாய் கிடைத்தது",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Taml"
+     }
+    },
+    {
+     "say": "ஆமாம்",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Taml"
+     }
+    },
+    {
+     "say": "இன்று நான் எவ்வளவு சம்பாதித்தேன்?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Taml"
+     }
+    },
+    {
+     "say": "இ-ஷ்ரம் அட்டை எப்படி பெறுவது?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Taml",
+      "reply_contains": [
+       [
+        "ஷ்ரம்",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Telugu - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "ఈరోజు స్విగ్గీ నుండి 800 రూపాయలు వచ్చాయి",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Telu"
+     }
+    },
+    {
+     "say": "అవును",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Telu"
+     }
+    },
+    {
+     "say": "ఈరోజు నేను ఎంత సంపాదించాను?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Telu"
+     }
+    },
+    {
+     "say": "ఈ-శ్రమ్ కార్డు ఎలా పొందాలి?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Telu",
+      "reply_contains": [
+       [
+        "శ్రమ్",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Kannada - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "ಇಂದು ಸ್ವಿಗ್ಗಿಯಿಂದ 800 ರೂಪಾಯಿ ಬಂತು",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Knda"
+     }
+    },
+    {
+     "say": "ಹೌದು",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Knda"
+     }
+    },
+    {
+     "say": "ಇಂದು ನಾನು ಎಷ್ಟು ಗಳಿಸಿದೆ?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Knda"
+     }
+    },
+    {
+     "say": "ಇ-ಶ್ರಮ್ ಕಾರ್ಡ್ ಹೇಗೆ ಪಡೆಯುವುದು?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Knda",
+      "reply_contains": [
+       [
+        "ಶ್ರಮ್",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Bengali - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "আজ সুইগি থেকে 800 টাকা পেলাম",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Beng"
+     }
+    },
+    {
+     "say": "হ্যাঁ",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Beng"
+     }
+    },
+    {
+     "say": "আজ আমি কত আয় করলাম?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Beng"
+     }
+    },
+    {
+     "say": "ই-শ্রম কার্ড কীভাবে পাব?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Beng",
+      "reply_contains": [
+       [
+        "শ্রম",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Marathi - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "आज स्विगीकडून 800 रुपये मिळाले",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "हो",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "आज मी किती कमावले?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Deva"
+     }
+    },
+    {
+     "say": "ई-श्रम कार्ड कसे काढायचे?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Deva",
+      "reply_contains": [
+       [
+        "श्रम",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Gujarati - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "આજે સ્વિગીમાંથી 800 રૂપિયા મળ્યા",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Gujr"
+     }
+    },
+    {
+     "say": "હા",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Gujr"
+     }
+    },
+    {
+     "say": "આજે મેં કેટલું કમાયું?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Gujr"
+     }
+    },
+    {
+     "say": "ઈ-શ્રમ કાર્ડ કેવી રીતે બનાવવું?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Gujr",
+      "reply_contains": [
+       [
+        "શ્રમ",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Malayalam - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "ഇന്ന് സ്വിഗ്ഗിയിൽ നിന്ന് 800 രൂപ കിട്ടി",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Mlym"
+     }
+    },
+    {
+     "say": "അതെ",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Mlym"
+     }
+    },
+    {
+     "say": "ഇന്ന് ഞാൻ എത്ര സമ്പാദിച്ചു?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Mlym"
+     }
+    },
+    {
+     "say": "ഇ-ശ്രം കാർഡ് എങ്ങനെ എടുക്കാം?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Mlym",
+      "reply_contains": [
+       [
+        "ശ്രം",
+        "ശ്രമ",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Punjabi - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "ਅੱਜ ਸਵਿਗੀ ਤੋਂ 800 ਰੁਪਏ ਮਿਲੇ",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Guru"
+     }
+    },
+    {
+     "say": "ਹਾਂ",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Guru"
+     }
+    },
+    {
+     "say": "ਅੱਜ ਮੈਂ ਕਿੰਨਾ ਕਮਾਇਆ?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Guru"
+     }
+    },
+    {
+     "say": "ਈ-ਸ਼੍ਰਮ ਕਾਰਡ ਕਿਵੇਂ ਬਣਾਈਏ?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Guru",
+      "reply_contains": [
+       [
+        "ਸ਼੍ਰਮ",
+        "ਸ਼ਰਮ",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "language: Odia - log, confirm, ask, then a scheme question",
+   "turns": [
+    {
+     "say": "ଆଜି ସ୍ୱିଗିରୁ 800 ଟଙ୍କା ମିଳିଲା",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm",
+      "proposed": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Orya"
+     }
+    },
+    {
+     "say": "ହଁ",
+     "expect": {
+      "intent": "confirm",
+      "saved": [
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ],
+      "reply_script": "Orya"
+     }
+    },
+    {
+     "say": "ଆଜି ମୁଁ କେତେ ରୋଜଗାର କଲି?",
+     "expect": {
+      "reply_numbers": [
+       800
+      ],
+      "reply_script": "Orya"
+     }
+    },
+    {
+     "say": "ଇ-ଶ୍ରମ କାର୍ଡ କିପରି କରିବି?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Orya",
+      "reply_contains": [
+       [
+        "ଶ୍ରମ",
+        "e-Shram"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "thread: a scheme question, money in between, then a follow-up about the scheme (Hinglish)",
+   "turns": [
+    {
+     "say": "e-Shram card kya hota hai?",
+     "expect": {
+      "intent": "help",
+      "sources": true
+     }
+    },
+    {
+     "say": "aaj Zomato se 600 aaye",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "intent": "confirm",
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "achha, uske liye kaunse documents chahiye?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_contains": [
+       [
+        "Aadhaar",
+        "आधार"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "thread: an off-topic question in between, then a short follow-up on the money question (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "Indiranagar mein Swiggy se kul kitna kamaya?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_numbers_sql": [
+       [
+        "SELECT round(sum(amount)) FROM transactions WHERE user_id = :user AND type = 'income' AND platform = 'Swiggy' AND area = 'Indiranagar'"
+       ]
+      ]
+     }
+    },
+    {
+     "say": "kal cricket match kaun jeeta?",
+     "expect": {
+      "intent": "help",
+      "saved_count": 0
+     }
+    },
+    {
+     "say": "aur Zomato se wahan?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_numbers_sql": [
+       [
+        "SELECT round(sum(amount)) FROM transactions WHERE user_id = :user AND type = 'income' AND platform = 'Zomato' AND area = 'Indiranagar'"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "thread: Tamil question, Hinglish follow-up, the answer follows the new language",
+   "turns": [
+    {
+     "say": "இ-ஷ்ரம் அட்டை எப்படி பெறுவது?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_script": "Taml"
+     }
+    },
+    {
+     "say": "isme kitni umar se register kar sakte hain?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_numbers": [
+       16
+      ],
+      "reply_script": "Latn"
+     }
+    }
+   ]
+  },
+  {
+   "name": "thread: say that again after a scheme answer repeats it, not the money",
+   "turns": [
+    {
+     "say": "aaj Uber se 900 mile",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "accident insurance sasta kaun sa hai?",
+     "expect": {
+      "intent": "help",
+      "sources": true,
+      "reply_contains": [
+       [
+        "PMSBY",
+        "Suraksha",
+        "सुरक्षा"
+       ]
+      ]
+     }
+    },
+    {
+     "say": "phir se bolo",
+     "expect": {
+      "intent": "help",
+      "reply_contains": [
+       [
+        "PMSBY",
+        "Suraksha",
+        "सुरक्षा"
+       ]
+      ],
+      "forbidden_numbers": [
+       900
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

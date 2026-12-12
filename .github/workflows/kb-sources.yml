@@ -1,0 +1,42 @@
+# Checks each knowledge article against its live source page (scripts/kb_sources.py): the page still loads and
+# still states the facts the article relies on (its source_terms). Runs when the articles or the checker change,
+# on the 1st of each month (sources change without telling us), and by hand. No secrets needed.
+name: KB sources
+
+on:
+  workflow_dispatch:
+    inputs:
+      show:
+        description: "ARTICLE_ID:WORD pairs (space-separated): print the source page around each WORD"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 3 1 * *"
+  push:
+    paths:
+      - "app/knowledge/content/**"
+      - "scripts/kb_sources.py"
+      - ".github/workflows/kb-sources.yml"
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Check the sources
+        env:
+          SHOW: ${{ github.event.inputs.show }}
+        run: |
+          set -o pipefail
+          uv run --with pypdf==5.1.0 python scripts/kb_sources.py --json sources.json \
+            --show $SHOW | tee sources.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Knowledge sources"; echo '```'; cat sources.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

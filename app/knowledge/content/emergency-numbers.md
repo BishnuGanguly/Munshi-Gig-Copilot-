@@ -2,10 +2,11 @@
 id: emergency-numbers
 title: Emergency numbers
 status: published
-source_name: Government of India emergency services
-source_url: https://112.gov.in
-checked_on: 2026-12-07
-review_by: 2027-03-07
+source_name: Ministry of Home Affairs, Emergency Response Support System (PIB)
+source_url: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2116557
+source_terms: [112, 108, ambulance]
+checked_on: 2026-12-12
+review_by: 2027-03-12
 tags: [safety, emergency]
 questions:
   - What is the emergency number?

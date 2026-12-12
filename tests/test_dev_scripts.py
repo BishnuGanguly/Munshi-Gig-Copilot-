@@ -58,7 +58,9 @@ class ScriptedModel:
         if "The assistant's English reply:" not in user:
             return ""
         rider = user.split("The rider wrote: ", 1)[1].split("\n\nThe assistant's English reply:")[0]
-        english = user.split("The assistant's English reply:", 1)[1].strip()
+        english = user.split("The assistant's English reply:", 1)[1].split("\n\n")[0].strip()
+        if brain.script.indian_script(rider):       # a good model writes in the rider's script
+            english = f"ठीक है। {english}"
         return json.dumps({"language": brain.guess_language(rider), "reply": english})
 
 

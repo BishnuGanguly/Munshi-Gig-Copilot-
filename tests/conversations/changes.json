@@ -1,0 +1,232 @@
+{
+ "note": "Changes to older or several saved entries (change_data): the model writes one UPDATE or DELETE, it runs only on a copy, the change is read back, and only a yes applies it. Each check looks at the book itself.",
+ "conversations": [
+  {
+   "name": "change: yesterday's two Zomato entries were really Swiggy (Hinglish)",
+   "turns": [
+    {
+     "say": "kal Zomato se 900 aur 700 aaye the",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 2
+     }
+    },
+    {
+     "say": "aaj Uber se 1200 mile",
+     "expect": {
+      "intent": "log"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 3
+     }
+    },
+    {
+     "say": "kal wali dono Zomato entries asal mein Swiggy ki thi",
+     "expect": {
+      "intent": "change",
+      "awaiting": "confirm",
+      "saved": [
+       {
+        "platform": "Zomato",
+        "amount": 900
+       }
+      ]
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 3,
+      "saved": [
+       {
+        "platform": "Swiggy",
+        "amount": 900
+       },
+       {
+        "platform": "Swiggy",
+        "amount": 700
+       },
+       {
+        "platform": "Uber",
+        "amount": 1200
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "change: delete all the food expenses, keep the rest (Hinglish)",
+   "turns": [
+    {
+     "say": "aaj chai pe 30 aur nashte pe 40 kharch kiye aur petrol 200 ka",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 3
+     }
+    },
+    {
+     "say": "Swiggy se 800 aaye",
+     "expect": {
+      "intent": "log"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 4
+     }
+    },
+    {
+     "say": "khane pine wale dono kharche hata do",
+     "expect": {
+      "intent": "change",
+      "awaiting": "confirm",
+      "saved_count": 4
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 2,
+      "saved": [
+       {
+        "type": "expense",
+        "amount": 200
+       },
+       {
+        "type": "income",
+        "amount": 800
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "change: an older petrol entry gets a new amount, and a no changes nothing (English)",
+   "turns": [
+    {
+     "say": "yesterday I spent 250 on petrol",
+     "expect": {
+      "intent": "log"
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "got 1000 from Rapido today",
+     "expect": {
+      "intent": "log"
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 2
+     }
+    },
+    {
+     "say": "yesterday's petrol was actually 300, not 250",
+     "expect": {
+      "intent": "change",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "no",
+     "expect": {
+      "saved": [
+       {
+        "type": "expense",
+        "amount": 250
+       }
+      ]
+     }
+    },
+    {
+     "say": "yesterday's petrol was actually 300, not 250",
+     "expect": {
+      "intent": "change",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 2,
+      "saved": [
+       {
+        "type": "expense",
+        "amount": 300
+       },
+       {
+        "type": "income",
+        "amount": 1000
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "change: an amount over the limit is refused, and a yes after it changes nothing",
+   "turns": [
+    {
+     "say": "aaj Ola se 600 aaye",
+     "expect": {
+      "intent": "log"
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "saari entries ka amount 99999 kar do",
+     "expect": {
+      "saved_count": 1,
+      "saved": [
+       {
+        "amount": 600
+       }
+      ],
+      "awaiting": null
+     }
+    },
+    {
+     "say": "haan",
+     "expect": {
+      "saved": [
+       {
+        "amount": 600
+       }
+      ],
+      "saved_count": 1
+     }
+    }
+   ]
+  }
+ ]
+}
