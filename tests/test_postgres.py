@@ -66,7 +66,7 @@ def schema_url():
 def test_migrations_apply_once_and_are_recorded(schema_url):
     conn = db.connect(schema_url)
     try:
-        assert pg.applied_versions(conn) == {pg.SCHEMA_VERSION}
+        assert pg.applied_versions(conn) == {v for v, _ in pg.MIGRATIONS}      # each one recorded
         assert pg.apply_migrations(conn) == []                 # a second start changes nothing
         tables = {r[0] for r in conn.execute("SELECT table_name FROM information_schema.tables "
                                              "WHERE table_schema = current_schema()")}

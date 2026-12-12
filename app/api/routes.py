@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, Response, Upl
 from fastapi.responses import HTMLResponse
 
 from app import pipeline
-from app.core import db, demo_data, presence
+from app.core import db, demo_data, presence, registration
 from app.core.dates import now_ist
 from app.limits import SAMPLES, visitor_of
 from app.status import status as service_status
@@ -144,7 +144,9 @@ def rider(request: Request, user_id: str) -> dict:
     with request_db(request.app) as conn:
         exists = conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is not None
         sample = exists and demo_data.has_sample(conn, user_id)
-    return {"exists": exists, "name": demo_data.profile_from_env(user_id).name if sample else None}
+        signed_up = db.get_profile(conn, user_id) if exists else None
+        name = (signed_up or {}).get("name") or (demo_data.profile_of(conn, user_id).name if sample else None)
+    return {"exists": exists, "name": name}
 
 
 @router.post("/location")
@@ -184,12 +186,62 @@ def demo_start(request: Request, user_id: str = Form(...)) -> dict:
             if request.app.state.sample_limiter.check(visitor_of(request)):
                 raise HTTPException(status_code=429, detail=SAMPLES)
         added = demo_data.for_new_user(conn, user_id, db.ensure_user(conn, user_id), now_ist().date())
-        rider = demo_data.profile_from_env(user_id)
+        rider = demo_data.profile_of(conn, user_id)
         return {"enabled": True, "sample": demo_data.has_sample(conn, user_id), "added": added,
                 "days": rider.days, "rider": {"name": rider.name, "about": rider.about},
                 # which of the sample riders this is, so the page's "New rider" can pick a different person
                 "rider_index": next((i for i, p in enumerate(demo_data.PERSONAS) if p is rider), None),
                 "rider_count": len(demo_data.PERSONAS)}
+
+
+@router.post("/register")
+def register(
+    request: Request,
+    user_id: str = Form(...),
+    state: str | None = Form(None),
+    text: str | None = Form(None),
+    audio: UploadFile | None = File(None),  # noqa: B008 (FastAPI reads it)
+    way: str = Form("hinglish"),
+) -> dict:
+    """Sign a new rider up by voice: name, city, apps, and a sample book or not (app/core/registration.py).
+    With no state, returns the first question. Otherwise reads one answer (a voice note or typed text) and
+    returns the next question; after the last one, creates the rider. Each answer counts as a message."""
+    blocked = request.app.state.limiter.check(visitor_of(request))
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
+    try:
+        current = registration.load_state(state)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not current:
+        return registration.start(way if way in registration.LANGUAGE else "hinglish")
+    heard_text = (text or "").strip()
+    if audio is not None:
+        from app.audio import prepare_audio
+        from app.stt import get_stt
+        try:
+            heard_text = get_stt().transcribe(prepare_audio(audio.file.read(), audio.filename)).text
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except ServiceUnavailableError as exc:
+            raise HTTPException(status_code=502, detail=f"A speech service is unavailable: {exc}")
+    if not heard_text:
+        raise HTTPException(status_code=400, detail="say or type an answer")
+    try:
+        out = registration.answer(current, heard_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    out["transcript"] = heard_text
+    if not out["done"]:
+        return out
+    if out["state"].get("sample") and request.app.state.sample_limiter.check(visitor_of(request)):
+        out["state"]["sample"] = False              # too many sample books this hour: an empty one instead
+    with request_db(request.app) as conn:
+        try:
+            made = registration.finish(conn, user_id, out["state"], now_ist().date())
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+    return {**out, **made, "user_id": user_id}
 
 
 @router.post("/demo/clear")
