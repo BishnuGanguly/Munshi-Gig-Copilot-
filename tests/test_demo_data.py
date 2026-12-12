@@ -231,6 +231,15 @@ def test_the_page_starts_a_new_visitor_with_a_sample(monkeypatch):
     assert again["sample"] and again["added"] == 0                    # a reload does not add more
 
 
+def test_a_rider_made_on_another_device_can_be_opened_by_its_id(monkeypatch):
+    c = client(monkeypatch)
+    assert c.get("/rider", params={"user_id": "rider-20261212-143005-k3"}).json() == {"exists": False, "name": None}
+    c.post("/demo/start", data={"user_id": "rider-20261212-143005-k3"})
+    r = c.get("/rider", params={"user_id": "rider-20261212-143005-k3"}).json()
+    assert r["exists"] and r["name"] == demo_data.profile_from_env("rider-20261212-143005-k3").name
+    assert c.get("/rider", params={"user_id": "rider-x"}).json()["exists"] is False    # checking does not create
+
+
 def test_with_sample_data_off_nothing_is_added(monkeypatch):
     c = client(monkeypatch, on=False)
     assert c.post("/demo/start", data={"user_id": "web-1"}).json() == {"enabled": False, "sample": False, "added": 0}

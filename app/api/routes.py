@@ -137,6 +137,16 @@ def today(request: Request, user_id: str) -> dict:
     return out
 
 
+@router.get("/rider")
+def rider(request: Request, user_id: str) -> dict:
+    """Whether a rider id exists, so the page can open a rider made on another device by pasting its id.
+    Only answers for the id given: there is no list of riders, so visitors cannot browse each other's books."""
+    with request_db(request.app) as conn:
+        exists = conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is not None
+        sample = exists and demo_data.has_sample(conn, user_id)
+    return {"exists": exists, "name": demo_data.profile_from_env(user_id).name if sample else None}
+
+
 @router.post("/location")
 def location(request: Request, user_id: str = Form(...), lat: str = Form(...), lon: str = Form(...),
              accuracy_m: str | None = Form(None), fix_time: str | None = Form(None),
