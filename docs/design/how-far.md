@@ -35,13 +35,19 @@ places (`scripts/probe_places.py`, run on a throwaway branch):
 |---|---|
 | The model | asked for the usual spelling of the place it passes |
 | `places.match_area` | spelling-blind key (letters only, an h after a consonant dropped, doubled letters merged) and a 0.85 similarity against the rider's city's areas: "nala gandla" → Nallagandla, "kukat palli" → Kukatpally |
-| `Geoapify.search` | 5 results within 30 km, the one whose name sounds most like what was said ("hi-tech city" is HITEC City, not a shop called "ZARA Hi-Fi") |
+| `Geoapify.search` | 5 results within 30 km, the one whose name sounds most like what was said ("hi-tech city" is HITEC City, not a shop called "ZARA Hi-Fi"); if none, the most confident in India. A weak match (confidence < 0.5) only if its name clearly sounds right |
 
 | | correct, of 21 |
 |---|---|
 | Geoapify as first shipped (11 of the first 15) | ~13 |
 | nearby search alone | 13 |
 | all three layers (without the model's help) | **21** |
+
+A second live run added Tolichowki ("towli chowky" had given "Sikh Chowki"), RK Beach from Hyderabad
+("RK beach vizag" had given "RK Society road" nearby) and three more areas: **29 of 30**. That run also
+added the rule that a weak Geoapify match (its confidence under 0.5) is used only if its name clearly sounds
+like what was said. The miss is a bare "RK Beach": OpenStreetMap also has an "RK beach" at Rushikonda,
+11 km from the famous one; with the city in the question it is right, and the reply names Rushikonda.
 
 The area list covers four cities' main areas; elsewhere the model's spelling and the nearby search carry it.
 
