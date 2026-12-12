@@ -211,7 +211,8 @@ def enabled() -> bool:
 
 def _config_key() -> tuple:
     names = ("KNOWLEDGE_DB_PATH", "KNOWLEDGE_TOP_K", "KNOWLEDGE_MIN_COVERAGE", "KNOWLEDGE_SERVE_STALE",
-             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_TIMEOUT", "BRAIN", "SARVAM_API_KEY")
+             "KNOWLEDGE_TRACE_QUESTIONS", "KNOWLEDGE_TIMEOUT", "BRAIN", "SARVAM_API_KEY", "BRAIN_MODEL",
+             "BRAIN_BASE_URL", "BRAIN_API_KEY")
     return tuple(os.getenv(n) for n in names)
 
 

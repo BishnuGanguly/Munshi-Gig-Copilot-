@@ -256,10 +256,11 @@ def test_the_models_choice_is_used(offer):
     ("", "Kuch bhi.", "not one of the suggestions found"),                         # no id at all
 ])
 def test_a_choice_that_was_not_offered_is_refused(offer, chose, reply, why):
-    fallback = rendering("hi-Latn", "Pichhle 7 din mein petrol kamai ka 25% gaya.")
+    kept = "Pichhle 7 din mein petrol kamai ka 25% gaya, aam hafte se ₹700 zyada."
+    fallback = rendering("hi-Latn", kept)
     p = FakeProvider(texts=[*choose(chose, reply), fallback])
     out, _, warnings, chosen = Renderer(p).render_suggestion(offer.reply, offer.facts, offer.choices, "x")
-    assert chosen == next(iter(offer.choices)) and out == "Pichhle 7 din mein petrol kamai ka 25% gaya."
+    assert chosen == next(iter(offer.choices)) and out == kept
     assert warnings[0].startswith("suggestion_not_used") and why in warnings[0]
     assert [c["system"] for c in p.completes] == [SYSTEM_SUGGEST, SYSTEM_RENDER]
 

@@ -19,6 +19,19 @@ INCOME_CATEGORIES = ["earnings", "incentive"]
 CATEGORIES = EXPENSE_CATEGORIES + ["other"]
 ALL_CATEGORIES = CATEGORIES + INCOME_CATEGORIES + ["savings"]
 
+def type_of_category(category: str | None) -> str | None:
+    """The type a category settles on its own: fuel or a repair is always money spent, an incentive money
+    earned, savings put aside. "earnings" and "other" do not settle it (a model may set them by default when
+    the rider never said whether the money came in), so those still get the question."""
+    if category in EXPENSE_CATEGORIES:
+        return "expense"
+    if category == "incentive":
+        return "income"
+    if category == "savings":
+        return "saving"
+    return None
+
+
 PLATFORMS = ["Swiggy", "Zomato", "Uber", "Ola", "Rapido", "Blinkit", "Zepto", "Porter", "Dunzo", "Amazon",
              "Flipkart", "BigBasket", "inDrive"]
 

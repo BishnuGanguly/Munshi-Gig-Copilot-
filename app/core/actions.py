@@ -3,6 +3,7 @@
 Every number shown to the user is computed here with tools.* (SQL/code), never by a model. `ask_data` is the
 one place the model writes the SQL itself; it runs on a read-only copy of the rider's rows (data_query.py)."""
 import logging
+import re
 from datetime import date
 
 from . import (
@@ -48,6 +49,8 @@ def _complete(e: dict, today: date) -> dict:
     e = dict(e)
     e.setdefault("type", None)
     e.setdefault("platform", None)
+    if e["type"] is None:          # live eval: "petrol 250" sometimes came without a type and was asked about
+        e["type"] = validate.type_of_category(e.get("category"))
     if not e.get("date"):
         e["date"] = today.isoformat()
     e["category"] = validate.fit_category(e["type"], e.get("category"))
@@ -409,8 +412,15 @@ def _ask_data_run(ctx: Context, args: dict) -> Outcome:
     except data_query.QueryError as exc:
         log.warning("ask_data query refused or failed: %s | sql=%r", exc, args.get("sql", "")[:300])
         return Outcome(COULD_NOT_WORK_OUT, intent="ask_data", warnings=[f"query_failed: {exc}"])
-    facts = {"columns": columns, "rows": rows, "rows_shown": len(rows), "more_rows_not_shown": more,
-             "today": ctx.today.isoformat()}
+    # What the query answers, in the model's own words: the rows of "the second-best weekday" do not say they are
+    # the second best. Digits are masked, so this text can never supply a figure to the answer.
+    found = re.sub(r"\d", "#", str(args.get("question") or ""))[:200]
+    facts = {"the_query_found": found, "columns": columns, "rows": rows, "rows_shown": len(rows),
+             "more_rows_not_shown": more, "today": ctx.today.isoformat()}
+    # A what-if about the target needs the target itself, whether or not the query returned it: without it the
+    # answer could only guess whether the target is met.
+    target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
+    facts["daily_income_target_today"] = round(target) if target else None
     return Outcome(data_query.plain_answer(rows, more), intent="ask_data", facts=facts, facts_for="data")
 
 
@@ -502,7 +512,8 @@ def build_registry() -> Registry:
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost, week, area or shift is "
         "highest or lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', "
         "'where does my money go', 'which week was worst', 'which area pays best', 'which shift earns most'. Not "
-        "for a plain total (that is query_summary).",
+        "for a plain total (that is query_summary), and not for the second-best, one apart from a place the rider "
+        "names, or a pattern narrowed by a shift, app, place or amount (that is ask_data).",
         {"type": "object", "properties": {
             "group_by": {"type": "string", "enum": analysis.GROUPS,
                          "description": "weekday: which day of the week; platform: which app; category: which "
@@ -549,7 +560,9 @@ def build_registry() -> Registry:
     r.register(ActionSpec(
         "how_far", "How far a place is from where the rider is now (road distance and time), and whether it pays: "
         "their own earnings in that area against their usual day. Leave `place` out for 'where am I'. Use for "
-        "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'.",
+        "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'. Not "
+        "for earnings or the target in a place ('Indiranagar mein kitna kamaya', 'sirf X mein kaam karun to "
+        "target poora hoga'): that is ask_data.",
         {"type": "object", "properties": {
             "place": {"type": "string", "description": "the place the rider named, in its usual spelling: the "
                       "transcript may mis-spell it ('madapur' is Madhapur, 'nala gandla' is Nallagandla, 'hi tech "
@@ -565,23 +578,35 @@ def build_registry() -> Registry:
         "ask_data", "A question about the rider's OWN records that no other tool answers exactly: write one "
         "read-only SQLite SELECT that answers it. For example a particular date ('15 tareekh ko kitna kamaya'), "
         "counting ('kitne din kaam kiya', 'how many times did I buy petrol'), an average, the biggest or smallest "
-        "single entry, days above or below an amount, the last few entries, a custom range of dates, or "
-        "comparing two periods the other tools do not name. Prefer query_summary, analyze, get_target_progress "
-        "when they fit. Return ONE row when the question asks for one number, with each column clearly named "
+        "single entry, days above or below an amount, the last few entries, a custom range of dates, comparing "
+        "two periods the other tools do not name, how many days the target was met; and PLACES and choices "
+        "with a condition of the rider's own: the second-best area ('first wala traffic mein hai'), the best "
+        "area near them or in their evening shift, which area other than one they name, how far their "
+        "best-paying areas are from where they are now, where they were when they earned most. Prefer "
+        "query_summary, analyze, get_target_progress, suggest, how_far when one answers it fully. For a "
+        "question about the target, return the target amount as a column too. With no period named, use all "
+        "the records (do not limit to today). A what-if ('agar aaj sirf X mein kaam karun', 'if I work only "
+        "in the evening') is answered from the rider's past average there, not from today's entries. "
+        "`question` says in English what the query finds ('second-best weekday by earnings per day'). Return ONE row when the question asks for one number, with each column clearly named "
         "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
         "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
         "'income' GROUP BY occurred_on) WHERE s > 1000. "
         "Never put a number in the query that the rider did not say, except small ones like LIMIT 5.\n\n"
         + data_query.SCHEMA,
         {"type": "object", "properties": {
-            "question": {"type": "string", "description": "the rider's question, in English, in a few words"},
+            "question": {"type": "string", "description": "what the query finds, in English, in a few words, "
+                         "with the rider's conditions ('second-best area apart from Koramangala, per day')"},
             "sql": {"type": "string", "description": "one SQLite SELECT (or WITH ... SELECT) over the tables above"}},
          "required": ["question", "sql"], "additionalProperties": False}, _ask_data_run,
         summary="Any other question about the rider's own entries: a particular date, how many days they "
-                "worked, an average, the biggest single expense, days above an amount, their last few entries.",
+                "worked, an average, the biggest single expense, days above an amount, their last few entries, "
+                "the second-best area to work in, the best-paying area near them and how far it is.",
         examples=("15 tareekh ko kitna kamaya", "is mahine kitne din kaam kiya", "sabse bada kharcha kaunsa tha",
-                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao"),
-        limits="Only the rider's own entries and targets: not hours worked, not other riders."))
+                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao",
+                  "pehla area traffic mein hai, doosra sabse accha area kaunsa hai",
+                  "mere paas sabse zyada kamai wala area kaunsa hai"),
+        limits="Only the rider's own entries, targets and shared locations: not hours worked, not other riders, "
+               "not live traffic. Distances here are straight-line; how_far gives the road distance."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "

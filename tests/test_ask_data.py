@@ -8,7 +8,7 @@ What must hold, whatever query the model writes:
 The model's own SQL is judged live against real data by scripts/eval_ask_data.py.
 """
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -254,3 +254,216 @@ def test_the_router_is_told_when_to_write_a_query():
     assert "`ask_data`" in brain.SYSTEM_UNDERSTAND and "15 tareekh" in brain.SYSTEM_UNDERSTAND
     guide = json.dumps(REGISTRY.guide())
     assert "how many days they worked" in guide          # the rider can be told it exists
+
+
+# ---------------------------------------------------------------- places, days, and where the rider is
+from app.core import presence
+
+KORAMANGALA = {"lat": 12.9352, "lon": 77.6245, "accuracy_m": 30}
+
+
+def _ravi(conn):
+    """Ravi's sample book (Bengaluru: Koramangala pays best, then Indiranagar, BTM Layout)."""
+    db.ensure_user(conn, "r")
+    demo_data.seed(conn, "r", TODAY, demo_data.PERSONAS[0])
+    return Context(conn, "r", NOW)
+
+
+def test_where_the_rider_is_now_and_how_far_their_areas_are(conn):
+    c = _ravi(conn)
+    q = ("SELECT t.area, round(sum(amount) / count(DISTINCT occurred_on)) AS per_day, "
+         "km(here_lat(), here_lon(), a.lat, a.lon) AS km FROM transactions t "
+         "JOIN areas a ON a.area = t.area AND a.city = home_city() WHERE type = 'income' GROUP BY t.area "
+         "ORDER BY per_day DESC")
+    before = data_query.run(c, q)[1]
+    assert [r["km"] for r in before] == [None, None, None]          # no location shared: no distance, not a guess
+    assert data_query.run(c, "SELECT home_city() AS c, here_area() AS a")[1] == [{"c": "Bengaluru", "a": None}]
+
+    presence.record(conn, "r", NOW, "message", KORAMANGALA)
+    rows = data_query.run(c, q)[1]
+    assert {r["area"] for r in rows} == {"Koramangala", "Indiranagar", "BTM Layout"}
+    by = {r["area"]: r["km"] for r in rows}
+    assert by["Koramangala"] <= 0.2 and 3 < by["Indiranagar"] < 5 and 2 < by["BTM Layout"] < 3
+    assert data_query.run(c, "SELECT here_area() AS a, here_city() AS c")[1] == [{"a": "Koramangala", "c": "Bengaluru"}]
+    second = data_query.run(c, "SELECT area FROM transactions WHERE type = 'income' AND area IS NOT NULL "
+                               "GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC "
+                               "LIMIT 1 OFFSET 1")[1]
+    assert second[0]["area"] in ("Indiranagar", "BTM Layout")
+
+
+def test_a_location_from_long_ago_is_not_where_the_rider_is(conn):
+    c = _ravi(conn)
+    presence.record(conn, "r", NOW - timedelta(hours=3), "message", KORAMANGALA)
+    assert data_query.run(c, "SELECT here_lat() AS lat, home_city() AS city")[1] == [{"lat": None, "city": "Bengaluru"}]
+    (row,) = data_query.run(c, "SELECT area, shift, day FROM presence")[1]
+    assert row == {"area": "Koramangala", "shift": "Afternoon", "day": "2026-11-25"}
+
+
+def test_another_riders_locations_are_not_there(conn):
+    presence.record(conn, "other", NOW, "message", KORAMANGALA)
+    assert rows(conn, "SELECT count(*) AS n FROM presence") == [{"n": 0}]
+    assert rows(conn, "SELECT here_area() AS a") == [{"a": None}]
+
+
+def test_the_days_view_has_totals_and_the_target_in_force(conn):
+    tools.set_target(conn, "u", 1000, date(2026, 11, 1))           # in force on the 15th and 20th
+    got = rows(conn, "SELECT day, weekday, income, expense, saving, profit, target, target_met FROM days ORDER BY day")
+    assert got == [
+        {"day": "2026-11-15", "weekday": "Sunday", "income": 1400, "expense": 250.5, "saving": 0, "profit": 1149.5,
+         "target": 1000, "target_met": 1},
+        {"day": "2026-11-20", "weekday": "Friday", "income": 900, "expense": 1200, "saving": 200,
+         "profit": "a loss of 300", "target": 1000, "target_met": 0}]
+
+
+def test_the_areas_table_knows_every_named_area():
+    from app.core import places
+    box = data_query.sandbox(Context(db.connect(":memory:"), "nobody", NOW))
+    n = box.execute("SELECT count(*) FROM areas").fetchone()[0]
+    assert n == sum(len(v) for v in places.AREAS.values())
+    assert box.execute("SELECT km(12.9352, 77.6245, NULL, 1)").fetchone()[0] is None
+
+
+def test_the_router_and_the_answer_know_about_places():
+    assert "doosra best kaunsa" in brain.SYSTEM_UNDERSTAND and "Koramangala ke" in brain.SYSTEM_UNDERSTAND
+    assert "straight line" in brain.SYSTEM_DATA and "never claim to know traffic" in brain.SYSTEM_DATA
+    for word in ("presence(", "areas(", "days(", "here_lat()", "home_city()", "km(", "PER WORKING DAY"):
+        assert word in data_query.SCHEMA
+
+
+def test_a_recommendation_is_worded_from_the_rows(conn):
+    c = _ravi(conn)
+    presence.record(conn, "r", NOW, "message", KORAMANGALA)
+    sql = ("SELECT t.area, round(sum(amount) / count(DISTINCT occurred_on)) AS per_day, "
+           "km(here_lat(), here_lon(), a.lat, a.lon) AS km FROM transactions t JOIN areas a ON a.area = t.area "
+           "AND a.city = home_city() WHERE type = 'income' AND t.area <> here_area() GROUP BY t.area "
+           "ORDER BY per_day DESC LIMIT 1")
+    (best,) = data_query.run(c, sql)[1]
+    reply = (f"Since Koramangala has traffic, try {best['area']}: about ₹{best['per_day']:,} a day, about "
+             f"{best['km']} km away.")
+    u = Understander(REGISTRY, FakeProvider([[("ask_data", {"question": "second best area", "sql": sql})]]))
+    r = Renderer(FakeProvider(text=json.dumps({"language": "en-IN", "reply": reply})))
+    res = brain.handle(conn, "r", "Koramangala mein traffic hai, doosra best area kaunsa hai", now=NOW,
+                       understander=u, renderer=r)
+    assert res.outcome.intent == "ask_data" and res.reply_user == reply and res.warnings == []
+    # a distance the rows do not hold is refused
+    bad = Renderer(FakeProvider(text=json.dumps({"language": "en-IN", "reply": f"Try {best['area']}, 1.5 km away."})))
+    res = brain.handle(conn, "r", "doosra best area kaunsa hai", now=NOW, understander=u, renderer=bad)
+    assert "1.5" not in res.reply_user
+
+
+def test_now_or_today_as_a_date_string_means_the_riders_today(conn):
+    """Live eval: the model wrote date('today', '-29 days'), which SQLite reads as NULL, and the answer was
+    "could not find it". 'now' would be the server's UTC date. Both mean the rider's today."""
+    assert rows(conn, "SELECT date('today', '-10 days') AS a, date('now') AS b, date( 'NOW' ) AS c") == [
+        {"a": "2026-11-15", "b": "2026-11-25", "c": "2026-11-25"}]
+    assert rows(conn, "SELECT 'today is a day' AS words") == [{"words": "today is a day"}]   # only a bare literal
+
+
+def test_the_answer_prompt_never_suggests_a_reason_the_rider_did_not_give():
+    assert "Koramangala has traffic" not in brain.SYSTEM_DATA
+    assert "Repeat a reason only if the rider gave one" in brain.SYSTEM_DATA
+    assert "Only if the rider themselves ruled out a place" in brain.SYSTEM_DATA
+    assert "Only if the question was about distance" in brain.SYSTEM_DATA     # not in every answer (live eval)
+
+
+@pytest.mark.parametrize("modifier,ok", [
+    ("-6 days", True), ("+1 month", True), ("start of month", True), ("weekday 0", True), ("-1 day", True),
+    ("day 0", False), ("start of week", False), ("-2 weeks", False), ("last month", True),   # "last": not a modifier
+])
+def test_a_date_modifier_sqlite_does_not_know_is_refused_not_silently_null(conn, modifier, ok):
+    """Live eval: date(..., 'day 0') gave NULL, so "how many times petrol this month" was answered "0 times"."""
+    sql = f"SELECT count(*) AS n FROM transactions WHERE occurred_on >= date(today(), '{modifier}')"
+    if ok:
+        data_query.run(ctx(conn), sql)
+    else:
+        with pytest.raises(data_query.QueryError, match="invalid date modifier"):
+            data_query.run(ctx(conn), sql)
+
+
+def test_a_failed_query_is_repaired_once_with_the_error(conn):
+    bad = "SELECT area, sum(amount) AS total FROM transactions t JOIN areas a ON a.area = t.area GROUP BY area"
+    good = "SELECT sum(amount) AS total FROM transactions WHERE type = 'income'"
+    provider = FakeProvider([[("ask_data", {"question": "q", "sql": bad})], [("ask_data", {"question": "q", "sql": good})]])
+    res = brain.handle(conn, "u", "kul kitna kamaya", now=NOW, understander=Understander(REGISTRY, provider),
+                       renderer=None)
+    assert res.reply_user == "From your records: 2,300." and "query_repaired" in res.warnings
+    second = provider.chooses[1]["user"]
+    assert "ambiguous column name: area" in second and bad in second         # the model saw its error
+    assert [a["args"]["sql"] for a in res.outcome.actions if a.get("name") == "ask_data"] == [bad, good]
+
+
+def test_a_repair_that_fails_again_says_so_honestly(conn):
+    provider = FakeProvider([[("ask_data", {"question": "q", "sql": "SELECT nope FROM transactions"})]])
+    res = brain.handle(conn, "u", "kitna", now=NOW, understander=Understander(REGISTRY, provider), renderer=None)
+    assert res.reply_user == COULD_NOT_WORK_OUT and "query_repair_failed" in res.warnings
+    assert len(provider.chooses) == 2                                         # one repair, not a loop
+
+
+def test_a_category_that_settles_the_type_is_not_asked_about(conn):
+    """Live eval: "petrol 250" sometimes came from the model with no type and the rider was asked "income or an
+    expense?". Fuel is always money spent."""
+    for category, kind in (("fuel", "expense"), ("repair", "expense"), ("incentive", "income"), ("savings", "saving")):
+        u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"amount": 250, "category": category}]})]]))
+        res = brain.handle(conn, "u", "petrol 250", now=NOW, understander=u, renderer=None)
+        assert res.outcome.entries[0]["type"] == kind and res.outcome.entries[0]["status"] == "pending_confirmation"
+        brain.handle(conn, "u", "nahi", now=NOW, renderer=None)
+    for category in ("earnings", "other", None):       # these do not settle it: still asked
+        u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"amount": 500, "category": category}]})]]))
+        res = brain.handle(conn, "u", "aaj 500", now=NOW, understander=u, renderer=None)
+        assert res.outcome.entries[0]["status"] == "needs_type"
+        brain.handle(conn, "u", "nahi", now=NOW, renderer=None)
+
+
+def test_the_answer_is_told_what_the_query_found_but_never_given_a_figure_by_it(conn):
+    """Live eval: the row for "the second-best weekday" is just {weekday: Saturday}; told only that, the model
+    said it "could not find" the second best. It now hears what the query looked for, digits masked."""
+    sql = "SELECT weekday, round(avg(income)) AS per_day FROM days GROUP BY weekday ORDER BY per_day DESC LIMIT 1 OFFSET 1"
+    out = REGISTRY.execute("ask_data", {"question": "second-best weekday, days above 1500", "sql": sql}, ctx(conn))
+    assert out.facts["the_query_found"] == "second-best weekday, days above ####"
+    assert brain.numbers_in(out.facts["the_query_found"]) == []
+
+
+def test_a_target_what_if_always_has_the_target(conn):
+    """Live eval: asked "agar sirf Indiranagar mein kaam karun to target poora hoga", the query returned only the
+    area's per-day figure, and the answer claimed the target would be met without knowing it."""
+    sql = "SELECT round(sum(amount) / count(DISTINCT occurred_on)) AS per_day FROM transactions WHERE type = 'income'"
+    out = REGISTRY.execute("ask_data", {"question": "per day", "sql": sql}, ctx(conn))
+    assert out.facts["daily_income_target_today"] == 1500
+    conn.execute("DELETE FROM targets")
+    out = REGISTRY.execute("ask_data", {"question": "per day", "sql": sql}, ctx(conn))
+    assert out.facts["daily_income_target_today"] is None
+    assert "Never say a target is met or missed without both numbers" in brain.SYSTEM_DATA
+
+
+def test_no_period_means_all_records_is_in_the_schema():
+    """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya" was once filtered to today, answering ₹0."""
+    assert "no date filter at all" in data_query.SCHEMA
+
+
+def test_the_query_reads_the_target_without_writing_its_amount(conn):
+    """Live eval: a what-if query wrote the target 1500 into its SQL; the number guard rightly refused it, as the
+    rider never said it. target_today() gives the query the target without a number in the text."""
+    assert rows(conn, "SELECT target_today() AS t") == [{"t": 1500}]
+    assert "target_today()" in data_query.SCHEMA
+    conn.execute("DELETE FROM targets")
+    assert rows(conn, "SELECT target_today() AS t") == [{"t": None}]
+
+
+def test_a_query_may_compare_with_the_riders_own_target(conn):
+    """Live eval: the what-if query wrote the target 1500 in instead of calling target_today(), and the number
+    guard dropped the whole question. The target is in the rider's book: a read-only query may use it."""
+    sql = "SELECT count(*) AS days FROM days WHERE income >= 1500"
+    u = Understander(REGISTRY, FakeProvider([[("ask_data", {"question": "q", "sql": sql})]]))
+    res = brain.handle(conn, "u", "kitne din target poora hua", now=NOW, understander=u, renderer=None)
+    assert res.outcome.intent == "ask_data" and res.reply_user == "From your records: 0."
+
+
+def test_the_target_does_not_ground_an_entry_the_rider_never_said(conn):
+    u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"type": "income", "amount": 1500}]})]]))
+    res = brain.handle(conn, "u", "aaj kamai hui", now=NOW, understander=u, renderer=None)
+    assert res.outcome.intent == "help" and "no_usable_action" in res.warnings
+
+
+def test_a_ruled_out_place_is_not_skipped_twice():
+    """Live eval: "Koramangala has traffic, next best?" removed Koramangala AND skipped a row (OFFSET 1)."""
+    assert "do not ALSO skip a row with OFFSET" in data_query.SCHEMA

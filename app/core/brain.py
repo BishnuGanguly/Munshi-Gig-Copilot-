@@ -61,16 +61,24 @@ rider corrects what was JUST saved ("250 nahi 300 tha", "woh Zomato tha", "galat
 `correct_entry`, never a new `log_entries`: a new entry would count the money twice.
 - On an expense, set `platform` only for a cost that belongs to one app (a penalty, commission or app fee). \
 Fuel, repairs and recharge are shared: leave `platform` out.
+- A question about ANOTHER person's money ("Ravi ne kitna kamaya", "mere bhai ka hisaab") is `help`, never \
+`query_summary` or `ask_data`: the records are only the rider's own.
 - A question about the rider's own money is `query_summary`: "aaj ka hisaab" or "how was today" is \
-kind `summary`; a per-app profit list is kind `platform_breakdown`. A question about a PATTERN - which \
+kind `summary` (whole-book totals for a period or an app only: a total for one category - incentives, fuel, \
+tips, repairs - is `ask_data`, and "ab tak" or "total" with no period means all records); a per-app profit list is kind `platform_breakdown`. A question about a PATTERN - which \
 weekday is best, which app pays most, where the money goes, which week was worst, which area or which shift \
 (morning, lunch, dinner...) pays best - is `analyze`. A request \
 for advice or a suggestion ("kya karun", "koi tip", "petrol kaise kam karun") is `suggest`. A question \
 about their daily target is `get_target_progress`. Setting or changing the target is `set_target`.
 - Any other question about the rider's own records that those tools do not answer exactly - a particular \
 date ("15 tareekh ko kitna kamaya"), counting days or entries, an average, the biggest single entry, days \
-above an amount, the last few entries, a custom range - is `ask_data`: write one SQLite SELECT that answers \
-it. Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
+above an amount, the last few entries, a custom range, how often the target was met - is `ask_data`: write \
+one SQLite SELECT that answers it. So is a question about PLACES or a choice with a condition of the rider's \
+own: "first wala area traffic mein hai, doosra best kaunsa", "mere paas sabse accha area", "Koramangala ke \
+alawa kahan jaun", "shaam ko kaunsa area best hai", "how far are my best areas", "agar sirf X mein kaam karun \
+to target poora hoga". `analyze` gives only the plain highest and lowest: anything second-best, apart from a \
+named place, or narrowed by a shift, app, place or amount is `ask_data`. `how_far` is only distance or time to \
+a place, or "is it worth going there"; a question about earnings or the target in a place is `ask_data`. Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
 about another person's money is `help`: the records are only the rider's own.
 - "How far is <place>", "is it worth going to <place>", "where am I" is `how_far`, with the place in its \
 usual spelling, correcting a mis-transcribed name (leave it out for "where am I").
@@ -217,19 +225,35 @@ SYSTEM_DATA = """You answer a question a rider asked about their own records, fo
 assistant for Indian delivery and ride-hailing riders and other small workers.
 
 The assistant ran a database query for the question. You are given the rider's question and the result as JSON: \
-the column names (they say what each value is) and the rows. Amounts are rupees.
+the_query_found (what the query looked for, with the rider's conditions), the column names (they say what \
+each value is) and the rows. Amounts are rupees. The query already applied the rider's conditions (the second \
+best, apart from a place, a shift, a what-if from past days): its rows ARE the answer, even when a row does \
+not repeat the condition.
 
 Answer the question from the rows in one or two short sentences.
 
 Rules:
 - Use only numbers that appear in the result, exactly as given. Never calculate, add, subtract, count, round or \
 compare numbers yourself. If the answer is not in the result, say you could not find it in their records.
+- Answer exactly what was asked, in the rider's framing. If they asked where or when to work, recommend the row \
+that answers it, with its figure.
+- Only if the rider themselves ruled out a place ("X ke alawa", "X nahi", "after X", "X has traffic"): call the \
+answer the best apart from X, not their best overall.
+- Repeat a reason only if the rider gave one. Never add a reason, and never claim to know traffic, weather or \
+demand.
+- A distance column is a straight line: say "about N km away". Only if the question was about distance and the \
+distance is null: say their location is not known, and Share location in the app would give it.
+- Per-day figures are averages per working day. A column like days or days_worked is a number of days, never \
+an amount or a target.
+- daily_income_target_today is the rider's daily income target (null: no target set). Mention it only when the \
+question is about the target: then say the figure from the rows AND the target, and whether the figure reaches \
+it. Never say a target is met or missed without both numbers; with no target set, say none is set.
 - No rows, or a value that is null, means there is nothing recorded for that: say so plainly.
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").
 - A value "a loss of N" means more was spent than earned: say it as a loss of ₹N (nuksaan, ghaata), never as \
 profit or money kept. Nothing else is a loss: an expense is money spent ("kharcha"), not a loss.
-- No advice, no reasons, no greetings, no questions. About 35 words at most: it will be spoken aloud.
+- No other advice, no greetings, no questions. About 40 words at most: it will be spoken aloud.
 - Reply in the language and script the rider used. Hinglish (Hindi words in Roman letters) gets Hinglish, \
 not English. Devanagari gets Devanagari; another Indian language gets that language; English gets English.
 - Keep platform names as they are. Write money as ₹ with digits.
@@ -237,8 +261,8 @@ not English. Devanagari gets Devanagari; another Indian language gets that langu
 
 Example (the numbers here are made up; take numbers only from the result you are given):
 Rider: "is mahine kitne din kaam kiya"
-Facts: {"columns": ["days_worked"], "rows": [{"days_worked": 18}], "rows_shown": 1, \
-"more_rows_not_shown": false, "today": "2026-12-20"}
+Facts: {"the_query_found": "days worked this month", "columns": ["days_worked"], "rows": [{"days_worked": 18}], \
+"rows_shown": 1, "more_rows_not_shown": false, "today": "2026-12-20", "daily_income_target_today": null}
 {"language": "hi-Latn", "reply": "Is mahine aapne 18 din kaam kiya.", "used": ["days_worked"]}
 
 Reply with JSON only: {"language": "<BCP-47 code such as hi-IN, en-IN, ta-IN, or hi-Latn for Hinglish>", \
@@ -287,7 +311,7 @@ Always reply with JSON only, even for a simple answer: {"language": "<BCP-47 cod
 
 # A spoken reply longer than this is not what the prompt asked for; the fixed sentence is used instead.
 MAX_INSIGHT_CHARS = 220
-MAX_DATA_CHARS = 300            # a list of a few entries, or two numbers with their dates
+MAX_DATA_CHARS = 350            # a recommendation with its figure and distance, or a few entries
 MAX_CONVERSE_CHARS = 400        # a repeated read-back of several entries can be long
 
 
@@ -431,18 +455,57 @@ class Understander:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
                 continue
-            missing = ungrounded_numbers(args, f"{text} {already_said}".strip())
+            missing = ungrounded_numbers(args, f"{text} {already_said} {self._book_numbers(ctx, name)}".strip())
             if missing:
                 log.warning("dropped %s: numbers the rider did not say: %s", name, missing)
                 continue
             try:
-                return self.registry.execute(name, args, ctx)
+                outcome = self.registry.execute(name, args, ctx)
             except ActionError as exc:
                 log.warning("invalid call from the model: %s", exc)
+                continue
+            failed = [w for w in outcome.warnings if w.startswith("query_failed")]
+            if name == "ask_data" and failed:
+                return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)
+            return outcome
         log.info("no usable action (%d call(s)): answered as help", len(calls))
         outcome = self.registry.execute("help", {}, ctx)
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
+
+    @staticmethod
+    def _book_numbers(ctx: Context, name: str) -> str:
+        """For a read-only query only: the rider's own target is a fact from their book, not an invented amount,
+        so a query may compare with it (the model often writes it in instead of calling target_today())."""
+        if name != "ask_data":
+            return ""
+        target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
+        return f"{target:g}" if target else ""
+
+    def _repair_query(self, ctx: Context, text: str, context: str, already_said: str, args: dict, error: str,
+                      failed: Outcome) -> Outcome:
+        """One more try when the query the model wrote failed (a typo, an ambiguous column, a date modifier SQLite
+        does not know): the model sees its query and the error, like a person would. Same checks on the new one."""
+        note = (f"{context}\n\nYour ask_data query failed. Query: {args.get('sql', '')}\nError: "
+                f"{error.removeprefix('query_failed: ')}\nCall ask_data again with a corrected query.")
+        try:
+            calls = self._call(text, note)
+        except Exception as exc:               # a provider failing must never break the conversation
+            log.warning("query repair failed: %s: %s", type(exc).__name__, exc)
+            return failed
+        for name, new_args in calls:
+            if name != "ask_data" or not isinstance(new_args, dict) or \
+                    ungrounded_numbers(new_args, f"{text} {already_said} {self._book_numbers(ctx, 'ask_data')}".strip()):
+                continue
+            try:
+                outcome = self.registry.execute(name, new_args, ctx)
+            except ActionError:
+                continue
+            outcome.actions = failed.actions + outcome.actions        # the audit keeps both queries
+            outcome.warnings.append("query_repaired" if not any(w.startswith("query_failed") for w in
+                                                               outcome.warnings) else "query_repair_failed")
+            return outcome
+        return failed
 
 
 def parse_render(raw: str) -> tuple[dict | None, str]:
@@ -523,25 +586,41 @@ class Renderer:
         return english, DEFAULT_LANGUAGE, [warning]
 
     def render(self, english: str, rider_message: str) -> tuple[str, str, list[str]]:
-        """Returns (reply, language_code, warnings)."""
+        """Returns (reply, language_code, warnings).
+
+        Two guards: a rewording may not introduce a number our own sentence did not state, and may not drop one
+        it did as a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary). A dropped figure gets one more
+        try that names the figures to keep; then the English stands."""
         self.last_raw = self.last_problem = ""
-        try:
-            self.last_raw = self.provider.complete(
-                SYSTEM_RENDER, f"The rider wrote: {rider_message}\n\nThe assistant's English reply: {english}") or ""
-        except Exception as exc:
-            return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
-        body, problem = parse_render(self.last_raw)
-        if body is None:
-            return self._fail(english, problem)
-        reply = str(body["reply"]).strip()
-        language = str(body.get("language") or DEFAULT_LANGUAGE).strip()
-        # The guard: a rewording may not introduce a number our own sentence did not state.
         ours = numbers_in(normalize_digits(english))
-        extra = [n for n in numbers_in(normalize_digits(reply)) if n not in ours]
-        if extra:
-            return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
-                              f"reply_numbers_invented: {', '.join(extra)}")
-        return normalize_digits(reply), language, []
+        # Only rupee figures must survive: examples in a help sentence ("Got 1400 from Swiggy") are not facts.
+        money = numbers_in(" ".join(re.findall(r"₹\s?[\d,]+(?:\.\d+)?", normalize_digits(english))))
+        note = ""
+        for attempt in range(2):
+            try:
+                self.last_raw = self.provider.complete(
+                    SYSTEM_RENDER,
+                    f"The rider wrote: {rider_message}\n\nThe assistant's English reply: {english}{note}") or ""
+            except Exception as exc:
+                return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
+            body, problem = parse_render(self.last_raw)
+            if body is None:
+                return self._fail(english, problem)
+            reply = str(body["reply"]).strip()
+            language = str(body.get("language") or DEFAULT_LANGUAGE).strip()
+            said = numbers_in(normalize_digits(reply))
+            extra = [n for n in said if n not in ours]
+            if extra:
+                return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
+                                  f"reply_numbers_invented: {', '.join(extra)}")
+            dropped = [n for n in money if n not in said]
+            if not dropped:
+                return normalize_digits(reply), language, []
+            if attempt == 0:
+                log.warning("rewording dropped %s; asking once more", dropped)
+                note = f"\n\nKeep every figure of the English reply: {', '.join(dropped)} must be said too."
+        return self._fail(english, f"the rewording left out numbers we stated: {', '.join(dropped)}",
+                          f"reply_numbers_dropped: {', '.join(dropped)}")
 
 
     def render_conversation(self, english: str, facts: dict, rider_message: str) -> tuple[str, str, list[str]]:
