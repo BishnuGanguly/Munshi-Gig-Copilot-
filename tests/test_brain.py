@@ -546,3 +546,23 @@ def test_a_query_kept_to_today_when_no_day_was_named_is_asked_again(chat):
                                   "இன்று எவ்வளவு?"])
 def test_a_query_for_today_is_not_asked_again(text):
     assert not brain._only_today({"sql": "SELECT 1 FROM transactions WHERE occurred_on = today()"}, text)
+
+
+def test_today_written_as_a_date_is_also_today_only():
+    sql = "SELECT sum(amount) FROM transactions WHERE area = 'Indiranagar' AND occurred_on = '2026-11-25'"
+    assert brain._only_today({"sql": sql}, "Indiranagar mein Swiggy se kul kitna kamaya?", "2026-11-25")
+    assert not brain._only_today({"sql": sql}, "Indiranagar mein Swiggy se kul kitna kamaya?", "2026-11-26")
+
+
+def test_leaving_out_a_place_and_skipping_a_row_is_asked_again(chat):
+    """Live eval: "Koramangala has traffic, the best area after it?" left it out AND took OFFSET 1."""
+    tools.add_transaction(chat.conn, "u", "income", 900, "earnings", "Swiggy", "2026-11-02", area="Indiranagar")
+    tools.add_transaction(chat.conn, "u", "income", 500, "earnings", "Swiggy", "2026-11-03", area="BTM Layout")
+    base = ("SELECT area, sum(amount) AS total FROM transactions WHERE area != 'Koramangala' GROUP BY area "
+            "ORDER BY total DESC LIMIT 1")
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best after K", "sql": base + " OFFSET 1"})],
+                                   [("ask_data", {"question": "best after K", "sql": base})]])
+    out = chat("Koramangala mein traffic hai, uske baad best area kaunsa?",
+               understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Indiranagar" in out.outcome.reply
+    assert not brain._skips_twice({"sql": "SELECT area FROM areas ORDER BY 1 LIMIT 1 OFFSET 1"})

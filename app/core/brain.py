@@ -142,8 +142,8 @@ compare numbers yourself. If a comparison is not in the facts, do not make it.
 - A fact named with "loss" or "spent_more_than_earned" is money LOST: say the rider spent more than they \
 earned (a loss, "nuksaan", "ghaata"). Never call it profit, earnings or money kept. The daily target is about \
 income only: never take costs or a loss away from it.
-- If you say today's income or costs, also say today_after_costs (or today_spent_more_than_earned_by): \
-income and costs without what is left is half the story.
+- If you say today's income or costs, also say what they come to: today_after_costs (or \
+today_spent_more_than_earned_by), or short_of_target_by / above_target_by. Figures without that are half the story.
 - State facts only: no advice, no reasons or causes, no greetings, no questions.
 - At most two short sentences, about 25 words: it will be spoken aloud.
 - Reply in the language and script the rider used. Hinglish (Hindi words in Roman letters) gets Hinglish, \
@@ -379,17 +379,19 @@ SQL_SMALL_NUMBER = 100
 
 
 def _half_told(facts: dict, reply: str) -> str | None:
-    """What is left after today's costs (or lost), when the reply states today's income or costs without it.
-    Another insight ("target reached, 3 days in a row") need not repeat it."""
-    kept = next((n for key in ("today_after_costs", "today_spent_more_than_earned_by")
-                 for n in numbers_in(str(facts.get(key) or ""))), None)
-    if kept is None:
+    """A save reply that states today's income or costs but none of what they come to: what is left after
+    costs, the loss, or how far the target is (live: "₹1,400 kamai, ₹250 kharch" without ₹1,150 left; "₹600
+    Swiggy se" without ₹900 more to the target). Returns the figure it should have said, or None.
+    Another insight ("target reached, 3 days in a row") need not repeat any of them."""
+    results = [n for key in ("today_after_costs", "today_spent_more_than_earned_by", "short_of_target_by",
+                             "above_target_by") for n in numbers_in(str(facts.get(key) or ""))]
+    if not results:
         return None
     said = numbers_in(normalize_digits(reply))
     parts = [n for key in ("today_income", "today_costs") for n in numbers_in(str(facts.get(key) or ""))]
-    if _is_grounded(kept, said) or not any(_is_grounded(n, said) for n in parts):
+    if any(_is_grounded(n, said) for n in results) or not any(_is_grounded(n, said) for n in parts):
         return None
-    return kept
+    return results[0]
 
 
 def ungrounded_numbers(args: dict, text: str) -> list[str]:
@@ -513,15 +515,36 @@ _A_PERIOD = re.compile(r"(?i)\b(aaj|today|kal|yesterday|parso|hafte?|hafta|week|
                        r"saal|year|tonight|subah|shaam|raat)\b|आज|कल|हफ्ते|महीने|दिन")
 
 
+_EXCLUDES = re.compile(r"(?i)(!=|<>)\s*'[^']+'|\bnot\s+in\s*\(\s*'")
+_OFFSET_1 = re.compile(r"(?i)\boffset\s+1\b|\blimit\s+1\s*,\s*1\b")
+SKIPS_TWICE = ("\n\nYour ask_data query both left out the place or thing the rider named (!= / NOT IN) AND skipped "
+               "the first row (OFFSET 1): that skips two. For 'after X' or 'other than X', leave X out and take the "
+               "FIRST row; use OFFSET 1 only for 'second best' when nothing is left out. Call ask_data again.")
+
+
+def _skips_twice(args) -> bool:
+    """Live eval: "Koramangala has traffic, which is my best area after it?" left Koramangala out AND took
+    OFFSET 1, and named the third-best area."""
+    sql = args.get("sql") if isinstance(args, dict) else None
+    return isinstance(sql, str) and bool(_EXCLUDES.search(sql)) and bool(_OFFSET_1.search(sql))
+
+
 _TODAY_ONLY = re.compile(r"(?i)=\s*today\(\s*\)")
 _TODAY_WORDS = re.compile(r"(?i)\b(abhi|ab tak|abhi tak|so far|till now|now|is shift)\b|अभी")
 
 
-def _only_today(args, text: str) -> bool:
-    """A query kept to today's date when the rider named no day at all (Latin or Devanagari text only: other
-    scripts are not read here)."""
+NOT_TODAY = ("\n\nYour ask_data query kept only today's date, but the rider named no day. Unless they clearly "
+             "mean today, ask about all their records: call ask_data again without that date filter.")
+
+
+def _only_today(args, text: str, today: str = "") -> bool:
+    """A query kept to today's date (today() or today's date written out) when the rider named no day at all
+    (Latin or Devanagari text only: other scripts are not read here)."""
     sql = args.get("sql") if isinstance(args, dict) else None
-    if not isinstance(sql, str) or not _TODAY_ONLY.search(sql):
+    if not isinstance(sql, str):
+        return False
+    written = bool(today) and re.search(rf"=\s*'{re.escape(today)}'", sql)
+    if not _TODAY_ONLY.search(sql) and not written:
         return False
     if re.search(r"[^\x00-\x7F\u0900-\u097F₹]", text):
         return False
@@ -585,7 +608,9 @@ class Understander:
             if missing:
                 log.warning("dropped %s: numbers the rider did not say: %s", name, missing)
                 continue
-            if name == "ask_data" and _only_today(args, text):
+            if name == "ask_data" and _skips_twice(args):
+                args = self._retry_query(ctx, text, context, already_said, SKIPS_TWICE) or args
+            if name == "ask_data" and _only_today(args, text, ctx.today.isoformat()):
                 args = self._retry_not_today(ctx, text, context, already_said) or args
             try:
                 outcome = self.registry.execute(name, args, ctx)
@@ -627,10 +652,11 @@ class Understander:
 
     def _retry_not_today(self, ctx: Context, text: str, context: str, already_said: str) -> dict | None:
         """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya?" (in total) was asked with
-        occurred_on = today() and the rider heard "no record". Asked once more; kept only if it is a grounded
-        ask_data call."""
-        note = ("\n\nYour ask_data query kept only today (= today()), but the rider named no day. Unless they "
-                "clearly mean today, ask about all their records: call ask_data again without that date filter.")
+        occurred_on = today() and the rider heard "no record". Asked once more."""
+        return self._retry_query(ctx, text, context, already_said, NOT_TODAY)
+
+    def _retry_query(self, ctx: Context, text: str, context: str, already_said: str, note: str) -> dict | None:
+        """Ask for the ask_data query once more with a note on what was wrong; kept only if grounded."""
         try:
             calls = self._call(text, context + note)
         except Exception as exc:
@@ -871,8 +897,8 @@ class Renderer:
                 problem = f"the insight used numbers that are not in the facts: {', '.join(extra)}"
             elif (system or SYSTEM_INSIGHT) is SYSTEM_INSIGHT and (kept := _half_told(facts, reply)):
                 # Live eval: "Save ho gaya... ₹250 kharch, ₹1,400 kamai" left out ₹1,150 kept, the one figure
-                # Munshi exists to tell. A reply that states today's income or costs must also say what is left.
-                problem = f"the insight left out what is left after today's costs ({kept})"
+                # Munshi exists to tell. A reply that states today's income or costs must also say what it comes to.
+                problem = f"the insight left out what today's figures come to ({kept})"
             elif len(reply) > max_chars:
                 problem = f"the insight is too long to speak ({len(reply)} characters)"
             elif script.mismatch(reply, rider_message):
