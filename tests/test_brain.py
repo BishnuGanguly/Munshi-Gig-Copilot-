@@ -581,3 +581,15 @@ def test_an_area_read_from_empty_presence_is_asked_again_from_the_entries(chat):
                understander=Understander(REGISTRY, provider), renderer=None)
     assert "Hitech City" in out.outcome.reply
     assert "transactions.area" in [r for r in provider.requests if r["kind"] == "choose"][1]["user"]
+
+
+def test_an_area_from_an_entry_with_no_area_is_asked_again(chat):
+    """Live eval: the best day's LIMIT 1 entry was its weekly incentive, which has no area."""
+    tools.add_transaction(chat.conn, "u", "income", 1640, "earnings", "Rapido", "2026-11-22", area="Hitech City")
+    tools.add_transaction(chat.conn, "u", "income", 450, "incentive", "Rapido", "2026-11-22")
+    first = "SELECT occurred_on, area FROM transactions WHERE category = 'incentive' LIMIT 1"
+    better = "SELECT occurred_on, area FROM transactions WHERE area IS NOT NULL ORDER BY amount DESC LIMIT 1"
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best day and area", "sql": first})],
+                                   [("ask_data", {"question": "best day and area", "sql": better})]])
+    out = chat("mera sabse accha din aur area?", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Hitech City" in out.outcome.reply

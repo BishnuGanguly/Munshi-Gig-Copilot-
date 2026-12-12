@@ -529,18 +529,21 @@ def _skips_twice(args) -> bool:
     return isinstance(sql, str) and bool(_EXCLUDES.search(sql)) and bool(_OFFSET_1.search(sql))
 
 
-FROM_PRESENCE = ("\n\nYour ask_data query took the area from presence, which has no area for those rows. Where "
-                 "money was earned or spent is transactions.area: call ask_data again using that.")
+FROM_PRESENCE = ("\n\nYour ask_data query found no area, but the rider's entries have one. Where money was earned "
+                 "or spent is transactions.area (presence is only where the phone was, and is often empty), and "
+                 "weekly incentives, savings and one-off costs have no area: take the area from entries WHERE "
+                 "area IS NOT NULL (e.g. the day's biggest earning). Call ask_data again.")
 
 
 def _blank_from_presence(ctx: Context, args, outcome: Outcome) -> bool:
-    """Live eval: "my best day, and which area was I in?" joined presence (empty for that day) and said the
-    area was not recorded, while the day's entries carried it in transactions.area."""
-    sql = args.get("sql") if isinstance(args, dict) else None
+    """An answer whose area is empty in every row, while the rider's entries carry areas. Live eval: "my best
+    day, and which area was I in?" joined presence (empty for that day), and in another run took LIMIT 1 of
+    the day's entries, an incentive with no area; both said the area was not recorded."""
     rows = (outcome.facts or {}).get("rows")
-    if not isinstance(sql, str) or not re.search(r"(?i)\bpresence\b", sql) or not rows:
+    if not rows or not all(isinstance(r, dict) for r in rows):
         return False
-    if not all(isinstance(r, dict) and "area" in r and r["area"] is None for r in rows):
+    area_cols = [c for c in rows[0] if "area" in str(c).lower()]
+    if not area_cols or any(r.get(c) is not None for r in rows for c in area_cols):
         return False
     return ctx.conn.execute("SELECT 1 FROM transactions WHERE user_id = ? AND area IS NOT NULL LIMIT 1",
                             (ctx.user_id,)).fetchone() is not None
