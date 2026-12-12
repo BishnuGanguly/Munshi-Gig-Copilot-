@@ -140,3 +140,13 @@ def test_entries_may_be_picked_by_amounts_said_earlier():
     assert ungrounded_numbers({"sql": sql}, "kal wali dono Zomato entries Swiggy ki thi") == []
     assert ungrounded_numbers({"sql": "DELETE FROM transactions WHERE amount = 1200"}, "woh entry hatao") == []
     assert ungrounded_numbers({"sql": "UPDATE transactions SET amount = 1200 WHERE amount = 900"}, "galat hai") == ["1200"]
+
+
+def test_today_in_quotes_still_means_today(conn):
+    """Live eval: date('today()', '-1 day') is NULL in SQLite, and "kal wali dono Zomato entries Swiggy ki thi"
+    matched nothing."""
+    changes = data_change.dry_run(ctx(conn), "UPDATE transactions SET platform = 'Swiggy' WHERE platform = 'Zomato' "
+                                             "AND occurred_on = date('today()', '-1 day')")
+    assert len(changes) == 2
+    assert len(data_change.dry_run(ctx(conn), "DELETE FROM transactions WHERE occurred_on >= 'month_start()' "
+                                              "AND category = 'food'")) == 2

@@ -529,6 +529,26 @@ def _skips_twice(args) -> bool:
     return isinstance(sql, str) and bool(_EXCLUDES.search(sql)) and bool(_OFFSET_1.search(sql))
 
 
+FROM_PRESENCE = ("\n\nYour ask_data query found no area, but the rider's entries have one. Where money was earned "
+                 "or spent is transactions.area (presence is only where the phone was, and is often empty), and "
+                 "weekly incentives, savings and one-off costs have no area: take the area from entries WHERE "
+                 "area IS NOT NULL (e.g. the day's biggest earning). Call ask_data again.")
+
+
+def _blank_from_presence(ctx: Context, args, outcome: Outcome) -> bool:
+    """An answer whose area is empty in every row, while the rider's entries carry areas. Live eval: "my best
+    day, and which area was I in?" joined presence (empty for that day), and in another run took LIMIT 1 of
+    the day's entries, an incentive with no area; both said the area was not recorded."""
+    rows = (outcome.facts or {}).get("rows")
+    if not rows or not all(isinstance(r, dict) for r in rows):
+        return False
+    area_cols = [c for c in rows[0] if "area" in str(c).lower()]
+    if not area_cols or any(r.get(c) is not None for r in rows for c in area_cols):
+        return False
+    return ctx.conn.execute("SELECT 1 FROM transactions WHERE user_id = ? AND area IS NOT NULL LIMIT 1",
+                            (ctx.user_id,)).fetchone() is not None
+
+
 _TODAY_ONLY = re.compile(r"(?i)=\s*today\(\s*\)")
 _TODAY_WORDS = re.compile(r"(?i)\b(abhi|ab tak|abhi tak|so far|till now|now|is shift)\b|अभी")
 
@@ -617,6 +637,13 @@ class Understander:
             except ActionError as exc:
                 log.warning("invalid call from the model: %s", exc)
                 continue
+            if name == "ask_data" and _blank_from_presence(ctx, args, outcome):
+                again = self._retry_query(ctx, text, context, already_said, FROM_PRESENCE)
+                if again:
+                    try:
+                        outcome = self.registry.execute(name, again, ctx)
+                    except ActionError as exc:
+                        log.warning("invalid call from the model: %s", exc)
             failed = [w for w in outcome.warnings if w.startswith("query_failed")]
             if name == "ask_data" and failed:
                 return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)

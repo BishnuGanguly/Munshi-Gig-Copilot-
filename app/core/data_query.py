@@ -52,7 +52,8 @@ target_met 1/0 (income >= target). The easiest table for questions about days.
 targets(amount REAL, effective_from TEXT)
   the daily INCOME target in rupees, in force from that day until the next row.
 presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT)
-  where the rider's phone was when they used the app (only with Share location on); at is IST time.
+  where the rider's phone was when they used the app (only with Share location on); at is IST time. Often \
+empty: for where money was earned or spent, use transactions.area, not presence.
 areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
 Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). month_start() is the first day \
@@ -100,7 +101,9 @@ def check_date_modifiers(sql: str) -> None:
         probe.close()
 
 
-_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
+_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*(?:\(\s*\))?\s*'", re.IGNORECASE)    # also 'today()' quoted:
+# live, date('today()', '-1 day') is NULL in SQLite and a change to yesterday's entries matched nothing
+_MONTH_LITERAL = re.compile(r"'\s*month_start\s*\(\s*\)\s*'", re.IGNORECASE)
 
 
 class QueryError(ValueError):
@@ -256,6 +259,7 @@ def run(ctx: Context, sql: str) -> tuple[list[str], list[dict], bool]:
         raise QueryError("only SELECT is allowed")
     # 'now' or 'today' as a date string is the server's UTC date, or nothing at all: the rider's today is meant.
     sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
+    sql = _MONTH_LITERAL.sub(f"'{ctx.today.replace(day=1).isoformat()}'", sql)
     sql = _NAMED.sub(lambda m: _NAME_FN[m.group(1)], sql)
     check_date_modifiers(sql)
     box = sandbox(ctx)

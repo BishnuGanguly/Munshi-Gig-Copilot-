@@ -491,3 +491,8 @@ def test_weekday_and_month_names_work_though_sqlite_has_no_percent_a(conn):
     assert [(r["weekday"], r["total"]) for r in got] == [("Sunday", 1400), ("Friday", 900)]
     assert rows(conn, "SELECT STRFTIME( '%b' , '2026-11-15') AS m, strftime('%a', 'x') AS bad")[0] == {"m": "Nov", "bad": None}
     assert rows(conn, "SELECT strftime('%w', '2026-11-15') AS w")[0]["w"] in ("0", 0)
+
+
+def test_today_and_month_start_in_quotes_are_still_dates(conn):
+    assert rows(conn, "SELECT date('today()', '-1 day') AS a, ' month_start() ' AS b") == [
+        {"a": "2026-11-24", "b": "2026-11-01"}]
