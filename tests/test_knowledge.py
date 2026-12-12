@@ -254,6 +254,14 @@ def test_a_tamil_question_answered_in_hinglish_is_asked_again_in_tamil(store):
     assert "not in the rider's script" in provider.completes[2]["user"]
 
 
+def test_a_question_in_an_indian_script_called_not_general_is_still_searched(store):
+    """Live eval: a Gujarati e-Shram question was marked "not general" by the rewrite and went unanswered."""
+    provider = FakeProvider(texts=[json.dumps({"general": False, "query": "e-Shram card registration"}),
+                                   TAMIL_ANSWER])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == ANSWERED
+
+
 def test_an_answer_the_rider_cannot_read_is_never_given(store):
     provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}),
                                    good_answer(), good_answer()])

@@ -492,3 +492,11 @@ def test_a_one_word_yes_is_answered_in_the_language_of_the_message_before_it(cha
     chat("yes", understander=Understander(REGISTRY, provider), renderer=Renderer(provider))
     asked = [r for r in provider.requests if r["kind"] == "complete"][-1]["user"]
     assert "got 1000 from Rapido today" in asked and "plain English" in asked
+
+
+def test_a_money_question_with_no_action_chosen_is_asked_once_more(chat):
+    """Live eval: "kal ka hisaab" came back with no tool call."""
+    provider = FakeProvider(turns=[[], [("query_summary", {"period": "yesterday"})]])
+    out = chat("kal ka hisaab", understander=Understander(REGISTRY, provider), renderer=None)
+    assert len([r for r in provider.requests if r["kind"] == "choose"]) == 2
+    assert "no_action_chosen" not in out.warnings

@@ -480,6 +480,12 @@ def _query_of(turn: dict) -> str:
     return str(sql[-1])[:600] if sql and sql[-1] else ""
 
 
+# A message with an amount or one of these words is almost always about the rider's money: when the model calls
+# no action for it, it is asked once more (live eval: "kal ka hisaab" and "Swiggy se 600 aaye" got help text).
+_MONEY_WORDS = re.compile(r"(?i)\b(hisaab|hisab|kamai|kamaya|kamaye|kharch\w*|munafa|profit|income|earn\w*|spent|"
+                          r"expenses?|summary|target)\b|हिसाब|कमाई|कमाया|खर्च|मुनाफा")
+
+
 # ------------------------------------------------------------------ the two model calls
 class Understander:
     """Chooses registry actions for a message, through whichever provider is configured."""
@@ -510,7 +516,7 @@ class Understander:
         except Exception as exc:               # a provider failing must never break the conversation
             log.warning("understanding failed: %s: %s", type(exc).__name__, exc)
             return None
-        if not calls and re.search(r"\d", text):
+        if not calls and (re.search(r"\d", text) or _MONEY_WORDS.search(text)):
             calls = self._retry_no_call(text, context)
         if calls and calls[0][0] == "correct_entry" and self._other_entry(ctx, text, calls[0][1]):
             calls = self._retry_other_entry(ctx, text, context)
@@ -567,8 +573,9 @@ class Understander:
         """Live eval: "Swiggy se 600 aaye" right after a target was set came back with no tool call, and the
         rider heard help text instead of a confirmation. A message with an amount almost always means an
         action, so it is asked once more; a second empty answer still goes to help."""
-        note = ("\n\nYour last answer called no action. This message has an amount: call the action it asks "
-                "for (an amount earned or spent is log_entries); call help only if no action fits at all.")
+        note = ("\n\nYour last answer called no action. This message is about the rider's money: call the action "
+                "it asks for (an amount earned or spent is log_entries, a day's or week's hisaab is query_summary); "
+                "call help only if no action fits at all.")
         try:
             return self._call(text, context + note)
         except Exception as exc:

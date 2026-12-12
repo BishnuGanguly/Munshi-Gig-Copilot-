@@ -66,6 +66,8 @@ Period: filter on dates ONLY when the rider named a period (aaj/today, this week
 A place the rider ruled out ("X has traffic", "X ke alawa", "uske baad") is removed with area != 'X': the first \
 remaining row is then the answer, so do not ALSO skip a row with OFFSET.
 SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
+A question about DAYS ("kitne din 1500 se zyada kamaya", "days I earned over 1000") compares each day's TOTAL \
+income, never one entry: SELECT count(*) FROM days WHERE income > 1500 AND day >= month_start().
 Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
 works more days in some places. Round rupee averages to whole rupees with round(x). Keep the columns the rider \
 needs to hear (the area, its figure, its distance). A distance is NULL when the rider's location is not known: \
