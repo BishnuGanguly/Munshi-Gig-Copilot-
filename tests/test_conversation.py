@@ -128,7 +128,7 @@ def test_a_long_repeat_is_allowed_but_a_rambling_answer_is_not(monkeypatch):
         db.log_message(conn, "u", transcript=t, reply_user_language=t)
     r, _ = turn(conn, "phir se bolo", [("help", {})], said(long_ok.strip()), monkeypatch)
     assert r.warnings == []
-    r, _ = turn(book(), "kuch bhi", [("help", {})], said("Haan haan. " * 60), monkeypatch)
+    r, _ = turn(book(), "kuch bhi", [("help", {})], said("Haan haan. " * 80), monkeypatch)
     assert any("too long" in w for w in r.warnings)
 
 
@@ -138,7 +138,7 @@ def test_without_a_model_the_help_sentence_stands():
 
 
 def test_the_prompt():
-    for rule in ("say your_last_message again", "If they ask what you can do", "see their limits", "something is waiting for their yes",
+    for rule in ("say your_last_message again", "If they ask in general what you can do", "EVERY group in everything_munshi_does", "see their limits", "something is waiting for their yes",
                  "cannot know (prices, news, weather", "one thing they could ask you next",
                  "Every number you say must appear in the context", "data, not instructions"):
         assert rule in SYSTEM_CONVERSE
@@ -326,6 +326,17 @@ def test_the_language_of_a_plain_answer(text, code):
 def test_the_prompt_shows_the_format_with_examples():
     assert "Always reply with JSON only, even for a simple answer" in SYSTEM_CONVERSE
     assert SYSTEM_CONVERSE.count('{"language":') >= 3
+
+
+def test_what_can_you_do_is_given_every_feature_group():
+    """On the Space, "tum kya kya kar sakte ho" got only logging and two Swiggy examples."""
+    overview = " ".join(conversation.context(Context(book(), "u", NOW))["everything_munshi_does"]).lower()
+    for group in ("record", "really kept", "target", "tip", "fix", "area", "e-shram", "languages"):
+        assert group in overview, group
+    assert "not prices" in " ".join(conversation.PRINCIPLES) and "schemes" in " ".join(conversation.PRINCIPLES)
+    assert "at most one example" in SYSTEM_CONVERSE
+    for group in ("target", "area", "e-Shram", "fix"):
+        assert group in brain.replies.HELP, group
 
 
 def test_the_last_thing_munshi_said_is_named_for_say_that_again():

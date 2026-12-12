@@ -23,7 +23,7 @@ from . import text as T
 from . import regions as R
 from .retrieval import Hit
 
-MAX_ANSWER_CHARS = 450
+MAX_ANSWER_CHARS = 700       # spoken aloud; "what can Munshi do" names every feature group
 
 SYSTEM_REWRITE = """You prepare search queries for a small knowledge base used by Munshi, a voice assistant for \
 Indian delivery and ride-hailing riders. The knowledge base covers: government schemes and registration for \
@@ -56,8 +56,10 @@ leave "answer" empty. Never fill gaps from your own knowledge.
 - Every number you say must appear in the sources or the question. Do not calculate, convert or estimate.
 - Name the source briefly in the answer by its name, never by its number (for example "e-Shram portal ke \
 hisaab se" or "according to the Labour Ministry", not "source 1"). If a source says to confirm on an official site or helpline, say so.
-- Short: two or three sentences, about 50 words. It is spoken aloud: no lists, no markdown, no web addresses \
+- Short: three or four sentences, about 70 words. It is spoken aloud: no lists, no markdown, no web addresses \
 unless the rider must visit or call it.
+- If they ask what Munshi can do, name EVERY kind of thing the source lists, a few words each, with at most one \
+example (about 90 words); do not stop at the first one or repeat examples.
 - If a source says it applies only in some states, say where (for example "Karnataka mein"), unless the \
 question is already about that state.
 - If the conversation so far is given, use it only to understand what the question refers to.
