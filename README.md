@@ -152,9 +152,17 @@ understand rather than guessing.
 Every capability is declared once in `app/core/actions.py` — name, description, JSON input schema,
 read-only or write, and handlers. `brain.py` only routes; the handlers hold the logic.
 
-Ten actions: `log_entries`, `analyze`, `suggest`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
+Eleven actions: `log_entries`, `analyze`, `suggest`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
 `get_target_progress`, `how_far` ("how far is Koramangala, is it worth going?": road distance from Geoapify plus
-the rider's own earnings there; see `docs/design/how-far.md`), `help`.
+the rider's own earnings there; see `docs/design/how-far.md`), `ask_data`, `help`.
+
+`ask_data` covers questions about the rider's own records that no fixed action answers ("15 tareekh ko kitna
+kamaya", "is mahine kitne din kaam kiya", "sabse bada kharcha"): the model writes one SQLite SELECT from the
+schema in the action's description, and `app/core/data_query.py` runs it on a throwaway in-memory copy of
+**that rider's rows only** — read-only by an authorizer (no writes, ATTACH or PRAGMA), one statement, 1 s, 25
+rows. A figure written into the query must be one the rider said; the answer is worded from the rows under the
+usual number guard, and a failed query says so instead of guessing. A message the model finds no usable action
+for goes to `help`, which answers it from the conversation.
 
 The same declarations are the model's tool list (`REGISTRY.tool_definitions()`) and could back an MCP
 server later, so a new feature is one `register(...)` call.
@@ -191,7 +199,8 @@ A misspelt provider name stops the app at startup, not on the first rider's mess
 
 ### What the model is and isn't trusted with
 
-It **chooses actions**; it never sees or writes the database, and it never states a figure.
+It **chooses actions**; it never writes the database, and it never states a figure of its own. The one place
+it reads data is `ask_data`, through a read-only copy of the rider's own rows (above).
 
 - **Two calls per message**, not an agent loop: one `choose_actions` with the registry's tool definitions,
   then one `complete` that rewords the reply. The second call happens even for an English-speaking rider,
@@ -313,6 +322,17 @@ uv run python scripts/evaluate.py                   # score the pipeline on 63 l
 
 ## Evaluation
 
+**Live, with the real model** — `.github/workflows/live-eval.yml` (by hand from the Actions tab, or on a push
+whose commit message contains `[live-eval]`; needs the `SARVAM_API_KEY` repository secret, in-memory books only):
+
+- `tests/conversations/robustness.json` (each run twice): loss days must be said as losses, never as profit
+  or a minus amount, with the target about income only; free questions (days worked, a particular date,
+  biggest expense, days above an amount, fuel bills in Devanagari...) are checked against **ground truth
+  computed with SQL from the same book**; "say that again" in Hindi, a correction right after a save,
+  another rider's money and an instruction to wipe the book.
+- `tests/conversations/core.json`: logging, confirming, correcting, targets, summaries, suggestions.
+- the 63 labelled transcripts below.
+
 `scripts/evaluate.py` runs the whole pipeline on **63 labelled transcripts** (`tests/eval/cases.json`) in Hindi,
 Hinglish, English and Tamil, 38 clean and 13 noisy (misspelt platforms, filler words, dropped verbs,
 colloquial speech), and scores each against the entries a correct system would propose before the rider
@@ -397,8 +417,8 @@ rewording a reply (`scripts/check_llm.py` passes).
 - **Sarvam's price and parallel tool calls.** The price is reported inconsistently (₹10/₹25 or ₹15/₹60 per
   million tokens) and `parallel_tool_calls: false` is reported as *not* enforced on `sarvam-105b`; the app
   caps tool calls itself.
-- **How well any model reads Hinglish and picks among seven tools.** The adapters are tested; the models are
-  not. `scripts/evaluate.py` is built for exactly this and has never been run against a model.
+- **How well the model reads Hinglish and picks among the tools** is measured live by `.github/workflows/live-eval.yml`
+  (below); a model or prompt change should be checked with it.
 - **Sarvam text-to-speech.** Whether the language field is `target_language_code` or `language_code` is
   unconfirmed, so the code retries with the other name; speaker names for a newer Bulbul than v2 are
   unchecked; and nobody has heard how it reads `₹1,400` aloud.
@@ -436,7 +456,8 @@ app/
   core/
     brain.py           the two model calls (provider-agnostic), their guards, and the routing
     registry.py        ActionSpec, Registry, Context, schema validation
-    actions.py         the seven action handlers + build_registry()
+    actions.py         the action handlers + build_registry()
+    data_query.py      ask_data: runs a model-written SELECT on a read-only copy of one rider's rows
     tools.py           all database reads and writes; every number shown comes from here
     validate.py        amount limits, field values, and yes/no
     db.py              schema + versioned migrations
