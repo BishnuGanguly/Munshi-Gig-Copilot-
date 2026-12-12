@@ -513,6 +513,26 @@ _A_PERIOD = re.compile(r"(?i)\b(aaj|today|kal|yesterday|parso|hafte?|hafta|week|
                        r"saal|year|tonight|subah|shaam|raat)\b|आज|कल|हफ्ते|महीने|दिन")
 
 
+_TODAY_ONLY = re.compile(r"(?i)=\s*today\(\s*\)")
+_TODAY_WORDS = re.compile(r"(?i)\b(abhi|ab tak|abhi tak|so far|till now|now|is shift)\b|अभी")
+
+
+def _only_today(args, text: str) -> bool:
+    """A query kept to today's date when the rider named no day at all (Latin or Devanagari text only: other
+    scripts are not read here)."""
+    sql = args.get("sql") if isinstance(args, dict) else None
+    if not isinstance(sql, str) or not _TODAY_ONLY.search(sql):
+        return False
+    if re.search(r"[^\x00-\x7F\u0900-\u097F₹]", text):
+        return False
+    return not _A_PERIOD.search(text) and not _TODAY_WORDS.search(text)
+
+
+_OVERVIEW_ASK = re.compile(r"(?i)\b(kya kya|kya-kya|what (all )?can you do|what do you do|kya kar sakte|"
+                           r"kya karte ho|features?)\b|क्या क्या|क्या कर सकते")
+_AREA_WORDS = re.compile(r"(?i)area|ilaa?k|jagah|location|lokeshan|shift|इलाक|जगह|लोकेशन|एरिया|शिफ्ट")
+
+
 def _all_time(text: str) -> bool:
     said = _ALL_TIME.search(text) or (_SO_FAR.search(text) and _TOTAL.search(text))
     return bool(said) and not _A_PERIOD.search(_SO_FAR.sub(" ", _ALL_TIME.sub(" ", text)))
@@ -565,6 +585,8 @@ class Understander:
             if missing:
                 log.warning("dropped %s: numbers the rider did not say: %s", name, missing)
                 continue
+            if name == "ask_data" and _only_today(args, text):
+                args = self._retry_not_today(ctx, text, context, already_said) or args
             try:
                 outcome = self.registry.execute(name, args, ctx)
             except ActionError as exc:
@@ -602,6 +624,23 @@ class Understander:
         except Exception as exc:
             log.warning("second try failed: %s: %s", type(exc).__name__, exc)
             return []
+
+    def _retry_not_today(self, ctx: Context, text: str, context: str, already_said: str) -> dict | None:
+        """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya?" (in total) was asked with
+        occurred_on = today() and the rider heard "no record". Asked once more; kept only if it is a grounded
+        ask_data call."""
+        note = ("\n\nYour ask_data query kept only today (= today()), but the rider named no day. Unless they "
+                "clearly mean today, ask about all their records: call ask_data again without that date filter.")
+        try:
+            calls = self._call(text, context + note)
+        except Exception as exc:
+            log.warning("second try failed: %s: %s", type(exc).__name__, exc)
+            return None
+        for name, args in calls:
+            if name == "ask_data" and isinstance(args, dict) and not ungrounded_numbers(
+                    args, f"{text} {already_said} {self._book_numbers(ctx, 'ask_data')}".strip()):
+                return args
+        return None
 
     def _retry_no_call(self, text: str, context: str) -> list[tuple[str, dict]]:
         """Live eval: "Swiggy se 600 aaye" right after a target was set came back with no tool call, and the
@@ -791,8 +830,16 @@ class Renderer:
     def render_conversation(self, english: str, facts: dict, rider_message: str) -> tuple[str, str, list[str]]:
         """Free conversation. Same guard as an insight, but a model that answers in plain sentences instead of
         JSON (as sarvam-105b sometimes does when asked to speak naturally) is understood, not refused."""
-        return self.render_insight(english, facts, rider_message, SYSTEM_CONVERSE, max_chars=MAX_CONVERSE_CHARS,
-                                   plain_ok=True)
+        out, language, warnings = self.render_insight(english, facts, rider_message, SYSTEM_CONVERSE,
+                                                      max_chars=MAX_CONVERSE_CHARS, plain_ok=True)
+        if _OVERVIEW_ASK.search(rider_message) and not warnings and not _AREA_WORDS.search(out) \
+                and not re.search(r"[^\x00-\x7F\u0900-\u097F₹’‘“”—–…]", out):
+            # Live eval: asked what it can do, the model left out areas and shifts in about one answer in
+            # three. The fixed overview (`english`, every group) is reworded instead.
+            log.warning("overview left out areas: %r", out[:200])
+            out, language, more = self.render(english, rider_message)
+            warnings = ["overview_incomplete"] + more
+        return out, language, warnings
 
     def render_insight(self, english: str, facts: dict, rider_message: str, system: str | None = None,
                        max_chars: int = MAX_INSIGHT_CHARS, plain_ok: bool = False) -> tuple[str, str, list[str]]:

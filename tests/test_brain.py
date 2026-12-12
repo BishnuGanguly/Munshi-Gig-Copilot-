@@ -528,3 +528,21 @@ def test_an_off_list_platform_still_gets_the_entry_read_back(chat):
     out = chat("yesterday I spent 250 on petrol", understander=Understander(REGISTRY, provider), renderer=None)
     assert out.outcome.intent == "log" and tools.get_pending(chat.conn, "u", NOW)
     assert out.outcome.entries[0]["platform"] is None
+
+
+def test_a_query_kept_to_today_when_no_day_was_named_is_asked_again(chat):
+    """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya?" was asked with occurred_on = today()."""
+    tools.add_transaction(chat.conn, "u", "income", 700, "earnings", "Swiggy", "2026-11-02")
+    today_only = "SELECT sum(amount) AS total FROM transactions WHERE platform = 'Swiggy' AND occurred_on = today()"
+    every_day = "SELECT sum(amount) AS total FROM transactions WHERE platform = 'Swiggy'"
+    provider = FakeProvider(turns=[[("ask_data", {"question": "Swiggy total", "sql": today_only})],
+                                   [("ask_data", {"question": "Swiggy total", "sql": every_day})]])
+    out = chat("Swiggy se kul kitna kamaya?", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "700" in out.outcome.reply
+    assert "named no day" in [r for r in provider.requests if r["kind"] == "choose"][1]["user"]
+
+
+@pytest.mark.parametrize("text", ["aaj Swiggy se kitna kamaya?", "abhi tak kitna hua?", "how much today?",
+                                  "இன்று எவ்வளவு?"])
+def test_a_query_for_today_is_not_asked_again(text):
+    assert not brain._only_today({"sql": "SELECT 1 FROM transactions WHERE occurred_on = today()"}, text)

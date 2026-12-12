@@ -346,3 +346,17 @@ def test_the_last_thing_munshi_said_is_named_for_say_that_again():
     db.log_message(conn, "u", transcript="accident insurance?", reply_user_language="PMSBY mein ₹2 lakh ka cover.",
                    reply_english="PMSBY")
     assert conversation.context(Context(conn, "u", NOW))["your_last_message"] == "PMSBY mein ₹2 lakh ka cover."
+
+
+def test_an_overview_that_leaves_out_areas_is_replaced_by_the_full_one():
+    # live: "tum kya kya kar sakte ho" was answered without areas and shifts in about one answer in three
+    short = "Main kamai aur kharcha record kar sakta hoon, hisaab aur target bata sakta hoon, aur schemes bhi."
+    full = "Main kamai record karta hoon, hisaab, target, din, apps aur area compare, aur schemes bhi."
+    p = FakeProvider(texts=[json.dumps({"language": "hi-Latn", "reply": short}), rendering("hi-Latn", full)])
+    reply, _, warnings = Renderer(p).render_conversation(HELP, live_context(), "tum kya kya kar sakte ho")
+    assert reply == full and warnings[0] == "overview_incomplete"
+    # a complete one, and any other chat, is kept as the model said it
+    p = FakeProvider(text=json.dumps({"language": "hi-Latn", "reply": full}))
+    assert Renderer(p).render_conversation(HELP, live_context(), "tum kya kya kar sakte ho")[0] == full
+    p = FakeProvider(text=json.dumps({"language": "hi-Latn", "reply": short}))
+    assert Renderer(p).render_conversation(HELP, live_context(), "namaste")[0] == short
