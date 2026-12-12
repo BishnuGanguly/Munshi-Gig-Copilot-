@@ -4,6 +4,7 @@ title: Riding safely in a heatwave
 status: published
 source_name: NDMA and Ministry of Health heatwave advisories
 source_url: https://ndma.gov.in/Natural-Hazards/Heat-Wave/Dos-Donts
+source_terms: [ORS, heat stroke]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [safety, heat, health]

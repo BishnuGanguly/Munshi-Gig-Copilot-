@@ -4,6 +4,7 @@ title: Low-cost government insurance (PMSBY and PMJJBY)
 status: published
 source_name: Ministry of Finance (PIB)
 source_url: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2259251
+source_terms: [PMSBY, PMJJBY, 436, 20, 2 lakh, 1 lakh]
 checked_on: 2026-12-12
 review_by: 2027-03-12
 tags: [scheme, insurance]

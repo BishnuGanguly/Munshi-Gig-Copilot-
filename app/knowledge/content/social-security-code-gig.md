@@ -4,6 +4,7 @@ title: Gig workers under the Code on Social Security, 2020
 status: published
 source_name: Ministry of Labour and Employment (PIB)
 source_url: https://pib.gov.in/PressReleasePage.aspx?PRID=2200767
+source_terms: [21 November 2025, gig workers, platform workers]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [law, social-security]

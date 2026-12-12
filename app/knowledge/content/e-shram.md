@@ -4,6 +4,7 @@ title: e-Shram card for gig and platform workers
 status: published
 source_name: Ministry of Labour and Employment (e-Shram portal)
 source_url: https://eshram.gov.in
+source_terms: [e-Shram, unorganised workers]
 checked_on: 2026-12-07
 review_by: 2027-03-07
 tags: [scheme, registration, social-security]
