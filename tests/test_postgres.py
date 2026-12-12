@@ -153,3 +153,52 @@ def test_a_sqlite_book_is_copied_whole_and_new_rows_continue_after_it(tmp_path):
     finally:
         dst.raw.execute(f"DROP SCHEMA {schema} CASCADE")
         dst.close()
+
+
+def _wipe_script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("wipe_postgres", pg.__file__.replace(
+        "app/core/pg.py", "scripts/wipe_postgres.py"))
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+@needs_pg
+@pytest.mark.parametrize("mode", ["data", "everything"])
+def test_the_wipe_empties_or_drops_every_table_and_the_app_starts_again(mode):
+    script = _wipe_script()
+    schema = "w_" + uuid.uuid4().hex[:12]
+    conn = pg.connect_unpooled(TEST_PG, configure=lambda raw: (
+        raw.execute(f"CREATE SCHEMA {schema}"), raw.execute(f"SET search_path TO {schema}")))
+    try:
+        pg.apply_migrations(conn)
+        db.ensure_user(conn, "rider-20261212-143005-k3")
+        tools.add_transaction(conn, "rider-20261212-143005-k3", "income", 1400, "earnings", "Swiggy", "2026-12-10")
+        before = script.tables(conn)
+
+        counts = script.wipe(conn, mode, dry_run=True, out=lambda *_: None)      # a dry run changes nothing
+        assert counts["transactions"] == 1 and counts["users"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 1
+
+        script.wipe(conn, mode, out=lambda *_: None)
+        if mode == "data":
+            assert script.tables(conn) == before
+            assert all(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
+                       for t in before if t != "schema_migrations")
+            assert pg.applied_versions(conn)                                   # the history is kept
+        else:
+            assert script.tables(conn) == []
+            pg.apply_migrations(conn)                                          # what the app does as it starts
+            assert script.tables(conn) == before
+        db.ensure_user(conn, "u")                                              # ids start again from 1
+        assert tools.add_transaction(conn, "u", "income", 10, "earnings", None, "2026-12-11") == 1
+    finally:
+        conn.raw.execute(f"DROP SCHEMA {schema} CASCADE")
+        conn.close()
+
+
+def test_the_wipe_refuses_without_a_postgres_url(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_URL", "data/munshi.db")
+    assert _wipe_script().main(["--mode", "data", "--yes"]) == 2
+    assert "Nothing done" in capsys.readouterr().out

@@ -1,0 +1,66 @@
+# Wipes the riders' data in the Space's Postgres database. Run by hand only:
+# GitHub → Actions → "Wipe Postgres" → Run workflow.
+#
+#   mode = count-only   lists every table and its row count; changes nothing
+#   mode = data         empties every table (the schema stays); the app keeps running
+#   mode = everything   drops every table; the Space is then restarted and rebuilds the schema from scratch
+#
+# The wipe runs only if "confirm" is exactly WIPE. Needs two repository secrets:
+#   DATABASE_URL  the same postgresql://... URL as the Space secret (Settings → Secrets and variables → Actions)
+#   HF_TOKEN      already there for the deploy; used to restart the Space after "everything"
+# See scripts/wipe_postgres.py.
+name: Wipe Postgres
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "count-only, data (empty the tables) or everything (drop the tables)"
+        type: choice
+        options: [count-only, data, everything]
+        default: count-only
+      confirm:
+        description: "Type WIPE to really wipe (not needed for count-only)"
+        type: string
+        default: ""
+
+concurrency:
+  group: wipe-postgres
+
+jobs:
+  wipe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Wipe
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          if [ "$MODE" = "count-only" ]; then
+            uv run python scripts/wipe_postgres.py --mode data            # without --yes: counts only
+          elif [ "$CONFIRM" = "WIPE" ]; then
+            uv run python scripts/wipe_postgres.py --mode "$MODE" --yes
+          else
+            echo "::error::Type WIPE in the confirm box to wipe. Nothing was changed."
+            exit 1
+          fi
+      - name: Restart the Space
+        if: inputs.mode == 'everything'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          uv run --with huggingface_hub python -c "
+          from huggingface_hub import HfApi
+          HfApi().restart_space('BishnuGanguly/Munshi_Gig_Copilot')
+          print('Space restarted: it recreates the tables as it starts.')"

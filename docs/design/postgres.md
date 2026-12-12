@@ -87,6 +87,21 @@ a database that already has riders' data.
 - GitHub Actions (`.github/workflows/tests.yml`) runs both, the second against a `postgres:16` service
   container, on every pull request; the deploy workflow runs them first and does not deploy if they fail.
 
+## Wiping the data
+
+`scripts/wipe_postgres.py`, also run by the **Wipe Postgres** GitHub Action (Actions → Wipe Postgres → Run
+workflow; needs the `DATABASE_URL` repository secret, the same URL as the Space secret):
+
+| mode | what happens | after it |
+|---|---|---|
+| `count-only` (Action) / no `--yes` (script) | lists each table and its rows | nothing changed |
+| `data` | empties every table, restarts the id counters; the tables and `schema_migrations` stay | the app keeps running |
+| `everything` | drops every table, `schema_migrations` included | the Action restarts the Space, which recreates the schema from all migrations |
+
+The Action wipes only when its confirm box says `WIPE`. Use `everything` before a schema change that is simpler
+to apply to an empty database than to migrate. It is one transaction: all of it or nothing. Neon's branch
+restore (Backups, below) can undo a wipe made by mistake.
+
 ## Backups
 
 Neon keeps a short history of every change (the restore window depends on the plan) and can restore a branch
