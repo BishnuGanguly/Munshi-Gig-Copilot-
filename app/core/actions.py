@@ -565,9 +565,12 @@ def build_registry() -> Registry:
         "ask_data", "A question about the rider's OWN records that no other tool answers exactly: write one "
         "read-only SQLite SELECT that answers it. For example a particular date ('15 tareekh ko kitna kamaya'), "
         "counting ('kitne din kaam kiya', 'how many times did I buy petrol'), an average, the biggest or smallest "
-        "single entry, days above or below an amount, the last few entries, a custom range of dates, or "
-        "comparing two periods the other tools do not name. Prefer query_summary, analyze, get_target_progress "
-        "when they fit. Return ONE row when the question asks for one number, with each column clearly named "
+        "single entry, days above or below an amount, the last few entries, a custom range of dates, comparing "
+        "two periods the other tools do not name, how many days the target was met; and PLACES and choices "
+        "with a condition of the rider's own: the second-best area ('first wala traffic mein hai'), the best "
+        "area near them or in their evening shift, which area other than one they name, how far their "
+        "best-paying areas are from where they are now, where they were when they earned most. Prefer "
+        "query_summary, analyze, get_target_progress, suggest, how_far when one answers it fully. Return ONE row when the question asks for one number, with each column clearly named "
         "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
         "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
         "'income' GROUP BY occurred_on) WHERE s > 1000. "
@@ -578,10 +581,14 @@ def build_registry() -> Registry:
             "sql": {"type": "string", "description": "one SQLite SELECT (or WITH ... SELECT) over the tables above"}},
          "required": ["question", "sql"], "additionalProperties": False}, _ask_data_run,
         summary="Any other question about the rider's own entries: a particular date, how many days they "
-                "worked, an average, the biggest single expense, days above an amount, their last few entries.",
+                "worked, an average, the biggest single expense, days above an amount, their last few entries, "
+                "the second-best area to work in, the best-paying area near them and how far it is.",
         examples=("15 tareekh ko kitna kamaya", "is mahine kitne din kaam kiya", "sabse bada kharcha kaunsa tha",
-                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao"),
-        limits="Only the rider's own entries and targets: not hours worked, not other riders."))
+                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao",
+                  "pehla area traffic mein hai, doosra sabse accha area kaunsa hai",
+                  "mere paas sabse zyada kamai wala area kaunsa hai"),
+        limits="Only the rider's own entries, targets and shared locations: not hours worked, not other riders, "
+               "not live traffic. Distances here are straight-line; how_far gives the road distance."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "

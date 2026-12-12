@@ -69,8 +69,10 @@ for advice or a suggestion ("kya karun", "koi tip", "petrol kaise kam karun") is
 about their daily target is `get_target_progress`. Setting or changing the target is `set_target`.
 - Any other question about the rider's own records that those tools do not answer exactly - a particular \
 date ("15 tareekh ko kitna kamaya"), counting days or entries, an average, the biggest single entry, days \
-above an amount, the last few entries, a custom range - is `ask_data`: write one SQLite SELECT that answers \
-it. Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
+above an amount, the last few entries, a custom range, how often the target was met - is `ask_data`: write \
+one SQLite SELECT that answers it. So is a question about PLACES or a choice with a condition of the rider's \
+own: "first wala area traffic mein hai, doosra best kaunsa", "mere paas sabse accha area", "Koramangala ke \
+alawa kahan jaun", "shaam ko kaunsa area best hai", "how far are my best areas". Do not answer it with a tool that only answers part of it, and do not send it to `help`. A question \
 about another person's money is `help`: the records are only the rider's own.
 - "How far is <place>", "is it worth going to <place>", "where am I" is `how_far`, with the place in its \
 usual spelling, correcting a mis-transcribed name (leave it out for "where am I").
@@ -224,12 +226,16 @@ Answer the question from the rows in one or two short sentences.
 Rules:
 - Use only numbers that appear in the result, exactly as given. Never calculate, add, subtract, count, round or \
 compare numbers yourself. If the answer is not in the result, say you could not find it in their records.
+- If the rider asked where or when to work, or to choose (the second-best area, one near them), recommend the \
+row that answers it, with its figure, as their own records show. You may repeat a reason the rider gave \
+("since Koramangala has traffic"); never add a reason of your own, and never claim to know traffic or demand.
+- A distance (km) here is a straight line: say "about N km away". Per-day figures are averages per working day.
 - No rows, or a value that is null, means there is nothing recorded for that: say so plainly.
 - If more_rows_not_shown is true, say these are the first ones only.
 - A date as 'YYYY-MM-DD' is said as a day and month ("15 December").
 - A value "a loss of N" means more was spent than earned: say it as a loss of ₹N (nuksaan, ghaata), never as \
 profit or money kept. Nothing else is a loss: an expense is money spent ("kharcha"), not a loss.
-- No advice, no reasons, no greetings, no questions. About 35 words at most: it will be spoken aloud.
+- No other advice, no greetings, no questions. About 40 words at most: it will be spoken aloud.
 - Reply in the language and script the rider used. Hinglish (Hindi words in Roman letters) gets Hinglish, \
 not English. Devanagari gets Devanagari; another Indian language gets that language; English gets English.
 - Keep platform names as they are. Write money as ₹ with digits.
@@ -287,7 +293,7 @@ Always reply with JSON only, even for a simple answer: {"language": "<BCP-47 cod
 
 # A spoken reply longer than this is not what the prompt asked for; the fixed sentence is used instead.
 MAX_INSIGHT_CHARS = 220
-MAX_DATA_CHARS = 300            # a list of a few entries, or two numbers with their dates
+MAX_DATA_CHARS = 350            # a recommendation with its figure and distance, or a few entries
 MAX_CONVERSE_CHARS = 400        # a repeated read-back of several entries can be long
 
 

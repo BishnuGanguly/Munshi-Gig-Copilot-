@@ -20,6 +20,7 @@ from datetime import date
 
 from . import places, validate
 from .registry import Context
+from .travel import position
 
 log = logging.getLogger("munshi.data_query")
 
@@ -42,12 +43,30 @@ it can be negative: a loss.
   category: income - {_q(validate.INCOME_CATEGORIES)}; expense - {_q(validate.CATEGORIES)}; saving - 'savings'.
   platform: {_q(validate.PLATFORMS)} or NULL (a shared cost such as fuel has none).
   occurred_on: the day it happened, 'YYYY-MM-DD'.
-  area: the part of the city it was logged in, or NULL. shift: {_q(places.SHIFT_NAMES)} or NULL.
+  area: the part of the city the rider was in when it was logged, or NULL. shift: {_q(places.SHIFT_NAMES)} or NULL.
   created_at: when it was logged, 'YYYY-MM-DD HH:MM:SS' UTC.
+days(day TEXT, weekday TEXT, income REAL, expense REAL, saving REAL, profit REAL, target REAL, target_met INTEGER)
+  one row per day with any entry: the totals of that day, the daily income target in force (NULL if none) and \
+target_met 1/0 (income >= target). The easiest table for questions about days.
 targets(amount REAL, effective_from TEXT)
   the daily INCOME target in rupees, in force from that day until the next row.
-SQLite dialect. today() returns today's date as 'YYYY-MM-DD': use it, never date('now'). For example \
-date(today(), '-6 days'), strftime('%Y-%m', today()). strftime('%w', occurred_on) is the weekday, '0' = Sunday."""
+presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT)
+  where the rider's phone was when they used the app (only with Share location on); at is IST time.
+areas(city TEXT, area TEXT, lat REAL, lon REAL)
+  the named areas Munshi knows, with the approximate centre of each.
+Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). here_lat(), here_lon(), \
+here_area(), here_city(): where the rider is now, NULL when not known (no recent shared location). \
+home_city(): the city the rider works in, NULL when not known. km(lat1, lon1, lat2, lon2): straight-line \
+distance in km, rounded to 0.1.
+SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
+Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
+works more days in some places. Keep the columns the rider needs to hear (the area, its figure, its distance).
+Examples:
+  earnings per working day by area, best first: SELECT area, round(sum(amount) / count(DISTINCT occurred_on)) \
+AS per_day, count(DISTINCT occurred_on) AS days FROM transactions WHERE type = 'income' AND area IS NOT NULL \
+AND occurred_on >= date(today(), '-29 days') GROUP BY area ORDER BY per_day DESC
+  how far each of those areas is: join areas a ON a.area = t.area AND a.city = home_city(), then \
+km(here_lat(), here_lon(), a.lat, a.lon)"""
 
 
 class QueryError(ValueError):
@@ -75,13 +94,59 @@ def _plain(value):
         return str(value)
 
 
+_DAYS_VIEW = """
+CREATE VIEW days AS
+SELECT d.day,
+       CASE CAST(strftime('%w', d.day) AS INTEGER) WHEN 0 THEN 'Sunday' WHEN 1 THEN 'Monday' WHEN 2 THEN 'Tuesday'
+            WHEN 3 THEN 'Wednesday' WHEN 4 THEN 'Thursday' WHEN 5 THEN 'Friday' ELSE 'Saturday' END AS weekday,
+       d.income, d.expense, d.saving, d.income - d.expense AS profit, tg.amount AS target,
+       CASE WHEN tg.amount IS NULL THEN NULL WHEN d.income >= tg.amount THEN 1 ELSE 0 END AS target_met
+FROM (SELECT occurred_on AS day,
+             total(CASE WHEN type = 'income' THEN amount END) AS income,
+             total(CASE WHEN type = 'expense' THEN amount END) AS expense,
+             total(CASE WHEN type = 'saving' THEN amount END) AS saving
+      FROM transactions GROUP BY occurred_on) d
+LEFT JOIN targets tg ON tg.rowid = (SELECT t.rowid FROM targets t WHERE t.effective_from <= d.day
+                                    ORDER BY t.effective_from DESC, t.rowid DESC LIMIT 1);
+"""
+
+
+def _where(ctx: Context) -> tuple[places.Place | None, str | None]:
+    """(where the rider is now, if recent enough; the city they work in). From their own presence rows, or, with
+    none, from the areas their entries were logged in."""
+    here = position(ctx.conn, ctx.user_id, ctx.now)
+    place = places.locate(*here) if here else None
+    row = ctx.conn.execute("SELECT city, count(*) AS n FROM presence WHERE user_id = ? AND city IS NOT NULL "
+                           "GROUP BY city ORDER BY n DESC LIMIT 1", (ctx.user_id,)).fetchone()
+    city = row[0] if row else None
+    if city is None:
+        logged = {r[0]: r[1] for r in ctx.conn.execute(
+            "SELECT area, count(*) FROM transactions WHERE user_id = ? AND area IS NOT NULL GROUP BY area",
+            (ctx.user_id,))}
+        scores = {c: sum(logged.get(a, 0) for a in names) for c, names in places.AREAS.items()}
+        best = max(scores, key=scores.get, default=None)
+        city = best if best and scores[best] > 0 else None
+    return place, (place.city if place and place.city else city)
+
+
+def _km(lat1, lon1, lat2, lon2):
+    if None in (lat1, lon1, lat2, lon2):
+        return None
+    try:
+        return round(places.km(float(lat1), float(lon1), float(lat2), float(lon2)), 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def sandbox(ctx: Context) -> sqlite3.Connection:
     """An in-memory database with a copy of this rider's rows, read-only from here on."""
     box = sqlite3.connect(":memory:")
     box.executescript("""
         CREATE TABLE transactions (id INTEGER, type TEXT, amount REAL, category TEXT, platform TEXT,
                                    occurred_on TEXT, area TEXT, shift TEXT, created_at TEXT);
-        CREATE TABLE targets (amount REAL, effective_from TEXT);""")
+        CREATE TABLE targets (amount REAL, effective_from TEXT);
+        CREATE TABLE presence (at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT);
+        CREATE TABLE areas (city TEXT, area TEXT, lat REAL, lon REAL);""" + _DAYS_VIEW)
     cols = "id, type, amount, category, platform, occurred_on, area, shift, created_at"
     rows = ctx.conn.execute(f"SELECT {cols} FROM transactions WHERE user_id = ? ORDER BY id",
                             (ctx.user_id,)).fetchall()
@@ -90,9 +155,23 @@ def sandbox(ctx: Context) -> sqlite3.Connection:
     targets = ctx.conn.execute("SELECT amount, effective_from FROM targets WHERE user_id = ? ORDER BY id",
                                (ctx.user_id,)).fetchall()
     box.executemany("INSERT INTO targets VALUES (?, ?)", [tuple(_plain(v) for v in r) for r in targets])
+    seen = ctx.conn.execute("SELECT at, day, minute, lat, lon, city, area FROM presence WHERE user_id = ? "
+                            "ORDER BY at", (ctx.user_id,)).fetchall()
+    box.executemany("INSERT INTO presence VALUES (?,?,?,?,?,?,?)",
+                    [(_plain(r[0]), _plain(r[1]), places.shift_of(int(r[2])), _plain(r[3]), _plain(r[4]), r[5], r[6])
+                     for r in seen])
+    box.executemany("INSERT INTO areas VALUES (?,?,?,?)",
+                    [(c, a, lat, lon) for c, named in places.AREAS.items() for a, (lat, lon) in named.items()])
     box.commit()
     today = ctx.today.isoformat()
+    place, city = _where(ctx)
     box.create_function("today", 0, lambda: today, deterministic=True)
+    box.create_function("here_lat", 0, lambda: place.lat if place else None, deterministic=True)
+    box.create_function("here_lon", 0, lambda: place.lon if place else None, deterministic=True)
+    box.create_function("here_area", 0, lambda: place.area if place else None, deterministic=True)
+    box.create_function("here_city", 0, lambda: place.city if place else None, deterministic=True)
+    box.create_function("home_city", 0, lambda: city, deterministic=True)
+    box.create_function("km", 4, _km, deterministic=True)
     box.execute("PRAGMA query_only = 1")
     box.set_authorizer(_authorize)
     return box

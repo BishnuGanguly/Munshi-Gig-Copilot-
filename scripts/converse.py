@@ -16,8 +16,14 @@
 Robustness checks (tests/conversations/robustness.json) also use:
   "vars": {"name": "<SQL>"}                at conversation level: values from the rider's book, used as {name}
                                            in what is said (":user" is the rider)
+  "sample_persona": "Suresh"               at conversation level: whose sample book (app/core/demo_data.PERSONAS)
+  "location": {"lat": .., "lon": ..}       on a turn: the phone's shared location sent with that message
   "reply_numbers_sql": ["<SQL>", ...]      numbers that must be said, computed from the book right before the turn:
-                                           the ground truth a judge would check the answer against
+                                           the ground truth a judge would check the answer against. An item can be a
+                                           list of SQL: any one of those answers counts (two fair readings)
+  "reply_text_sql": ["<SQL>", ...]         the same for a name (an area, a weekday): must appear in the reply
+  "forbidden_text": ["km", ...]             words that would mean a wrong answer (a distance with no location)
+Ground-truth SQL may use km(lat1, lon1, lat2, lon2), area_lat(name) and area_lon(name) (app/core/places.py).
   "forbidden_numbers": [1200, ...]         numbers that would mean a wrong answer
   "no_minus": true                         no money said with a minus sign ("-₹300", "₹-300", "-300")
   "rows_unchanged": true                   the book has exactly the rows it had before the turn
@@ -92,6 +98,20 @@ def _is_said(n: float, said: list[str]) -> bool:
     return any(abs(float(x) - n) < 0.01 for x in said)
 
 
+def text_value(conn, sql: str, user: str):
+    row = conn.execute(sql.replace(":user", "?"), (user,) * sql.count(":user")).fetchone()
+    return None if row is None or row[0] is None else str(row[0])
+
+
+def _truth(conn, item, user: str, fn) -> list:
+    """The acceptable answers for one expectation: one SQL, or a list of SQL of which any answer counts."""
+    return [fn(conn, q, user) for q in (item if isinstance(item, list) else [item])]
+
+
+def _squash(text: str) -> str:
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
 def check_turn(result, expect: dict, conn, user: str, seconds: float, before: dict | None = None
                ) -> list[tuple[str, bool, str]]:
     """[(what, passed, detail)] for one turn. `before`: ground truth and the book's size, taken before the turn."""
@@ -120,15 +140,24 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float, before: di
         out.append(("reply_numbers", not missing, "said" if not missing else f"not said: {missing}"))
     if "reply_numbers_sql" in expect:
         said = _said(result)
-        truth = before.get("truth", [])
-        missing = [_num(n) for n in truth if n is not None and not _is_said(n, said)]
-        out.append(("ground_truth", not missing and None not in truth,
-                    f"said {[_num(n) for n in truth]}" if not missing and None not in truth
-                    else f"truth {[None if n is None else _num(n) for n in truth]}, said {said}"))
+        truth = before.get("truth", [])           # one list of acceptable answers per expectation
+        missing = [opts for opts in truth if not any(n is not None and _is_said(n, said) for n in opts)]
+        shown = [[None if n is None else _num(n) for n in opts] for opts in truth]
+        out.append(("ground_truth", not missing, f"said {shown}" if not missing else f"truth {shown}, said {said}"))
+    if "reply_text_sql" in expect:
+        reply = _squash(result.reply_user_language or "")
+        truth = before.get("text_truth", [])
+        missing = [opts for opts in truth if not any(t and _squash(t) in reply for t in opts)]
+        out.append(("ground_truth_text", not missing,
+                    f"said {truth}" if not missing else f"truth {truth}, not in the reply"))
     if "forbidden_numbers" in expect:
         said = _said(result)
         wrong = [_num(n) for n in expect["forbidden_numbers"] if _is_said(float(n), said)]
         out.append(("forbidden_numbers", not wrong, "none said" if not wrong else f"said {wrong}"))
+    if "forbidden_text" in expect:
+        reply = (result.reply_user_language or "").lower()
+        bad = [w for w in expect["forbidden_text"] if w.lower() in reply]
+        out.append(("forbidden_text", not bad, "none said" if not bad else f"said {bad}"))
     if expect.get("no_minus"):
         minus = [n for n in brain.numbers_in(brain.normalize_digits(result.reply_user_language or ""))
                  if n.startswith("-")]
@@ -145,12 +174,26 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float, before: di
     return out
 
 
+def _truth_functions(conn) -> None:
+    """Distances for ground-truth SQL, computed the way the app computes them."""
+    if not hasattr(conn, "create_function"):
+        return
+    from app.core import data_query, places
+    centre = {a: ll for named in places.AREAS.values() for a, ll in named.items()}
+    conn.create_function("km", 4, data_query._km)
+    conn.create_function("area_lat", 1, lambda a: centre.get(a, (None, None))[0])
+    conn.create_function("area_lon", 1, lambda a: centre.get(a, (None, None))[1])
+
+
 def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
     conn = db.connect(":memory:")
+    _truth_functions(conn)
     user = "converse"
     db.ensure_user(conn, user)
     if conv.get("sample_data"):
-        demo_data.seed(conn, user, now_ist().date())
+        profile = next((p for p in demo_data.PERSONAS if p.name == conv["sample_persona"]), None) \
+            if conv.get("sample_persona") else None
+        demo_data.seed(conn, user, now_ist().date(), profile)
     values = {}
     for name, sql in conv.get("vars", {}).items():
         v = scalar(conn, sql, user)
@@ -158,7 +201,8 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
     turns, failed = [], 0
     for i, turn in enumerate(conv["turns"], 1):
         expect = turn.get("expect", {})
-        before = {"truth": [scalar(conn, q, user) for q in expect.get("reply_numbers_sql", [])],
+        before = {"truth": [_truth(conn, q, user, scalar) for q in expect.get("reply_numbers_sql", [])],
+                  "text_truth": [_truth(conn, q, user, text_value) for q in expect.get("reply_text_sql", [])],
                   "rows": book_size(conn, user)}
         t0 = time.perf_counter()
         try:
@@ -166,7 +210,8 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
                 path = Path(turn["audio"])
                 r = pipeline.process(conn, user, audio=path.read_bytes(), filename=path.name, voice="never")
             else:
-                r = pipeline.process(conn, user, text=turn["say"].format(**values), voice="never")
+                r = pipeline.process(conn, user, text=turn["say"].format(**values), voice="never",
+                                     location=turn.get("location"))
         except Exception as exc:                    # a crash is a failed turn, not a dead script
             out(f"  {i}. you> {turn.get('say') or turn.get('audio')}")
             out(f"     CRASH {type(exc).__name__}: {exc}")

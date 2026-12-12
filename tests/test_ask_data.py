@@ -8,7 +8,7 @@ What must hold, whatever query the model writes:
 The model's own SQL is judged live against real data by scripts/eval_ask_data.py.
 """
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -254,3 +254,98 @@ def test_the_router_is_told_when_to_write_a_query():
     assert "`ask_data`" in brain.SYSTEM_UNDERSTAND and "15 tareekh" in brain.SYSTEM_UNDERSTAND
     guide = json.dumps(REGISTRY.guide())
     assert "how many days they worked" in guide          # the rider can be told it exists
+
+
+# ---------------------------------------------------------------- places, days, and where the rider is
+from app.core import presence
+
+KORAMANGALA = {"lat": 12.9352, "lon": 77.6245, "accuracy_m": 30}
+
+
+def _ravi(conn):
+    """Ravi's sample book (Bengaluru: Koramangala pays best, then Indiranagar, BTM Layout)."""
+    db.ensure_user(conn, "r")
+    demo_data.seed(conn, "r", TODAY, demo_data.PERSONAS[0])
+    return Context(conn, "r", NOW)
+
+
+def test_where_the_rider_is_now_and_how_far_their_areas_are(conn):
+    c = _ravi(conn)
+    q = ("SELECT t.area, round(sum(amount) / count(DISTINCT occurred_on)) AS per_day, "
+         "km(here_lat(), here_lon(), a.lat, a.lon) AS km FROM transactions t "
+         "JOIN areas a ON a.area = t.area AND a.city = home_city() WHERE type = 'income' GROUP BY t.area "
+         "ORDER BY per_day DESC")
+    before = data_query.run(c, q)[1]
+    assert [r["km"] for r in before] == [None, None, None]          # no location shared: no distance, not a guess
+    assert data_query.run(c, "SELECT home_city() AS c, here_area() AS a")[1] == [{"c": "Bengaluru", "a": None}]
+
+    presence.record(conn, "r", NOW, "message", KORAMANGALA)
+    rows = data_query.run(c, q)[1]
+    assert {r["area"] for r in rows} == {"Koramangala", "Indiranagar", "BTM Layout"}
+    by = {r["area"]: r["km"] for r in rows}
+    assert by["Koramangala"] <= 0.2 and 3 < by["Indiranagar"] < 5 and 2 < by["BTM Layout"] < 3
+    assert data_query.run(c, "SELECT here_area() AS a, here_city() AS c")[1] == [{"a": "Koramangala", "c": "Bengaluru"}]
+    second = data_query.run(c, "SELECT area FROM transactions WHERE type = 'income' AND area IS NOT NULL "
+                               "GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC "
+                               "LIMIT 1 OFFSET 1")[1]
+    assert second[0]["area"] in ("Indiranagar", "BTM Layout")
+
+
+def test_a_location_from_long_ago_is_not_where_the_rider_is(conn):
+    c = _ravi(conn)
+    presence.record(conn, "r", NOW - timedelta(hours=3), "message", KORAMANGALA)
+    assert data_query.run(c, "SELECT here_lat() AS lat, home_city() AS city")[1] == [{"lat": None, "city": "Bengaluru"}]
+    (row,) = data_query.run(c, "SELECT area, shift, day FROM presence")[1]
+    assert row == {"area": "Koramangala", "shift": "Afternoon", "day": "2026-11-25"}
+
+
+def test_another_riders_locations_are_not_there(conn):
+    presence.record(conn, "other", NOW, "message", KORAMANGALA)
+    assert rows(conn, "SELECT count(*) AS n FROM presence") == [{"n": 0}]
+    assert rows(conn, "SELECT here_area() AS a") == [{"a": None}]
+
+
+def test_the_days_view_has_totals_and_the_target_in_force(conn):
+    tools.set_target(conn, "u", 1000, date(2026, 11, 1))           # in force on the 15th and 20th
+    got = rows(conn, "SELECT day, weekday, income, expense, saving, profit, target, target_met FROM days ORDER BY day")
+    assert got == [
+        {"day": "2026-11-15", "weekday": "Sunday", "income": 1400, "expense": 250.5, "saving": 0, "profit": 1149.5,
+         "target": 1000, "target_met": 1},
+        {"day": "2026-11-20", "weekday": "Friday", "income": 900, "expense": 1200, "saving": 200,
+         "profit": "a loss of 300", "target": 1000, "target_met": 0}]
+
+
+def test_the_areas_table_knows_every_named_area():
+    from app.core import places
+    box = data_query.sandbox(Context(db.connect(":memory:"), "nobody", NOW))
+    n = box.execute("SELECT count(*) FROM areas").fetchone()[0]
+    assert n == sum(len(v) for v in places.AREAS.values())
+    assert box.execute("SELECT km(12.9352, 77.6245, NULL, 1)").fetchone()[0] is None
+
+
+def test_the_router_and_the_answer_know_about_places():
+    assert "doosra best kaunsa" in brain.SYSTEM_UNDERSTAND and "Koramangala ke" in brain.SYSTEM_UNDERSTAND
+    assert "straight line" in brain.SYSTEM_DATA and "never claim to know traffic" in brain.SYSTEM_DATA
+    for word in ("presence(", "areas(", "days(", "here_lat()", "home_city()", "km(", "PER WORKING DAY"):
+        assert word in data_query.SCHEMA
+
+
+def test_a_recommendation_is_worded_from_the_rows(conn):
+    c = _ravi(conn)
+    presence.record(conn, "r", NOW, "message", KORAMANGALA)
+    sql = ("SELECT t.area, round(sum(amount) / count(DISTINCT occurred_on)) AS per_day, "
+           "km(here_lat(), here_lon(), a.lat, a.lon) AS km FROM transactions t JOIN areas a ON a.area = t.area "
+           "AND a.city = home_city() WHERE type = 'income' AND t.area <> here_area() GROUP BY t.area "
+           "ORDER BY per_day DESC LIMIT 1")
+    (best,) = data_query.run(c, sql)[1]
+    reply = (f"Since Koramangala has traffic, try {best['area']}: about ₹{best['per_day']:,} a day, about "
+             f"{best['km']} km away.")
+    u = Understander(REGISTRY, FakeProvider([[("ask_data", {"question": "second best area", "sql": sql})]]))
+    r = Renderer(FakeProvider(text=json.dumps({"language": "en-IN", "reply": reply})))
+    res = brain.handle(conn, "r", "Koramangala mein traffic hai, doosra best area kaunsa hai", now=NOW,
+                       understander=u, renderer=r)
+    assert res.outcome.intent == "ask_data" and res.reply_user == reply and res.warnings == []
+    # a distance the rows do not hold is refused
+    bad = Renderer(FakeProvider(text=json.dumps({"language": "en-IN", "reply": f"Try {best['area']}, 1.5 km away."})))
+    res = brain.handle(conn, "r", "doosra best area kaunsa hai", now=NOW, understander=u, renderer=bad)
+    assert "1.5" not in res.reply_user

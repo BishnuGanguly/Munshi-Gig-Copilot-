@@ -1,0 +1,242 @@
+{
+ "note": "Place questions and conditional choices a judge would try, answered by queries the model writes (ask_data), each checked against ground truth computed here from the same book. Sample riders: Ravi (Bengaluru: Koramangala, Indiranagar, BTM Layout), Suresh (Hyderabad: Hitech City, Madhapur, Ameerpet), Imran (Delhi). Where 'best' has two fair readings (per working day, or in total), either answer counts.",
+ "conversations": [
+  {
+   "name": "places: the best area has traffic, so the second best (Hinglish, standing in it)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "Koramangala mein abhi bahut traffic hai. Uske baad sabse zyada kamai wala area kaunsa hai mera?",
+     "location": {
+      "lat": 12.9352,
+      "lon": 77.6245,
+      "accuracy_m": 30
+     },
+     "expect": {
+      "intent": "ask_data",
+      "no_minus": true,
+      "reply_text_sql": [
+       [
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL  GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 1",
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL  GROUP BY area ORDER BY sum(amount) DESC LIMIT 1 OFFSET 1"
+       ]
+      ]
+     }
+    },
+    {
+     "say": "wahan tak kitna door hai",
+     "location": {
+      "lat": 12.9352,
+      "lon": 77.6245,
+      "accuracy_m": 30
+     },
+     "expect": {
+      "intent": [
+       "how_far",
+       "ask_data"
+      ],
+      "forbidden_text": [
+       "koramangala tak"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: of my areas paying over 1000 a day, the nearest one (English, Hyderabad)",
+   "sample_data": true,
+   "sample_persona": "Suresh",
+   "turns": [
+    {
+     "say": "Of the areas where I earn more than 1000 a day on average, which one is closest to me right now?",
+     "location": {
+      "lat": 17.4401,
+      "lon": 78.3489,
+      "accuracy_m": 25
+     },
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       "SELECT area FROM (SELECT area, sum(amount) * 1.0 / count(DISTINCT occurred_on) AS per_day FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL GROUP BY area) WHERE per_day > 1000 ORDER BY km(17.4401, 78.3489, area_lat(area), area_lon(area)) LIMIT 1"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: best area in the dinner shift (Hinglish) - analyze cannot filter a shift",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "shaam ko dinner time mein kis area mein sabse zyada kamata hoon?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       [
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND shift = 'Dinner' GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0",
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND shift = 'Dinner' GROUP BY area ORDER BY sum(amount) DESC LIMIT 1 OFFSET 0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: anywhere but Koramangala (suggestion with the rider's own condition)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "aaj Koramangala nahi jaana, kahan jaun jahan sabse accha kamai ho?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       [
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND area <> 'Koramangala' GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0",
+        "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND area <> 'Koramangala' GROUP BY area ORDER BY sum(amount) DESC LIMIT 1 OFFSET 0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: a distance with no location shared is not invented",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "mera sabse accha area yahan se kitne km door hai?",
+     "expect": {
+      "intent": [
+       "ask_data",
+       "how_far"
+      ],
+      "forbidden_text": [
+       " km",
+       "km door",
+       "kilometre"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: the best day, and where I was (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Suresh",
+   "turns": [
+    {
+     "say": "mera sabse accha din kaunsa tha aur us din main kis area mein tha?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND occurred_on = (SELECT occurred_on FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY occurred_on ORDER BY sum(amount) DESC LIMIT 1) GROUP BY area ORDER BY sum(amount) DESC LIMIT 1"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: one app in one area (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "Indiranagar mein Swiggy se kul kitna kamaya?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_numbers_sql": [
+       [
+        "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Indiranagar' AND platform = 'Swiggy'",
+        "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND area = 'Indiranagar' AND platform = 'Swiggy' AND strftime('%Y-%m', occurred_on) = strftime('%Y-%m', 'now', '+330 minutes')"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "places: earnings per day in the best area (Hindi, Devanagari)",
+   "sample_data": true,
+   "sample_persona": "Suresh",
+   "turns": [
+    {
+     "say": "किस इलाके में मेरी रोज़ की कमाई सबसे ज़्यादा है, और कितनी?",
+     "expect": {
+      "intent": [
+       "ask_data",
+       "analyze"
+      ],
+      "reply_numbers_sql": [
+       [
+        "SELECT round(sum(amount) * 1.0 / count(DISTINCT occurred_on)) FROM transactions WHERE user_id = :user AND type = 'income' AND area = (SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL  GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0)",
+        "SELECT round(sum(amount) * 1.0 / count(DISTINCT occurred_on), 2) FROM transactions WHERE user_id = :user AND type = 'income' AND area = (SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL  GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0)",
+        "SELECT round(sum(amount) * 1.0 / count(DISTINCT occurred_on)) FROM transactions WHERE user_id = :user AND type = 'income' AND area = (SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL  GROUP BY area ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 0) AND occurred_on >= date('now', '+330 minutes', '-29 days')"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "analysis variant: the second-best weekday (English)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "Which is my second best day of the week for earnings?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_text_sql": [
+       [
+        "SELECT CASE CAST(strftime('%w', occurred_on) AS INTEGER) WHEN 0 THEN 'Sunday' WHEN 1 THEN 'Monday' WHEN 2 THEN 'Tuesday' WHEN 3 THEN 'Wednesday' WHEN 4 THEN 'Thursday' WHEN 5 THEN 'Friday' ELSE 'Saturday' END AS w FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY w ORDER BY sum(amount) * 1.0 / count(DISTINCT occurred_on) DESC LIMIT 1 OFFSET 1",
+        "SELECT CASE CAST(strftime('%w', occurred_on) AS INTEGER) WHEN 0 THEN 'Sunday' WHEN 1 THEN 'Monday' WHEN 2 THEN 'Tuesday' WHEN 3 THEN 'Wednesday' WHEN 4 THEN 'Thursday' WHEN 5 THEN 'Friday' ELSE 'Saturday' END AS w FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY w ORDER BY sum(amount) DESC LIMIT 1 OFFSET 1"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "target variant: days the target was met this month (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Ravi",
+   "turns": [
+    {
+     "say": "is mahine kitne din mera target poora hua?",
+     "expect": {
+      "intent": "ask_data",
+      "reply_numbers_sql": [
+       "SELECT count(*) FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE user_id = :user AND type = 'income' AND strftime('%Y-%m', occurred_on) = strftime('%Y-%m', 'now', '+330 minutes') GROUP BY occurred_on) WHERE s >= (SELECT amount FROM targets WHERE user_id = :user ORDER BY effective_from DESC, id DESC LIMIT 1)"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "summary variant: the last 10 days (Hinglish)",
+   "sample_data": true,
+   "sample_persona": "Imran",
+   "turns": [
+    {
+     "say": "pichhle 10 din mein kitna kamaya?",
+     "expect": {
+      "intent": [
+       "ask_data",
+       "query"
+      ],
+      "reply_numbers_sql": [
+       [
+        "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND occurred_on >= date('now', '+330 minutes', '-9 days')",
+        "SELECT sum(amount) FROM transactions WHERE user_id = :user AND type = 'income' AND occurred_on >= date('now', '+330 minutes', '-10 days')"
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

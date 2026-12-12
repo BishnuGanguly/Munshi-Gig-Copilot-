@@ -1,5 +1,6 @@
 # Judge-style checks with the real model (Sarvam), on in-memory books: nothing touches the Space's database.
 #   1. robustness: loss days, and free questions about the rider's own records checked against SQL ground truth
+#   1b. places: place questions and choices with the rider's own condition (second-best area, nearest...)
 #   2. the core conversations (log, confirm, correct, summaries, suggestions...)
 #   3. the labelled routing set (scripts/evaluate.py): amounts, types, categories, platforms, intents
 # Runs on a push whose commit message contains [live-eval] (any branch), and by hand from the Actions tab.
@@ -18,6 +19,7 @@ jobs:
     env:
       BRAIN: sarvam
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
       STT_PROVIDER: mock
       PYTHONUNBUFFERED: "1"
     steps:
@@ -37,6 +39,10 @@ jobs:
         id: robust
         continue-on-error: true
         run: uv run python scripts/converse.py --file tests/conversations/robustness.json --repeat 2 --verbose --json robustness.json
+      - name: Places and choices (queries the model writes, vs ground truth)
+        id: places
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/places.json --repeat 2 --verbose --json places.json
       - name: Core conversations
         id: core
         continue-on-error: true
@@ -52,7 +58,7 @@ jobs:
           import json, os
           from pathlib import Path
           lines = ["## Live eval", ""]
-          for name in ("robustness", "core"):
+          for name in ("robustness", "places", "core"):
               p = Path(f"{name}.json")
               if not p.exists():
                   lines.append(f"- {name}: no report"); continue
@@ -85,5 +91,5 @@ jobs:
       - name: Result
         if: always()
         run: |
-          echo "robustness=${{ steps.robust.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
-          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]
+          echo "robustness=${{ steps.robust.outcome }} places=${{ steps.places.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
+          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.places.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]
