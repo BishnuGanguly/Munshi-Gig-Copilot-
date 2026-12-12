@@ -47,6 +47,17 @@ def page_text(url: str, timeout: float = 30) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", text))
 
 
+def _near(term: str, text: str, per_word: int = 2) -> list[str]:
+    """What the page says around each part of a missing term ("cent" of "five per cent", "jay" of "PM-JAY"), to
+    see whether the fact changed or is only worded differently."""
+    parts = {p for p in re.split(r"[^a-z0-9]+", squash(term)) if len(p) >= 3}
+    out = []
+    for part in sorted(parts, key=len, reverse=True):
+        for m in list(re.finditer(re.escape(part), text))[:per_word]:
+            out.append(f"[{part}] " + text[max(0, m.start() - 100):m.end() + 100])
+    return out[:6]
+
+
 def check(doc) -> dict:
     row = {"id": doc.id, "url": doc.source_url, "terms": doc.source_terms}
     try:
@@ -57,9 +68,7 @@ def check(doc) -> dict:
         return row | {"result": "unreadable", "detail": f"only {len(text)} characters of text (a script-built page?)"}
     missing = [t for t in doc.source_terms if squash(t) not in text]
     if missing:      # what the page says near each missing term's first word, to see whether it changed or moved
-        near = [text[max(0, m.start() - 80):m.end() + 80] for t in missing
-                for m in list(re.finditer(re.escape(squash(t).split()[0][:6]), text))[:2]]
-        row["near"] = near
+        row["near"] = [snippet for t in missing for snippet in _near(t, text)]
     return row | ({"result": "missing", "detail": f"not on the page: {missing}"} if missing
                   else {"result": "ok", "detail": f"{len(doc.source_terms)} terms found"})
 
