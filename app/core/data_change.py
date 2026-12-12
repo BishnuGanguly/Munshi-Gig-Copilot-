@@ -26,7 +26,9 @@ MAX_SQL_CHARS = 2000
 EDITABLE = ("type", "amount", "category", "platform", "occurred_on")
 _COLUMNS = ("id", *EDITABLE, "area", "shift")
 _STATEMENT = re.compile(r"^(update\s+transactions\s+set\s|delete\s+from\s+transactions\s+where\s)", re.IGNORECASE)
-_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
+_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*(?:\(\s*\))?\s*'", re.IGNORECASE)    # also 'today()' quoted:
+# live, date('today()', '-1 day') is NULL in SQLite and a change to yesterday's entries matched nothing
+_MONTH_LITERAL = re.compile(r"'\s*month_start\s*\(\s*\)\s*'", re.IGNORECASE)
 
 
 class ChangeError(ValueError):
@@ -64,6 +66,7 @@ def dry_run(ctx: Context, sql: str) -> list[dict]:
     if sql.lower().startswith("update") and not re.search(r"\swhere\s", sql, re.IGNORECASE):
         raise ChangeError("an UPDATE needs a WHERE: say which entries")
     sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
+    sql = _MONTH_LITERAL.sub(f"'{ctx.today.replace(day=1).isoformat()}'", sql)
     before = _rows(ctx.conn, ctx.user_id)
     box = sqlite3.connect(":memory:")
     try:
