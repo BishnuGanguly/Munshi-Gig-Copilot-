@@ -16,6 +16,7 @@ services:
       STT_PROVIDER: ${STT_PROVIDER:-mock}
       TTS_PROVIDER: ${TTS_PROVIDER:-mock}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DB_PATH: data/munshi.db
     volumes:

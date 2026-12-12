@@ -53,7 +53,15 @@ def status() -> dict:
             "model": model_status(),
             "speech_to_text": _service("Speech-to-text", "STT_PROVIDER"),
             "voice": _service("Voice replies", "TTS_PROVIDER"),
-            "knowledge": knowledge_status()}
+            "knowledge": knowledge_status(),
+            "maps": maps_status()}
+
+
+def maps_status() -> dict:
+    """Whether "how far is X" questions can be answered (a Geoapify key is set). Never the key itself."""
+    if os.getenv("GEOAPIFY_API_KEY", "").strip():
+        return {"provider": "geoapify", "ready": True, "message": "Places: Geoapify."}
+    return {"provider": "none", "ready": False, "message": "Places: GEOAPIFY_API_KEY not set (\"how far\" questions off)."}
 
 
 def database_status() -> dict:

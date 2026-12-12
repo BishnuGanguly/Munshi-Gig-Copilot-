@@ -152,8 +152,9 @@ understand rather than guessing.
 Every capability is declared once in `app/core/actions.py` — name, description, JSON input schema,
 read-only or write, and handlers. `brain.py` only routes; the handlers hold the logic.
 
-Nine actions: `log_entries`, `analyze`, `suggest`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
-`get_target_progress`, `help`.
+Ten actions: `log_entries`, `analyze`, `suggest`, `correct_entry`, `delete_entry`, `query_summary`, `set_target`,
+`get_target_progress`, `how_far` ("how far is Koramangala, is it worth going?": road distance from Geoapify plus
+the rider's own earnings there; see `docs/design/how-far.md`), `help`.
 
 The same declarations are the model's tool list (`REGISTRY.tool_definitions()`) and could back an MCP
 server later, so a new feature is one `register(...)` call.
@@ -304,7 +305,7 @@ uv run python scripts/converse.py --chat --fresh   # full conversation; --voice 
 uv run python scripts/check_llm.py                  # smoke-test each model provider in BRAIN, live
 uv run python scripts/transcribe_cli.py note1.ogg   # audio → transcript, language, confidence
 uv run python scripts/speak_cli.py "Aaj ka profit 1150 rupaye hai" --lang hi-IN
-uv run python scripts/evaluate.py                   # score the pipeline on 59 labelled transcripts
+uv run python scripts/evaluate.py                   # score the pipeline on 63 labelled transcripts
 ```
 
 `converse.py --chat` is multi-turn, so confirmations work; a path to an audio file sends it as a voice note.
@@ -312,7 +313,7 @@ uv run python scripts/evaluate.py                   # score the pipeline on 59 l
 
 ## Evaluation
 
-`scripts/evaluate.py` runs the whole pipeline on **59 labelled transcripts** (`tests/eval/cases.json`) in Hindi,
+`scripts/evaluate.py` runs the whole pipeline on **63 labelled transcripts** (`tests/eval/cases.json`) in Hindi,
 Hinglish, English and Tamil, 38 clean and 13 noisy (misspelt platforms, filler words, dropped verbs,
 colloquial speech), and scores each against the entries a correct system would propose before the rider
 confirms.
@@ -409,7 +410,7 @@ rewording a reply (`scripts/check_llm.py` passes).
 - **The WhatsApp bot.** No webhook; nothing is connected to WhatsApp.
 - **An end-of-day summary**, and the scheduler it needs.
 - **Spoken-friendly amounts** — the voice reads `₹1,400` rather than words.
-- **Real results.** The evaluation harness and 59 labelled transcripts exist; real rider recordings and a
+- **Real results.** The evaluation harness and 63 labelled transcripts exist; real rider recordings and a
   live-model run do not. This is the most important gap: the tests prove the code matches our own
   assumptions, not that it works for riders.
 - Savings goals, reminders, hours tracking (the bot says so when asked about hours), a reporting dashboard, Postgres.
