@@ -54,8 +54,8 @@ Rules:
 - Use only facts stated in the sources. If they do not answer the question, set "answerable" to false and \
 leave "answer" empty. Never fill gaps from your own knowledge.
 - Every number you say must appear in the sources or the question. Do not calculate, convert or estimate.
-- Name the source briefly in the answer (for example "e-Shram portal ke hisaab se" or "according to the \
-Labour Ministry"). If a source says to confirm on an official site or helpline, say so.
+- Name the source briefly in the answer by its name, never by its number (for example "e-Shram portal ke \
+hisaab se" or "according to the Labour Ministry", not "source 1"). If a source says to confirm on an official site or helpline, say so.
 - Short: two or three sentences, about 50 words. It is spoken aloud: no lists, no markdown, no web addresses \
 unless the rider must visit or call it.
 - If a source says it applies only in some states, say where (for example "Karnataka mein"), unless the \
@@ -174,6 +174,10 @@ class Answerer:
         return result
 
 
+_SOURCE_REF = re.compile(r"(?i)\b(?:according to |as per )?(?:sources?|स्रोत)\s*(?:no\.?\s*)?\d+(?:\s*(?:and|aur|,)\s*\d+)*"
+                         r"(?:\s+(?:ke|ki|के|की)\s+(?:mutabik|hisaab se|anusaar|अनुसार|मुताबिक))?\s*,?\s*")
+
+
 def check(raw: str, question: str, hits: list[Hit]) -> Answer:
     """Every rule the answer must pass before a rider hears it."""
     obj = last_json_object(raw, "answer")
@@ -182,6 +186,9 @@ def check(raw: str, question: str, hits: list[Hit]) -> Answer:
     if obj.get("answerable") is not True:
         return Answer(False, problem="the model said the sources do not answer it", raw=raw)
     answer = re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", str(obj.get("answer") or "")).strip()   # [1] markers are not spoken
+    # "Source 1 ke mutabik": a citation is not a fact and not for the rider's ears (live eval: its "1" was then
+    # refused as a number not in the sources).
+    answer = _SOURCE_REF.sub("", answer).strip()
     if not answer:
         return Answer(False, problem="empty answer", raw=raw)
     if len(answer) > MAX_ANSWER_CHARS:

@@ -533,3 +533,14 @@ def test_no_shipped_case_leaks_another_state_s_law():
     s = KnowledgeStore(":memory:")
     ingest(s)
     assert evaluate(Retriever(s)).leaks == 0
+
+
+def test_a_source_number_in_the_answer_is_not_spoken_or_taken_for_a_fact(hits):
+    """Live eval: "Source 1 ke mutabik ..." was refused because "1" is not a number in the sources."""
+    raw = good_answer("Source 1 ke mutabik, e-Shram portal par registration free hai.")
+    a = generation.check(raw, "e-Shram kaise banaye", hits)
+    assert a.ok and a.answer == "e-Shram portal par registration free hai."
+
+
+def test_a_scheme_detail_not_found_is_never_called_not_my_job():
+    assert "never say it is not your job" in brain.SYSTEM_CONVERSE
