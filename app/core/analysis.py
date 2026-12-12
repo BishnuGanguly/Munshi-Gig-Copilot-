@@ -179,7 +179,7 @@ def facts(result: dict, group_by: str, label: str, limit: int = 7) -> dict:
            "measure": {"income": "income", "costs": "costs", "after_costs": "income after costs"}[result["measure"]]
            + ((" per day worked there, on average" if group_by in PLACE_GROUPS else " per working day, on average")
               if result["average"] else " in total"),
-           "rows": rows[:limit]}
+           "rows": [_no_negatives(r) for r in rows[:limit]]}
     if group_by in PLACE_GROUPS:
         out["based_on"] = ("the area the phone reported and the shift when each entry was logged; entries without "
                            "them are not counted")
@@ -187,8 +187,9 @@ def facts(result: dict, group_by: str, label: str, limit: int = 7) -> dict:
         hi, lo = rows[0], rows[-1]
         if hi["value"] == lo["value"]:
             out["all_the_same"] = True
-        out.update({"highest": hi["name"], "highest_value": hi["value"], "lowest": lo["name"],
-                    "lowest_value": lo["value"], "highest_minus_lowest": hi["value"] - lo["value"]})
+        out.update({"highest": hi["name"], "lowest": lo["name"], "highest_minus_lowest": hi["value"] - lo["value"]})
+        for key, row in (("highest", hi), ("lowest", lo)):
+            out[f"{key}_value" if row["value"] >= 0 else f"{key}_loss"] = abs(row["value"])
         total = sum(r["value"] for r in rows)
         if not result["average"] and total > 0 and all(r["value"] >= 0 for r in rows):
             out["highest_share_of_total_percent"] = round(100 * hi["value"] / total)
@@ -198,5 +199,15 @@ def facts(result: dict, group_by: str, label: str, limit: int = 7) -> dict:
 
 
 def fmt(n) -> str:
+    """An amount for a sentence; below zero (after costs) it is said as a loss, never as "-₹200"."""
     from .replies import fmt_money
-    return fmt_money(n)
+    return fmt_money(n) if n >= 0 else f"a loss of {fmt_money(-n)}"
+
+
+def _no_negatives(row: dict) -> dict:
+    """For the model: a value below zero becomes a positive `loss`, so it cannot be read as a gain."""
+    if row.get("value", 0) >= 0:
+        return row
+    out = {k: v for k, v in row.items() if k != "value"}
+    out["loss"] = -row["value"]
+    return out

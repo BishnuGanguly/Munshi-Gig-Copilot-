@@ -19,6 +19,14 @@ def fmt_money(n: float) -> str:
     return ("-" if n < 0 else "") + "₹" + text
 
 
+def profit_or_loss(n: float, profit_word: str = "profit") -> str:
+    """'profit ₹480', or 'a loss of ₹300 (spent more than earned)'. A loss is never a negative amount: a
+    rewording drops a minus sign easily ("profit -₹300" became "profit ₹300"), and a rider hears it wrong."""
+    if round(float(n), 2) >= 0:
+        return f"{profit_word} {fmt_money(n)}"
+    return f"a loss of {fmt_money(-n)} (spent more than earned)"
+
+
 def describe_entry(e: dict, today: date) -> str:
     amount = fmt_money(e["amount"])
     t = e["type"]

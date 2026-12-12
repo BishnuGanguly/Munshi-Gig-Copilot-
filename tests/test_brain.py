@@ -325,8 +325,17 @@ def test_with_no_model_the_reply_says_key_not_set_not_could_not_understand(chat)
 
 
 def test_with_a_model_that_fails_the_reply_is_still_could_not_understand(chat):
-    out = chat("kuch bhi", understander=Understander(REGISTRY, FakeProvider(turns=[[]])), renderer=None)
+    out = chat("kuch bhi", understander=Understander(REGISTRY, FakeProvider(raises=RuntimeError("down"))),
+               renderer=None)
     assert "could not understand" in out.outcome.reply and "key" not in out.outcome.reply
+
+
+def test_a_model_that_chooses_no_action_hands_the_message_to_help(chat):
+    """Live eval: "क्या कहा आपने, फिर से बोलिए" came back with no tool call and the rider heard "I could not
+    understand". Now help answers it from the conversation."""
+    out = chat("kuch bhi", understander=Understander(REGISTRY, FakeProvider(turns=[[]])), renderer=None)
+    assert out.outcome.intent == "help" and "no_action_chosen" in out.warnings
+    assert out.outcome.facts_for == "conversation"
 
 
 # ---------------------------------------------------------------- reading the rewording out of a model's reply

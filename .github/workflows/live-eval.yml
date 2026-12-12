@@ -1,0 +1,89 @@
+# Judge-style checks with the real model (Sarvam), on in-memory books: nothing touches the Space's database.
+#   1. robustness: loss days, and free questions about the rider's own records checked against SQL ground truth
+#   2. the core conversations (log, confirm, correct, summaries, suggestions...)
+#   3. the labelled routing set (scripts/evaluate.py): amounts, types, categories, platforms, intents
+# Runs on a push whose commit message contains [live-eval] (any branch), and by hand from the Actions tab.
+# Needs the SARVAM_API_KEY repository secret. Each run makes a few hundred model calls (billed in rupees).
+name: Live eval
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  eval:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[live-eval]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BRAIN: sarvam
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      STT_PROVIDER: mock
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: pip install uv==0.11.32
+      - name: Key present
+        run: |
+          if [ -z "$SARVAM_API_KEY" ]; then
+            echo "::error::No SARVAM_API_KEY repository secret (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+      - name: Robustness (loss days, free questions vs ground truth)
+        id: robust
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/robustness.json --repeat 2 --verbose --json robustness.json
+      - name: Core conversations
+        id: core
+        continue-on-error: true
+        run: uv run python scripts/converse.py --verbose --json core.json
+      - name: Routing set
+        id: routing
+        continue-on-error: true
+        run: uv run python scripts/evaluate.py --json routing.json
+      - name: Summary
+        if: always()
+        run: |
+          uv run python - <<'EOF'
+          import json, os
+          from pathlib import Path
+          lines = ["## Live eval", ""]
+          for name in ("robustness", "core"):
+              p = Path(f"{name}.json")
+              if not p.exists():
+                  lines.append(f"- {name}: no report"); continue
+              res = json.loads(p.read_text())["results"]
+              ok = sum(1 for r in res if r["failed_checks"] == 0)
+              lines.append(f"- **{name}**: {ok}/{len(res)} conversations passed")
+              for r in res:
+                  if r["failed_checks"]:
+                      bad = [f"turn {t['turn']} {c['what']}: {c['detail']}" for t in r["turns"]
+                             for c in t.get("checks", []) if not c["ok"]] or [t.get("crash") for t in r["turns"] if t.get("crash")]
+                      lines.append(f"  - FAIL {r['name']}: " + "; ".join(map(str, bad))[:400])
+                      print(f"::warning title={name}: {r['name']}::" + "; ".join(map(str, bad))[:900])
+          p = Path("routing.json")
+          if p.exists():
+              rep = json.loads(p.read_text())
+              acc = rep.get("clean_amount_accuracy")
+              lines.append(f"- **routing**: clean amount accuracy {acc if acc is None else round(acc * 100, 1)}%, "
+                           f"{len(rep.get('failures', []))} failing cases: "
+                           + ", ".join(f"{f['id']} ({'; '.join(map(str, f['causes']))[:80]})" for f in rep.get("failures", []))[:700])
+          text = "\n".join(lines)
+          print(text)
+          print("::notice title=Live eval::" + " | ".join(l.strip("- ") for l in lines[2:] if not l.startswith("  "))[:900])
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(text)
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-eval
+          path: "*.json"
+      - name: Result
+        if: always()
+        run: |
+          echo "robustness=${{ steps.robust.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
+          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]

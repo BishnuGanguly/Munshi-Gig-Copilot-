@@ -13,6 +13,15 @@
     uv run python scripts/converse.py --chat --fresh          # start with an empty book
     uv run python scripts/converse.py --chat --voice          # answer every message with a voice note: data/last_reply.wav
 
+Robustness checks (tests/conversations/robustness.json) also use:
+  "vars": {"name": "<SQL>"}                at conversation level: values from the rider's book, used as {name}
+                                           in what is said (":user" is the rider)
+  "reply_numbers_sql": ["<SQL>", ...]      numbers that must be said, computed from the book right before the turn:
+                                           the ground truth a judge would check the answer against
+  "forbidden_numbers": [1200, ...]         numbers that would mean a wrong answer
+  "no_minus": true                         no money said with a minus sign ("-₹300", "₹-300", "-300")
+  "rows_unchanged": true                   the book has exactly the rows it had before the turn
+
 Each conversation starts with a fresh database (in memory), so they never affect each other or your data.
 Checks look at what HAPPENED - the intent, what is awaited, the entries proposed and saved, the numbers said -
 not exact wording, which a model varies from run to run. A turn's "say" can be "audio": "path/to/note.ogg".
@@ -64,9 +73,30 @@ def saved_rows(conn, user: str) -> list[dict]:
         (user,))]
 
 
-def check_turn(result, expect: dict, conn, user: str, seconds: float) -> list[tuple[str, bool, str]]:
-    """[(what, passed, detail)] for one turn."""
+def scalar(conn, sql: str, user: str):
+    """One value from the book (sample data included: it is the rider's book in these checks)."""
+    row = conn.execute(sql.replace(":user", "?"), (user,) * sql.count(":user")).fetchone()
+    value = row[0] if row else None
+    return None if value is None else float(value)
+
+
+def book_size(conn, user: str) -> int:
+    return conn.execute("SELECT count(*) FROM transactions WHERE user_id = ?", (user,)).fetchone()[0]
+
+
+def _said(result) -> list[str]:
+    return [_num(n) for n in brain.numbers_in(brain.normalize_digits(result.reply_user_language or ""))]
+
+
+def _is_said(n: float, said: list[str]) -> bool:
+    return any(abs(float(x) - n) < 0.01 for x in said)
+
+
+def check_turn(result, expect: dict, conn, user: str, seconds: float, before: dict | None = None
+               ) -> list[tuple[str, bool, str]]:
+    """[(what, passed, detail)] for one turn. `before`: ground truth and the book's size, taken before the turn."""
     out = []
+    before = before or {}
     if "intent" in expect:
         ok = result.intent in _as_list(expect["intent"])
         out.append(("intent", ok, f"{result.intent}" + ("" if ok else f", expected {expect['intent']}")))
@@ -88,6 +118,24 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float) -> list[tu
         said = [_num(n) for n in brain.numbers_in(brain.normalize_digits(result.reply_user_language or ""))]
         missing = [n for n in expect["reply_numbers"] if _num(n) not in said]
         out.append(("reply_numbers", not missing, "said" if not missing else f"not said: {missing}"))
+    if "reply_numbers_sql" in expect:
+        said = _said(result)
+        truth = before.get("truth", [])
+        missing = [_num(n) for n in truth if n is not None and not _is_said(n, said)]
+        out.append(("ground_truth", not missing and None not in truth,
+                    f"said {[_num(n) for n in truth]}" if not missing and None not in truth
+                    else f"truth {[None if n is None else _num(n) for n in truth]}, said {said}"))
+    if "forbidden_numbers" in expect:
+        said = _said(result)
+        wrong = [_num(n) for n in expect["forbidden_numbers"] if _is_said(float(n), said)]
+        out.append(("forbidden_numbers", not wrong, "none said" if not wrong else f"said {wrong}"))
+    if expect.get("no_minus"):
+        minus = [n for n in brain.numbers_in(brain.normalize_digits(result.reply_user_language or ""))
+                 if n.startswith("-")]
+        out.append(("no_minus", not minus, "none" if not minus else f"said {minus}"))
+    if expect.get("rows_unchanged"):
+        ok = book_size(conn, user) == before.get("rows")
+        out.append(("rows_unchanged", ok, f"{book_size(conn, user)} rows" + ("" if ok else f", was {before.get('rows')}")))
     if "language" in expect:
         ok = result.detected_language in _as_list(expect["language"])
         out.append(("language", ok, f"{result.detected_language}" + ("" if ok else f", expected {expect['language']}")))
@@ -103,15 +151,22 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
     db.ensure_user(conn, user)
     if conv.get("sample_data"):
         demo_data.seed(conn, user, now_ist().date())
+    values = {}
+    for name, sql in conv.get("vars", {}).items():
+        v = scalar(conn, sql, user)
+        values[name] = "" if v is None else f"{v:g}"
     turns, failed = [], 0
     for i, turn in enumerate(conv["turns"], 1):
+        expect = turn.get("expect", {})
+        before = {"truth": [scalar(conn, q, user) for q in expect.get("reply_numbers_sql", [])],
+                  "rows": book_size(conn, user)}
         t0 = time.perf_counter()
         try:
             if "audio" in turn:
                 path = Path(turn["audio"])
                 r = pipeline.process(conn, user, audio=path.read_bytes(), filename=path.name, voice="never")
             else:
-                r = pipeline.process(conn, user, text=turn["say"], voice="never")
+                r = pipeline.process(conn, user, text=turn["say"].format(**values), voice="never")
         except Exception as exc:                    # a crash is a failed turn, not a dead script
             out(f"  {i}. you> {turn.get('say') or turn.get('audio')}")
             out(f"     CRASH {type(exc).__name__}: {exc}")
@@ -119,7 +174,7 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
             failed += 1
             continue
         seconds = time.perf_counter() - t0
-        checks = check_turn(r, turn.get("expect", {}), conn, user, seconds)
+        checks = check_turn(r, expect, conn, user, seconds, before)
         bad = [c for c in checks if not c[1]]
         failed += len(bad)
         out(f"  {i}. you> {r.transcript}")
@@ -135,7 +190,14 @@ def run_conversation(conv: dict, verbose: bool = False, out=print) -> dict:
                 out(f"       {'ok  ' if ok else 'FAIL'} {what}: {detail}")
         if r.warnings and not verbose:
             out(f"       note warnings: {r.warnings}")
-        turns.append({"turn": i, "said": r.transcript, "reply": r.reply_user_language, "english": r.reply_english,
+        logged = conn.execute("SELECT actions_json FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                              (user,)).fetchone()
+        actions = json.loads(logged[0]) if logged and logged[0] else []
+        if verbose:
+            for a in actions:
+                if (a.get("args") or {}).get("sql"):
+                    out(f"       sql     : {a['args']['sql']}")
+        turns.append({"turn": i, "said": r.transcript, "actions": actions, "reply": r.reply_user_language, "english": r.reply_english,
                       "intent": r.intent, "awaiting": r.awaiting, "seconds": round(seconds, 2),
                       "warnings": r.warnings, "checks": [{"what": c[0], "ok": c[1], "detail": c[2]} for c in checks]})
     return {"name": conv["name"], "failed_checks": failed, "turns": turns}

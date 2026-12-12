@@ -177,3 +177,8 @@ def test_rider_ids_are_timestamps_and_earlier_riders_can_be_picked_again():
     assert '"rider-" + stamp()' in html and 'timeZone: "Asia/Kolkata"' in html
     assert '<select id="riders"' in html and 'store.get("munshi-riders")' in html
     assert "Open a rider id" in html and 'fetch("/rider?user_id="' in html          # one made on another device
+
+
+def test_the_today_strip_shows_a_loss_as_one():
+    html = client().get("/").text
+    assert "rupees(Math.abs(t.kept))" in html and '"lost (spent more)"' in html

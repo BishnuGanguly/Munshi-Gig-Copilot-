@@ -1,11 +1,27 @@
 """Action handlers, and the registry that exposes them. Logic only; app/core/brain.py routes to them.
 
-Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
+Every number shown to the user is computed here with tools.* (SQL/code), never by a model. `ask_data` is the
+one place the model writes the SQL itself; it runs on a read-only copy of the rider's rows (data_query.py)."""
+import logging
 from datetime import date
 
-from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, travel, validate
+from . import (
+    analysis,
+    conversation,
+    data_query,
+    dates,
+    insights,
+    presence,
+    replies,
+    suggestions,
+    tools,
+    travel,
+    validate,
+)
 from .registry import ActionSpec, Context, Outcome, Registry
-from .replies import fmt_money
+from .replies import fmt_money, profit_or_loss
+
+log = logging.getLogger("munshi.actions")
 
 CATEGORIES = validate.ALL_CATEGORIES
 PLATFORMS = validate.PLATFORMS
@@ -158,6 +174,10 @@ def _kinds(d: dict) -> str:
     return next(iter(d)) if len(d) == 1 else _top(d)
 
 
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _income_part(s: dict) -> str:
     text = f"income {fmt_money(s['income'])}"
     return text + f" ({_top(s['income_by_platform'])})" if len(s["income_by_platform"]) >= 2 else text
@@ -177,7 +197,7 @@ def daily_summary(ctx: Context, day: date, label: str) -> str:
     if s["count"] == 0:
         return f"No entries recorded {label}."
     parts = [_phrase(label, f": {_income_part(s)}").replace(" :", ":"),
-             _expense_part(s)[0].upper() + _expense_part(s)[1:], f"Profit {fmt_money(s['profit'])}"]
+             _expense_part(s)[0].upper() + _expense_part(s)[1:], _cap(profit_or_loss(s['profit']))]
     if s["saving"] > 0:
         parts.append(f"You also saved {fmt_money(s['saving'])}")
     p = tools.target_progress(ctx.conn, ctx.user_id, day)
@@ -214,7 +234,7 @@ def platform_profit(ctx: Context, platform: str, label: str, start, end) -> str:
         return f"Nothing recorded for {platform} {label}."
     text = _phrase(label, f"from {platform}: earned {fmt_money(p['income'])}")
     if p["costs"] > 0:
-        text += f", {_costs_part(p)}, net {fmt_money(p['net'])}"
+        text += f", {_costs_part(p)}, {profit_or_loss(p['net'], 'net')}"
     return text + "." + _shared_note(b["shared"])
 
 
@@ -227,11 +247,13 @@ def platform_report(ctx: Context, label: str, start, end, period: str) -> str:
     single_day = period in ("today", "yesterday")
     items = []
     for name, p in b["platforms"].items():
-        item = f"{name} net {fmt_money(p['net'])}"
+        item = f"{name} {profit_or_loss(p['net'], 'net')}"
         if p["costs"] > 0:
             item += f" (earned {fmt_money(p['income'])}, {_costs_part(p)})"
         if not single_day and p["days"] > 1:
-            item += f", {fmt_money(round(p['net'] / p['days']))} a day over {p['days']} days"
+            per_day = round(p["net"] / p["days"])
+            item += (f", {fmt_money(per_day)} a day over {p['days']} days" if per_day >= 0
+                     else f", a loss of {fmt_money(-per_day)} a day over {p['days']} days")
         items.append(item)
     return _phrase(label, "by platform: ") + "; ".join(items) + "." + _shared_note(b["shared"])
 
@@ -273,9 +295,9 @@ def answer_query(ctx: Context, q: validate.Query) -> str:
         return f"No entries recorded {label}."
     head = f"{label[0].upper()}{label[1:]}"
     if q.kind == "summary":
-        text = f"{head}: {_income_part(s)}. {_expense_part(s)[0].upper()}{_expense_part(s)[1:]}. Profit {fmt_money(s['profit'])}."
+        text = f"{head}: {_income_part(s)}. {_expense_part(s)[0].upper()}{_expense_part(s)[1:]}. {_cap(profit_or_loss(s['profit']))}."
         return text + (f" You also saved {fmt_money(s['saving'])}." if s["saving"] > 0 else "")
-    return f"{head}: income {fmt_money(s['income'])}, expenses {fmt_money(s['expense'])}, profit {fmt_money(s['profit'])}."
+    return f"{head}: income {fmt_money(s['income'])}, expenses {fmt_money(s['expense'])}, {profit_or_loss(s['profit'])}."
 
 
 def _query_run(ctx: Context, args: dict) -> Outcome:
@@ -375,6 +397,23 @@ def _how_far_run(ctx: Context, args: dict) -> Outcome:
     return travel.how_far(ctx, args.get("place"))
 
 
+# ------------------------------------------------------------------ ask_data
+COULD_NOT_WORK_OUT = ("I couldn't work that out from your records. Try asking it another way, for example "
+                      "for a day, a week or a month.")
+
+
+def _ask_data_run(ctx: Context, args: dict) -> Outcome:
+    """A question about the rider's own records that no fixed action answers: the model wrote the SELECT."""
+    try:
+        columns, rows, more = data_query.run(ctx, args["sql"])
+    except data_query.QueryError as exc:
+        log.warning("ask_data query refused or failed: %s | sql=%r", exc, args.get("sql", "")[:300])
+        return Outcome(COULD_NOT_WORK_OUT, intent="ask_data", warnings=[f"query_failed: {exc}"])
+    facts = {"columns": columns, "rows": rows, "rows_shown": len(rows), "more_rows_not_shown": more,
+             "today": ctx.today.isoformat()}
+    return Outcome(data_query.plain_answer(rows, more), intent="ask_data", facts=facts, facts_for="data")
+
+
 # ------------------------------------------------------------------ help
 def _help_run(ctx: Context, args: dict) -> Outcome:
     """Anything outside the fixed features. The model answers it itself from the context (brain.SYSTEM_CONVERSE);
@@ -457,7 +496,8 @@ def build_registry() -> Registry:
                 "last week, this or last month, the last 30 days, or overall.",
         examples=("aaj ka hisaab", "is hafte kitna kamaya", "pichhle mahine petrol pe kitna kharcha hua",
                   "Swiggy se profit kitna hua", "har app ka profit batao"),
-        limits="Named periods only, not a particular date like the 15th. Hours worked are not tracked yet."))
+        limits="Named periods only; a particular date, a count or an average is looked up separately "
+               "(ask_data). Hours worked are not tracked yet."))
     r.register(ActionSpec(
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost, week, area or shift is "
         "highest or lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', "
@@ -521,6 +561,27 @@ def build_registry() -> Registry:
                   "main kahan hoon"),
         limits="Needs Share location turned on in the app. Distance and time only, not turn-by-turn directions; "
                "the time is without traffic: a busy road takes longer."))
+    r.register(ActionSpec(
+        "ask_data", "A question about the rider's OWN records that no other tool answers exactly: write one "
+        "read-only SQLite SELECT that answers it. For example a particular date ('15 tareekh ko kitna kamaya'), "
+        "counting ('kitne din kaam kiya', 'how many times did I buy petrol'), an average, the biggest or smallest "
+        "single entry, days above or below an amount, the last few entries, a custom range of dates, or "
+        "comparing two periods the other tools do not name. Prefer query_summary, analyze, get_target_progress "
+        "when they fit. Return ONE row when the question asks for one number, with each column clearly named "
+        "(total_income, days_worked, ...). To count or compare DAYS, add up per day in a subquery first: "
+        "SELECT count(*) AS days FROM (SELECT occurred_on, sum(amount) AS s FROM transactions WHERE type = "
+        "'income' GROUP BY occurred_on) WHERE s > 1000. "
+        "Never put a number in the query that the rider did not say, except small ones like LIMIT 5.\n\n"
+        + data_query.SCHEMA,
+        {"type": "object", "properties": {
+            "question": {"type": "string", "description": "the rider's question, in English, in a few words"},
+            "sql": {"type": "string", "description": "one SQLite SELECT (or WITH ... SELECT) over the tables above"}},
+         "required": ["question", "sql"], "additionalProperties": False}, _ask_data_run,
+        summary="Any other question about the rider's own entries: a particular date, how many days they "
+                "worked, an average, the biggest single expense, days above an amount, their last few entries.",
+        examples=("15 tareekh ko kitna kamaya", "is mahine kitne din kaam kiya", "sabse bada kharcha kaunsa tha",
+                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao"),
+        limits="Only the rider's own entries and targets: not hours worked, not other riders."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "
