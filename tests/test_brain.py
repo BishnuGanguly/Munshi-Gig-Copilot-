@@ -460,3 +460,35 @@ def test_a_message_without_an_amount_is_not_asked_again(chat):
     out = chat("kuch bhi", understander=Understander(REGISTRY, provider), renderer=None)
     assert "no_action_chosen" in out.warnings
     assert len([r for r in provider.requests if r["kind"] == "choose"]) == 1
+
+
+def test_a_correction_that_names_another_entry_is_not_put_on_the_last_one(chat):
+    """Live eval: "yesterday's petrol was actually 300, not 250" with today's Rapido ₹1,000 last was read as
+    correct_entry, and the readback offered to make the Rapido income ₹300. It is asked again as change_data."""
+    tools.add_transaction(chat.conn, "u", "expense", 250, "fuel", None, "2026-11-24")
+    tools.add_transaction(chat.conn, "u", "income", 1000, "earnings", "Rapido", "2026-11-25")
+    sql = "UPDATE transactions SET amount = 300 WHERE category = 'fuel' AND amount = 250"
+    provider = FakeProvider(turns=[[("correct_entry", {"amount": 300})],
+                                   [("change_data", {"request": "petrol 300 not 250", "sql": sql})]])
+    out = chat("yesterday's petrol was actually 300, not 250", understander=Understander(REGISTRY, provider),
+               renderer=None)
+    assert out.outcome.intent == "change" and "Rapido" not in out.outcome.reply
+    asks = [r for r in provider.requests if r["kind"] == "choose"]
+    assert len(asks) == 2 and "Not correct_entry" in asks[1]["user"]
+
+
+def test_a_correction_of_the_last_entry_is_kept(chat):
+    tools.add_transaction(chat.conn, "u", "expense", 250, "fuel", None, "2026-11-25")
+    provider = FakeProvider(turns=[[("correct_entry", {"amount": 300})]])
+    out = chat("nahi, 250 nahi 300 tha", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "correct" and len([r for r in provider.requests if r["kind"] == "choose"]) == 1
+
+
+def test_a_one_word_yes_is_answered_in_the_language_of_the_message_before_it(chat):
+    """Live eval: an English rider's "yes" was answered in Hinglish."""
+    db.log_message(chat.conn, "u", transcript="got 1000 from Rapido today", normalized_text="got 1000 from Rapido today",
+                   reply_english="Please confirm", intent="log")
+    provider = FakeProvider(turns=[[]], text=rendering("en-IN", "OK."))
+    chat("yes", understander=Understander(REGISTRY, provider), renderer=Renderer(provider))
+    asked = [r for r in provider.requests if r["kind"] == "complete"][-1]["user"]
+    assert "got 1000 from Rapido today" in asked and "plain English" in asked

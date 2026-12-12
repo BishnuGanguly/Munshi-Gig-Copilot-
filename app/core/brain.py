@@ -512,9 +512,14 @@ class Understander:
             return None
         if not calls and re.search(r"\d", text):
             calls = self._retry_no_call(text, context)
+        if calls and calls[0][0] == "correct_entry" and self._other_entry(ctx, text, calls[0][1]):
+            calls = self._retry_other_entry(ctx, text, context)
         for name, args in calls:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
+                continue
+            if name == "correct_entry" and self._other_entry(ctx, text, args):
+                log.warning("dropped correct_entry: the rider named another entry")
                 continue
             missing = ungrounded_numbers(args, f"{text} {already_said} {self._book_numbers(ctx, name)}".strip())
             if missing:
@@ -533,6 +538,30 @@ class Understander:
         outcome = self.registry.execute("help", {}, ctx)
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
+
+    @staticmethod
+    def _other_entry(ctx: Context, text: str, args) -> str | None:
+        """An amount the rider said that is neither the last entry's nor the new one: they mean another entry.
+        Live eval: "yesterday's petrol was actually 300, not 250", with today's Rapido ₹1,000 entered last, was
+        read as correct_entry and the readback offered to turn the Rapido income into ₹300."""
+        if not isinstance(args, dict):
+            return None
+        last = tools.get_last_transaction(ctx.conn, ctx.user_id)
+        if not last:
+            return None
+        known = set(numbers_in([last["amount"], args.get("amount")]))
+        said = [n for n in numbers_in(normalize_digits(text)) if n not in known]
+        return said[0] if said else None
+
+    def _retry_other_entry(self, ctx: Context, text: str, context: str) -> list[tuple[str, dict]]:
+        last = tools.get_last_transaction(ctx.conn, ctx.user_id)
+        note = (f"\n\nNot correct_entry: that changes only the LAST entry ({replies.describe_tx(last, ctx.today)}), "
+                "and the rider means another, older entry. Use change_data to change the entry they named.")
+        try:
+            return self._call(text, context + note)
+        except Exception as exc:
+            log.warning("second try failed: %s: %s", type(exc).__name__, exc)
+            return []
 
     def _retry_no_call(self, text: str, context: str) -> list[tuple[str, dict]]:
         """Live eval: "Swiggy se 600 aaye" right after a target was set came back with no tool call, and the
@@ -915,6 +944,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     # After a save the model also chooses which computed fact to tell the rider; it still states no figure of its own.
     reply_user, language = outcome.reply, DEFAULT_LANGUAGE
     renderer = renderer or get_renderer()
+    if renderer is not None:
+        rider_message = _with_earlier_message(conn, user_id, rider_message)
     if knowledge is not None and knowledge.answered:
         reply_user, language = normalize_digits(knowledge.reply), knowledge.language
     elif outcome.facts_for == "suggestion" and outcome.choices:
@@ -947,6 +978,17 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
 
 KNOWLEDGE_HISTORY_TURNS = 6
 KNOWLEDGE_HISTORY_MINUTES = 15
+
+
+def _with_earlier_message(conn, user_id: str, rider_message: str) -> str:
+    """A one- or two-word message ("yes", "haan", "சரி") does not show the rider's language; their message
+    before it does. Live eval: an English rider's "yes" was answered "Save ho gaya..." in Hinglish."""
+    if len(rider_message.split()) > 2:
+        return rider_message
+    earlier = db.recent_turns(conn, user_id, 1, HISTORY_MINUTES)
+    if not earlier or not earlier[-1].get("normalized_text"):
+        return rider_message
+    return f"{rider_message} (earlier: {earlier[-1]['normalized_text']})"
 
 
 def knowledge_history(conn, user_id: str) -> list[dict]:
