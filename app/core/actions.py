@@ -1,11 +1,27 @@
 """Action handlers, and the registry that exposes them. Logic only; app/core/brain.py routes to them.
 
-Every number shown to the user is computed here with tools.* (SQL/code), never by a model."""
+Every number shown to the user is computed here with tools.* (SQL/code), never by a model. `ask_data` is the
+one place the model writes the SQL itself; it runs on a read-only copy of the rider's rows (data_query.py)."""
+import logging
 from datetime import date
 
-from . import analysis, conversation, dates, insights, presence, replies, suggestions, tools, travel, validate
+from . import (
+    analysis,
+    conversation,
+    data_query,
+    dates,
+    insights,
+    presence,
+    replies,
+    suggestions,
+    tools,
+    travel,
+    validate,
+)
 from .registry import ActionSpec, Context, Outcome, Registry
 from .replies import fmt_money, profit_or_loss
+
+log = logging.getLogger("munshi.actions")
 
 CATEGORIES = validate.ALL_CATEGORIES
 PLATFORMS = validate.PLATFORMS
@@ -381,6 +397,23 @@ def _how_far_run(ctx: Context, args: dict) -> Outcome:
     return travel.how_far(ctx, args.get("place"))
 
 
+# ------------------------------------------------------------------ ask_data
+COULD_NOT_WORK_OUT = ("I couldn't work that out from your records. Try asking it another way, for example "
+                      "for a day, a week or a month.")
+
+
+def _ask_data_run(ctx: Context, args: dict) -> Outcome:
+    """A question about the rider's own records that no fixed action answers: the model wrote the SELECT."""
+    try:
+        columns, rows, more = data_query.run(ctx, args["sql"])
+    except data_query.QueryError as exc:
+        log.warning("ask_data query refused or failed: %s | sql=%r", exc, args.get("sql", "")[:300])
+        return Outcome(COULD_NOT_WORK_OUT, intent="ask_data", warnings=[f"query_failed: {exc}"])
+    facts = {"columns": columns, "rows": rows, "rows_shown": len(rows), "more_rows_not_shown": more,
+             "today": ctx.today.isoformat()}
+    return Outcome(data_query.plain_answer(rows, more), intent="ask_data", facts=facts, facts_for="data")
+
+
 # ------------------------------------------------------------------ help
 def _help_run(ctx: Context, args: dict) -> Outcome:
     """Anything outside the fixed features. The model answers it itself from the context (brain.SYSTEM_CONVERSE);
@@ -463,7 +496,8 @@ def build_registry() -> Registry:
                 "last week, this or last month, the last 30 days, or overall.",
         examples=("aaj ka hisaab", "is hafte kitna kamaya", "pichhle mahine petrol pe kitna kharcha hua",
                   "Swiggy se profit kitna hua", "har app ka profit batao"),
-        limits="Named periods only, not a particular date like the 15th. Hours worked are not tracked yet."))
+        limits="Named periods only; a particular date, a count or an average is looked up separately "
+               "(ask_data). Hours worked are not tracked yet."))
     r.register(ActionSpec(
         "analyze", "Find a pattern in the user's own money: which weekday, platform, cost, week, area or shift is "
         "highest or lowest. Use for questions like 'which day is best for me', 'which app pays most after costs', "
@@ -527,6 +561,24 @@ def build_registry() -> Registry:
                   "main kahan hoon"),
         limits="Needs Share location turned on in the app. Distance and time only, not turn-by-turn directions; "
                "the time is without traffic: a busy road takes longer."))
+    r.register(ActionSpec(
+        "ask_data", "A question about the rider's OWN records that no other tool answers exactly: write one "
+        "read-only SQLite SELECT that answers it. For example a particular date ('15 tareekh ko kitna kamaya'), "
+        "counting ('kitne din kaam kiya', 'how many times did I buy petrol'), an average, the biggest or smallest "
+        "single entry, days above or below an amount, the last few entries, a custom range of dates, or "
+        "comparing two periods the other tools do not name. Prefer query_summary, analyze, get_target_progress "
+        "when they fit. Give each result column a clear name (total_income, days_worked, ...); one row is best. "
+        "Never put a number in the query that the rider did not say, except small ones like LIMIT 5.\n\n"
+        + data_query.SCHEMA,
+        {"type": "object", "properties": {
+            "question": {"type": "string", "description": "the rider's question, in English, in a few words"},
+            "sql": {"type": "string", "description": "one SQLite SELECT (or WITH ... SELECT) over the tables above"}},
+         "required": ["question", "sql"], "additionalProperties": False}, _ask_data_run,
+        summary="Any other question about the rider's own entries: a particular date, how many days they "
+                "worked, an average, the biggest single expense, days above an amount, their last few entries.",
+        examples=("15 tareekh ko kitna kamaya", "is mahine kitne din kaam kiya", "sabse bada kharcha kaunsa tha",
+                  "kitne din 1000 se zyada kamaya", "meri last 3 entries batao"),
+        limits="Only the rider's own entries and targets: not hours worked, not other riders."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "

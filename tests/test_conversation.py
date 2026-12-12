@@ -233,7 +233,7 @@ def test_the_model_receives_every_action_with_its_examples_and_limits():
 def test_the_limits_let_the_model_say_what_is_not_possible():
     """So "15 tareekh ko kitna kamaya?" or "kitne ghante chalaya?" get an honest no and the nearest thing that works."""
     text = json.dumps(conversation.context(Context(book(), "u", NOW)), ensure_ascii=False)
-    assert "not a particular date like the 15th" in text and "Hours worked are not tracked yet" in text
+    assert "a particular date, a count or an average is looked up separately" in text and "Hours worked are not tracked yet" in text
     assert "up to 90 days back" in text and "₹1 to ₹50,000" in text
 
 
