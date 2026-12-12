@@ -142,6 +142,7 @@
     <div class="riders">
       <select id="riders" aria-label="Switch rider" title="Riders created in this browser"></select>
       <button id="reset" type="button" title="Start again as a new rider">New rider</button>
+      <button id="signup" type="button" title="Sign up by voice: your name, city and apps, and a sample book if you like">🎤 Sign up</button>
     </div>
   </header>
 
@@ -274,6 +275,7 @@
     return id;
   }
   function switchTo(id) {
+    signup = null;
     userId = id; store.set("munshi-user", userId);
     riders.add(userId); fillPicker();
     log.replaceChildren($("#empty") || document.createElement("div"));
@@ -642,6 +644,7 @@
   // ------------------------------------------------------------------ talking to the backend
   // `hadAudio`: the message was a voice note (recorded or uploaded); `spoken`: recorded here, live.
   async function post(form, riderBubble, spoken, hadAudio) {
+    if (signup) return postSignup(form, riderBubble, spoken);
     form.append("user_id", userId);
     form.append("voice", "never");          // the voice is fetched separately, after the text (see fetchVoice)
     if (shareLoc.checked && !fix) await waitForFix(2000);
@@ -689,6 +692,120 @@
     post(f, rb, spoken, true);
   }
 
+  // ------------------------------------------------------------------ sign up by voice
+  // Four questions (name, city, apps, a sample book or not), asked out loud and answered by voice or typing.
+  // The server reads each answer (POST /register) and keeps nothing until the last one; then the new rider
+  // is created, added to the dropdown with their name, and opened.
+  let signup = null;                                 // {id, state} while the questions are being answered
+  async function sayAloud(b, words, language, listenAfter) {
+    if (voice.value !== "never") {
+      const ticket = ++voiceTicket;
+      setPhase("preparing", "Preparing the voice… tap to skip");
+      try {
+        const f = new FormData();
+        f.append("text", words);
+        f.append("language", language);
+        const res = await fetch("/speak", { method: "POST", body: f });
+        if (ticket !== voiceTicket) return;
+        if (res.ok) { playReply(b, URL.createObjectURL(await res.blob()), listenAfter); return; }
+      } catch (e) { /* no voice: the question is on screen */ }
+      if (ticket !== voiceTicket) return;
+    }
+    if (listenAfter) startListening(true); else setPhase("idle", signup ? "Tap and answer" : "Tap and speak");
+  }
+  function askSignup(r, spoken) {
+    log.querySelectorAll(".signup-row button").forEach((x) => (x.disabled = true));   // earlier questions are done
+    const b = bubble("", "Munshi · sign up");
+    b.append(el("div", "", r.say));
+    const row = el("div", "quick signup-row");
+    if (r.state && r.state.step === "sample") {
+      for (const [label, said] of [["Haan / Yes", "haan"], ["Nahi / No", "nahi"]]) {
+        const yes = el("button", "", label);
+        yes.type = "button";
+        yes.onclick = () => { row.querySelectorAll("button").forEach((x) => (x.disabled = true)); sendText(said); };
+        row.append(yes);
+      }
+    }
+    const cancel = el("button", "", "Cancel sign-up");
+    cancel.type = "button";
+    cancel.onclick = () => {
+      signup = null;
+      stopPlaying();
+      if (session) { session.cancelled = true; session.stop(); }
+      row.querySelectorAll("button").forEach((x) => (x.disabled = true));
+      bubble("", "Munshi").append(el("div", "english", "Sign-up cancelled. You are back with " + userId + "."));
+      setPhase("idle", "Tap and speak");
+    };
+    row.append(cancel);
+    b.append(row);
+    sayAloud(b, r.say, r.language, spoken && handsfree.checked);
+  }
+  async function startSignup() {
+    stopPlaying();
+    if (session) { session.cancelled = true; session.stop(); }
+    signup = { id: await differentRiderId(), state: null };
+    log.replaceChildren();
+    $("#sample").replaceChildren();
+    const f = new FormData();
+    f.append("user_id", signup.id);
+    f.append("way", "hinglish");
+    try {
+      const res = await fetch("/register", { method: "POST", body: f });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.detail || "");
+      signup.state = r.state;
+      askSignup(r, true);                            // asked out loud, then listened for (hands-free)
+    } catch (e) {
+      signup = null;
+      bubble("err", "Munshi").append(el("div", "", "Could not start the sign-up. " + (e.message || "Try again.")));
+    }
+  }
+  $("#signup").onclick = startSignup;
+  async function postSignup(form, riderBubble, spoken) {
+    form.append("user_id", signup.id);
+    form.append("state", JSON.stringify(signup.state));
+    setPhase("thinking", "Thinking…");
+    let res, r;
+    try {
+      res = await fetch("/register", { method: "POST", body: form });
+      r = await res.json().catch(() => ({}));
+    } catch (e) {
+      bubble("err", "Munshi").append(el("div", "", "Could not reach the server."));
+      setPhase("idle", "Tap and answer");
+      return;
+    }
+    if (!res.ok) {
+      bubble("err", "Munshi").append(el("div", "", typeof r.detail === "string" ? r.detail : "Something went wrong."));
+      if (res.status === 409) signup = null;         // that id was taken meanwhile: start again
+      setPhase("idle", signup ? "Tap and answer" : "Tap and speak");
+      return;
+    }
+    if (riderBubble && r.transcript) riderBubble.lastChild.textContent = r.transcript;
+    if (!r.done) { signup.state = r.state; askSignup(r, spoken); return; }
+    // The rider exists now: into the dropdown with their name, and opened.
+    log.querySelectorAll(".signup-row button").forEach((x) => (x.disabled = true));
+    const id = signup.id;
+    signup = null;
+    userId = id; store.set("munshi-user", userId);
+    riders.add(id); riders.name(id, r.rider.name || r.rider.city); fillPicker();
+    const b = bubble("", "Munshi");
+    b.append(el("div", "", r.say));
+    b.append(el("div", "english", [r.rider.name, r.rider.about].filter(Boolean).join(" — ") + " · Rider id: " + id));
+    const app = (r.rider.platforms && r.rider.platforms[0]) || "Swiggy";
+    if ($("#example")) $("#example").textContent = "“aaj " + app + " se 1400 aaye aur petrol 250 ka dala”";
+    const box = $("#sample");
+    box.replaceChildren();
+    if (r.added) {
+      const note = el("div", "note sample");
+      note.append(el("span", "rider", "Sample book: "), document.createTextNode(
+        "the last " + r.days + " days are filled in for " + r.rider.city + " and " +
+        (r.rider.platforms.length ? r.rider.platforms.join(", ") : "Swiggy") + ". Today is empty: log something."));
+      box.append(note);
+    }
+    refreshToday();
+    sayAloud(b, r.say, r.language, false);
+  }
+
   $("#composer").onsubmit = (ev) => { ev.preventDefault(); sendText(text.value); text.value = ""; text.focus(); };
   file.onchange = () => { if (file.files[0]) sendAudio(file.files[0], file.files[0].name, false); file.value = ""; };
 
@@ -726,7 +843,8 @@
       stream.getTracks().forEach((t) => t.stop());
       session = null;
       if (s.cancelled || !s.heard || !s.chunks.length) {
-        setPhase("idle", s.isAnswer ? "Didn't hear an answer. Tap and say haan or nahi" : "Didn't hear anything. Tap and speak");
+        setPhase("idle", signup ? "Didn't hear an answer. Tap and answer" : s.isAnswer
+          ? "Didn't hear an answer. Tap and say haan or nahi" : "Didn't hear anything. Tap and speak");
         return;
       }
       const mime = rec.mimeType || type || "audio/webm";
@@ -766,7 +884,8 @@
     }
     s.stop = stop;
     rec.start();
-    setPhase("listening", isAnswer ? "Listening for your answer… say haan or nahi" : "Listening… speak now");
+    setPhase("listening", signup ? "Listening for your answer…"
+      : isAnswer ? "Listening for your answer… say haan or nahi" : "Listening… speak now");
   }
 
   mic.onclick = () => {

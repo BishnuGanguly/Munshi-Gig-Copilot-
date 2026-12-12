@@ -101,7 +101,10 @@ CREATE INDEX IF NOT EXISTS idx_presence_user_day ON presence (user_id, day);
 """
 
 # (version, SQL). Never edit or reorder an applied one; append the next number, matching db.MIGRATIONS.
-MIGRATIONS = [(9, BASELINE)]
+MIGRATIONS = [(9, BASELINE),
+              (10, "ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT; "
+                   "ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT; "
+                   "ALTER TABLE users ADD COLUMN IF NOT EXISTS platforms TEXT;")]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 _LOCK_ID = 74_225_001             # any fixed number: the advisory lock that serialises migrations
 

@@ -63,9 +63,11 @@ class Profile:
             if cat not in validate.EXPENSE_CATEGORIES:
                 raise ValueError(f"unknown cost category {cat!r}")
         known = places.AREAS.get(self.city)
-        if known is None:
+        if known is None and self.city not in {c[0] for c in places.CITIES}:
             raise ValueError(f"unknown city {self.city!r}; use one of {', '.join(places.AREAS)}")
-        if not self.areas or any(a not in known for a in self.areas):
+        if known is None and self.areas:         # a city with no named localities: entries carry no area
+            raise ValueError(f"{self.city} has no localities in app/core/places.py; leave areas empty")
+        if known is not None and (not self.areas or any(a not in known for a in self.areas)):
             raise ValueError(f"areas must be localities of {self.city} listed in app/core/places.py")
         return self
 
@@ -94,6 +96,65 @@ PERSONAS: list[Profile] = [
             one_off_costs=[["recharge", 399], ["emi", 11000], ["repair", 1500]], weekly_saving=500,
             city="Chennai", areas=["T Nagar", "Anna Nagar", "Velachery"]),
 ]
+
+
+# The kind of work each app means, for a sample made from what a rider said at sign-up. Income per working
+# day from the main app (a second app earns about half of that), as a (low, high) range in rupees.
+KINDS = {
+    "food delivery": (("Swiggy", "Zomato", "Dunzo"), [650, 1050]),
+    "quick-commerce": (("Blinkit", "Zepto", "BigBasket"), [550, 950]),
+    "bike-taxi": (("Rapido",), [600, 1000]),
+    "cab": (("Uber", "Ola", "inDrive"), [1400, 2300]),
+    "parcel delivery": (("Porter", "Amazon", "Flipkart"), [700, 1150]),
+}
+
+
+def _kind(app: str) -> tuple[str, list]:
+    return next(((k, r) for k, (apps, r) in KINDS.items() if app in apps), ("delivery", [600, 1000]))
+
+
+def profile_for(city: str, apps: list[str], name: str | None = None) -> Profile:
+    """A sample rider made from what a new rider said: their city and apps. A cab app means a car (CNG, a
+    bigger EMI, a higher target), unless Rapido is named too; anything else a two-wheeler. With no app named,
+    a Swiggy delivery rider."""
+    apps = [a for a in apps if a in validate.PLATFORMS][:3] or ["Swiggy"]
+    bike_taxi = "Rapido" in apps                # with Rapido, Uber and Ola mean their bike rides (Uber Moto)
+
+    def kind(app: str) -> tuple[str, list]:
+        if bike_taxi and _kind(app)[0] == "cab":
+            return "bike-taxi", KINDS["bike-taxi"][1]
+        return _kind(app)
+
+    car = any(kind(a)[0] == "cab" for a in apps)
+    platforms = {}
+    for i, app in enumerate(apps):
+        lo, hi = kind(app)[1]
+        share = 1.0 if i == 0 else 0.5
+        platforms[app] = [round(lo * share / 10) * 10, round(hi * share / 10) * 10]
+    kinds = []
+    for a in apps:
+        if kind(a)[0] not in kinds:
+            kinds.append(kind(a)[0])
+    vehicle = "CNG car" if car else "petrol bike"
+    areas = list(places.AREAS.get(city, {}))[:3]
+    return Profile(
+        name=name or "You", about=f"{' and '.join(apps)} {' / '.join(kinds)} · {vehicle} · {city}",
+        target=2800 if car else 1400, platforms=platforms,
+        fuel_per_day=[450, 650] if car else [160, 240], food=[60, 150] if car else [40, 120],
+        weekly_incentive={apps[0]: [500, 900] if car else [300, 550]},
+        penalties={apps[-1]: [100, 200] if car else [100, 150]},
+        one_off_costs=[["recharge", 299], ["emi", 11000 if car else 3000], ["repair", 1500 if car else 600]],
+        weekly_saving=500 if car else 200, city=city, areas=areas).check()
+
+
+def profile_of(conn, user_id: str) -> Profile:
+    """The sample profile for this rider: made from their sign-up if they signed up by voice, otherwise the
+    persona picked from their id (or DEMO_DATA_PROFILE)."""
+    from . import db
+    signed_up = db.get_profile(conn, user_id)
+    if signed_up:
+        return profile_for(signed_up["city"], signed_up["platforms"], signed_up["name"])
+    return profile_from_env(user_id)
 
 
 def persona_for(user_id: str) -> Profile:
@@ -179,6 +240,8 @@ def tag(user_id: str, rows: list[tuple], profile: Profile | None = None) -> list
     """(area, shift) for each row of generate(), as the app would have recorded them. Pure, and uses its own
     random generator, so the amounts are exactly the same as without tags."""
     p = profile or persona_for(user_id)
+    if not p.areas:                          # a city with no named localities: no area, no shift
+        return [(None, None)] * len(rows)
     rng = random.Random(f"munshi-demo-place:{user_id}")
     day_area: dict[str, str] = {}
     for day in sorted({r[4] for r in rows}):

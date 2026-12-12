@@ -159,11 +159,20 @@ def _m9_entry_area_shift(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE transactions ADD COLUMN {col} TEXT")
 
 
+def _m10_user_profile(conn: sqlite3.Connection) -> None:
+    """What a rider said when signing up by voice (app/core/registration.py): their name, city and apps."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+    for col in ("name", "city", "platforms"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+
+
 # Append new migrations here with the next number. Never edit or reorder old ones.
 MIGRATIONS = [(1, _m1_allow_saving), (2, _m2_targets), (3, _m3_message_audit),
               (4, _m4_rename_english_text), (5, _m5_transaction_index),
               (6, _m6_sample_data_source), (7, _m7_user_region),
-              (8, _m8_presence), (9, _m9_entry_area_shift)]
+              (8, _m8_presence), (9, _m9_entry_area_shift),
+              (10, _m10_user_profile)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -195,6 +204,27 @@ def log_message(conn: sqlite3.Connection, user_id: str, **fields) -> int:
     ).fetchone()
     conn.commit()
     return row[0]
+
+
+def set_profile(conn: sqlite3.Connection, user_id: str, name: str | None, city: str | None,
+                platforms: list[str]) -> None:
+    import json
+    conn.execute("UPDATE users SET name = ?, city = ?, platforms = ? WHERE id = ?",
+                 (name, city, json.dumps(platforms), user_id))
+    conn.commit()
+
+
+def get_profile(conn: sqlite3.Connection, user_id: str) -> dict | None:
+    """{name, city, platforms} for a rider who signed up by voice; None for anyone else."""
+    import json
+    row = conn.execute("SELECT name, city, platforms FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row or not row["city"]:
+        return None
+    try:
+        apps = json.loads(row["platforms"] or "[]")
+    except ValueError:
+        apps = []
+    return {"name": row["name"], "city": row["city"], "platforms": apps if isinstance(apps, list) else []}
 
 
 def get_region(conn: sqlite3.Connection, user_id: str) -> str | None:
