@@ -330,6 +330,14 @@ def test_the_areas_table_knows_every_named_area():
     assert box.execute("SELECT km(12.9352, 77.6245, NULL, 1)").fetchone()[0] is None
 
 
+def test_no_location_wrapped_as_zero_is_not_a_distance():
+    # live: COALESCE(here_lat(), 0) with no location shared said the best area was 8666.9 km away
+    box = data_query.sandbox(Context(db.connect(":memory:"), "nobody", NOW))
+    assert box.execute("SELECT km(COALESCE(here_lat(), 0), COALESCE(here_lon(), 0), 12.9352, 77.6245)"
+                       ).fetchone()[0] is None
+    assert box.execute("SELECT km(12.9716, 77.5946, 12.9352, 77.6245)").fetchone()[0] > 0
+
+
 def test_the_router_and_the_answer_know_about_places():
     assert "doosra best kaunsa" in brain.SYSTEM_UNDERSTAND and "Koramangala ke" in brain.SYSTEM_UNDERSTAND
     assert "straight line" in brain.SYSTEM_DATA and "never claim to know traffic" in brain.SYSTEM_DATA

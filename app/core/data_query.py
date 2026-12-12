@@ -167,6 +167,10 @@ def _km(lat1, lon1, lat2, lon2):
     if None in (lat1, lon1, lat2, lon2):
         return None
     try:
+        # (0, 0) is in the sea off Africa, never a rider's place: a query that wrote COALESCE(here_lat(), 0) with
+        # no location shared once told a rider their best area was 8666.9 km away. No location means no distance.
+        if (float(lat1), float(lon1)) == (0.0, 0.0) or (float(lat2), float(lon2)) == (0.0, 0.0):
+            return None
         return round(places.km(float(lat1), float(lon1), float(lat2), float(lon2)), 1)
     except (TypeError, ValueError):
         return None

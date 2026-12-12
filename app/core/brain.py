@@ -142,6 +142,8 @@ compare numbers yourself. If a comparison is not in the facts, do not make it.
 - A fact named with "loss" or "spent_more_than_earned" is money LOST: say the rider spent more than they \
 earned (a loss, "nuksaan", "ghaata"). Never call it profit, earnings or money kept. The daily target is about \
 income only: never take costs or a loss away from it.
+- If you say today's income or costs, also say today_after_costs (or today_spent_more_than_earned_by): \
+income and costs without what is left is half the story.
 - State facts only: no advice, no reasons or causes, no greetings, no questions.
 - At most two short sentences, about 25 words: it will be spoken aloud.
 - Reply in the language and script the rider used. Hinglish (Hindi words in Roman letters) gets Hinglish, \
@@ -374,6 +376,20 @@ def _as_float(text: str) -> float | None:
 _SQL_STRUCTURE = re.compile(r"\d{4}-\d{2}(?:-\d{2})?|[-+]?\d+\s*(?:days?|months?|years?|hours?|minutes?)\b"
                             r"|\d{1,2}:\d{2}(?::\d{2})?", re.IGNORECASE)
 SQL_SMALL_NUMBER = 100
+
+
+def _half_told(facts: dict, reply: str) -> str | None:
+    """What is left after today's costs (or lost), when the reply states today's income or costs without it.
+    Another insight ("target reached, 3 days in a row") need not repeat it."""
+    kept = next((n for key in ("today_after_costs", "today_spent_more_than_earned_by")
+                 for n in numbers_in(str(facts.get(key) or ""))), None)
+    if kept is None:
+        return None
+    said = numbers_in(normalize_digits(reply))
+    parts = [n for key in ("today_income", "today_costs") for n in numbers_in(str(facts.get(key) or ""))]
+    if _is_grounded(kept, said) or not any(_is_grounded(n, said) for n in parts):
+        return None
+    return kept
 
 
 def ungrounded_numbers(args: dict, text: str) -> list[str]:
@@ -791,6 +807,10 @@ class Renderer:
             extra = [n for n in numbers_in(normalize_digits(reply)) if not _is_grounded(n, pool)]
             if extra:
                 problem = f"the insight used numbers that are not in the facts: {', '.join(extra)}"
+            elif (system or SYSTEM_INSIGHT) is SYSTEM_INSIGHT and (kept := _half_told(facts, reply)):
+                # Live eval: "Save ho gaya... ₹250 kharch, ₹1,400 kamai" left out ₹1,150 kept, the one figure
+                # Munshi exists to tell. A reply that states today's income or costs must also say what is left.
+                problem = f"the insight left out what is left after today's costs ({kept})"
             elif len(reply) > max_chars:
                 problem = f"the insight is too long to speak ({len(reply)} characters)"
             elif script.mismatch(reply, rider_message):
