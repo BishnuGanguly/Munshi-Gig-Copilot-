@@ -17,7 +17,7 @@ questions:
   - Munshi kis kis bhasha mein baat karta hai
 ---
 ## What Munshi does
-Munshi is a voice assistant that keeps a rider's daily money book. Speak in Hindi, Hinglish, English, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia, and Munshi records what you earned, spent or saved. It reads each entry back and saves it only after you say yes.
+Munshi keeps a rider's money book by voice, in Hindi, Hinglish, English, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia. It does eight things: records what you earned, spent or saved, after your yes; tells what you really kept after costs, for a day, week or month; keeps a daily target; compares days and apps and gives tips from your records; answers any question about your entries; fixes or deletes any entry; with location on, finds the best-paying area and how far it is; and answers questions on government schemes, gig-worker laws and safety.
 
 ## Things you can say
 To record money: "aaj Swiggy se 1400 aaye aur petrol 250 ka dala". To see your day: "aaj ka hisaab". To compare apps or days: "kaunsa din sabse accha jaata hai" or "har app ka profit batao". To set a daily goal: "target 1500 rakho", and to check it: "target kitna bacha". For advice from your own records: "koi tip do". Any other question about your own records works too, like "is mahine kitne din target poora hua" or "sabse badi entry kab thi".

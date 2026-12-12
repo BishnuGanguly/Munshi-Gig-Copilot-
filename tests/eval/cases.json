@@ -226,8 +226,7 @@
       "platform": "Uber"
      }
     ]
-   },
-   "known_gap": "English number words are not converted to digits, so the amount is not in the text the model reads and the number guard rightly refuses it"
+   }
   },
   {
    "id": "hl-01",

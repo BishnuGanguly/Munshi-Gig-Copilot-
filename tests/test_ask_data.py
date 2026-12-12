@@ -330,6 +330,14 @@ def test_the_areas_table_knows_every_named_area():
     assert box.execute("SELECT km(12.9352, 77.6245, NULL, 1)").fetchone()[0] is None
 
 
+def test_no_location_wrapped_as_zero_is_not_a_distance():
+    # live: COALESCE(here_lat(), 0) with no location shared said the best area was 8666.9 km away
+    box = data_query.sandbox(Context(db.connect(":memory:"), "nobody", NOW))
+    assert box.execute("SELECT km(COALESCE(here_lat(), 0), COALESCE(here_lon(), 0), 12.9352, 77.6245)"
+                       ).fetchone()[0] is None
+    assert box.execute("SELECT km(12.9716, 77.5946, 12.9352, 77.6245)").fetchone()[0] > 0
+
+
 def test_the_router_and_the_answer_know_about_places():
     assert "doosra best kaunsa" in brain.SYSTEM_UNDERSTAND and "Koramangala ke" in brain.SYSTEM_UNDERSTAND
     assert "straight line" in brain.SYSTEM_DATA and "never claim to know traffic" in brain.SYSTEM_DATA
@@ -474,3 +482,17 @@ def test_the_target_does_not_ground_an_entry_the_rider_never_said(conn):
 def test_a_ruled_out_place_is_not_skipped_twice():
     """Live eval: "Koramangala has traffic, next best?" removed Koramangala AND skipped a row (OFFSET 1)."""
     assert "do not ALSO skip a row with OFFSET" in data_query.SCHEMA
+
+
+def test_weekday_and_month_names_work_though_sqlite_has_no_percent_a(conn):
+    # live: strftime('%A', ..) is NULL in SQLite, all days grouped as one, "second best weekday" found nothing
+    got = rows(conn, "SELECT strftime('%A', occurred_on) AS weekday, sum(amount) AS total FROM transactions "
+                     "WHERE type = 'income' GROUP BY strftime('%A', occurred_on) ORDER BY total DESC")
+    assert [(r["weekday"], r["total"]) for r in got] == [("Sunday", 1400), ("Friday", 900)]
+    assert rows(conn, "SELECT STRFTIME( '%b' , '2026-11-15') AS m, strftime('%a', 'x') AS bad")[0] == {"m": "Nov", "bad": None}
+    assert rows(conn, "SELECT strftime('%w', '2026-11-15') AS w")[0]["w"] in ("0", 0)
+
+
+def test_today_and_month_start_in_quotes_are_still_dates(conn):
+    assert rows(conn, "SELECT date('today()', '-1 day') AS a, ' month_start() ' AS b") == [
+        {"a": "2026-11-24", "b": "2026-11-01"}]

@@ -49,8 +49,11 @@ def describe_tx(tx: dict, today: date) -> str:
                            "platform": tx["platform"], "date": tx["occurred_on"]}, today)
 
 
-HELP = ("I can log your earnings and expenses. Say for example: Got 1400 from Swiggy, spent 250 on petrol. "
-        "You can also ask: How much did I earn this week? Or ask me for a suggestion.")
+HELP = ("I can record what you earn and spend by voice, and tell you what you really kept after costs. Ask for "
+        "today's or this week's hisaab, set a daily target, compare days and apps, get a tip, ask any question "
+        "about your entries, or fix one. With location on, I tell you which area pays best. I also answer "
+        "questions on government schemes like e-Shram, and safety. For example, say: Got 1400 from Swiggy, "
+        "spent 250 on petrol.")
 MODEL_KEY_NOT_SET = ("The language model key is not set, so I cannot understand messages yet. "
                      "Yes and no still work.")
 NOT_UNDERSTOOD = ("Sorry, I could not understand. Try: Got 1400 from Swiggy, or spent 250 on petrol, "

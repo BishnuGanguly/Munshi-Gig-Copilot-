@@ -64,6 +64,14 @@ _ROM_UNITS = """
 97 sattanve;98 atthanve athanve;99 ninyanve ninanve nanve
 """
 
+# English number words, as speech-to-text writes them for an English or code-mixed rider ("five hundred").
+_EN_UNITS = """
+1 one;2 two;3 three;4 four;5 five;6 six;7 seven;8 eight;9 nine;10 ten;11 eleven;12 twelve;13 thirteen;
+14 fourteen;15 fifteen;16 sixteen;17 seventeen;18 eighteen;19 nineteen;20 twenty;30 thirty;40 forty fourty;
+50 fifty;60 sixty;70 seventy;80 eighty;90 ninety
+"""
+_EN_MULT = {"hundred": 100, "thousand": 1000}
+
 _DEV_MULT = {"सौ": 100, "हज़ार": 1000, "हजार": 1000, "लाख": 100000, "करोड़": 10_000_000, "करोड": 10_000_000}
 _ROM_MULT = {"sau": 100, "sao": 100, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "hajaar": 1000,
              "lakh": 100000, "lakhs": 100000, "lac": 100000, "laakh": 100000, "crore": 10_000_000, "karod": 10_000_000}
@@ -99,6 +107,7 @@ def _build(table: str, key) -> tuple[dict[str, int], list[str]]:
 
 DEV_UNITS, DEV_COLLISIONS = _build(_DEV_UNITS, dkey)
 ROM_UNITS, ROM_COLLISIONS = _build(_ROM_UNITS, rkey)
+EN_UNITS, _ = _build(_EN_UNITS, str.lower)
 _DEV_MULT_K = {dkey(k): v for k, v in _DEV_MULT.items()}
 _ROM_MULT_K = {rkey(k): v for k, v in _ROM_MULT.items()}
 _DEV_FIXED_K = {dkey(k): v for k, v in _DEV_FIXED.items()}
@@ -121,6 +130,13 @@ def _classify(token: str):
         for kind, table in (("unit", ROM_UNITS), ("mult", _ROM_MULT_K), ("fixed", _ROM_FIXED_K), ("prefix", _ROM_PREFIX_K)):
             if k in table:
                 return kind, table[k]
+        w = token.lower()
+        if w in EN_UNITS:
+            return "en", EN_UNITS[w]
+        if w in _EN_MULT:
+            return "mult", _EN_MULT[w]
+    if _DIGITS.fullmatch(token):
+        return "digit", float(token.replace(",", ""))
     return None
 
 
@@ -133,13 +149,14 @@ def _evaluate(run: list[tuple[str, float]]) -> float | None:
             if pending is not None or last == "unit":
                 return None
             pending = val
-        elif kind == "unit":
-            if last in ("unit", "fixed"):
+        elif kind in ("unit", "digit", "en"):
+            tens = kind == "en" and last == "en" and run[i - 1][1] in (20, 30, 40, 50, 60, 70, 80, 90) and val < 10
+            if last in ("unit", "fixed", "digit") or (last == "en" and not tens):
                 return None
             current += val + (pending or 0.0)
             pending = None
         elif kind == "fixed":
-            if last in ("unit", "fixed") or pending is not None:
+            if last in ("unit", "fixed", "digit", "en") or pending is not None:
                 return None
             current += val
         else:  # multiplier
@@ -162,11 +179,19 @@ def _evaluate(run: list[tuple[str, float]]) -> float | None:
 
 
 _TOKEN = re.compile(r"[^\s]+")
+_DIGITS = re.compile(r"\d{1,3}(?:,\d{2,3})*(?:\.\d+)?|\d+(?:\.\d+)?")
+# "3k", "1.5k", "2K": thousands, as riders and speech-to-text write them.
+_K = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?[kK](?![\w])")
 _EDGE = "।,.;:!?\"'()[]"
 
 
 def words_to_digits(text: str) -> str:
-    """Replace spoken Hindi amounts in `text` with digits. Everything else is left untouched."""
+    """Replace spoken Hindi amounts in `text` with digits. Everything else is left untouched.
+
+    Also, as speech-to-text writes them: digits with a scale word ("5 sau" 500, "2 hazaar 5 sau" 2500,
+    "1.5 lakh" 150000), "3k" (3000) and English words ("five hundred", "twenty five"). Live: "5 sau ka petrol"
+    became "5 100", and the model's 500 was then refused as a number the rider never said."""
+    text = _K.sub(lambda m: _fmt(float(m.group(1)) * 1000), text)
     spans = [(m.start(), m.end(), m.group().strip(_EDGE)) for m in _TOKEN.finditer(text)]
     out, i, cursor = [], 0, 0
     while i < len(spans):
@@ -180,16 +205,20 @@ def words_to_digits(text: str) -> str:
             c = _classify(spans[j][2]) if spans[j][2] else None
             if c is None:
                 break
-            if run and c[0] == "unit" and run[-1][0] == "unit":
+            if run and c[0] in ("unit", "digit", "en") and run[-1][0] in ("unit", "digit", "en") and not (
+                    c[0] == "en" and run[-1][0] == "en" and run[-1][1] in (20, 30, 40, 50, 60, 70, 80, 90) and c[1] < 10):
                 break
             run.append(c)
             j += 1
+        if any(k == "digit" for k, _ in run) and not any(k == "mult" for k, _ in run):
+            i += 1      # a plain number ("800", "250.50") is left exactly as written
+            continue
         value = _evaluate(run)
         nxt = spans[j][2] if j < len(spans) else ""
         has_scale = any(k in ("mult", "fixed", "prefix") for k, _ in run)
         followed_by_unit = (dkey(nxt) in _UNIT_WORDS_K or rkey(nxt) in _UNIT_WORDS_K) if nxt else False
         if value is not None and (has_scale or value >= 10 or followed_by_unit) and not (
-                len(run) == 1 and run[0][0] == "unit" and run[0][1] < 10 and not followed_by_unit):
+                len(run) == 1 and run[0][0] in ("unit", "en") and run[0][1] < 10 and not followed_by_unit):
             out.append((spans[i][0], spans[j - 1][1], value))
             i = j
         else:
@@ -197,10 +226,14 @@ def words_to_digits(text: str) -> str:
     result = []
     for start, end, value in out:
         result.append(text[cursor:start])
-        result.append(str(int(value)) if float(value).is_integer() else str(value))
+        result.append(_fmt(value))
         cursor = end
     result.append(text[cursor:])
     return "".join(result)
+
+
+def _fmt(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{value:g}"
 
 
 def normalize_digits(text: str) -> str:

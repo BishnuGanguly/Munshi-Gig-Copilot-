@@ -139,9 +139,10 @@
      "say": "mera sabse accha din kaunsa tha aur us din main kis area mein tha?",
      "expect": {
       "intent": "ask_data",
-      "reply_text_sql": [
-       "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND occurred_on = (SELECT occurred_on FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY occurred_on ORDER BY sum(amount) DESC LIMIT 1) GROUP BY area ORDER BY sum(amount) DESC LIMIT 1"
-      ]
+      "reply_text_sql": [[
+       "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND occurred_on = (SELECT occurred_on FROM transactions WHERE user_id = :user AND type = 'income' GROUP BY occurred_on ORDER BY sum(amount) DESC LIMIT 1) GROUP BY area ORDER BY sum(amount) DESC LIMIT 1",
+       "SELECT area FROM transactions WHERE user_id = :user AND type = 'income' AND area IS NOT NULL AND occurred_on = (SELECT occurred_on FROM transactions WHERE user_id = :user GROUP BY occurred_on ORDER BY sum(CASE WHEN type = 'income' THEN amount WHEN type = 'expense' THEN -amount ELSE 0 END) DESC LIMIT 1) GROUP BY area ORDER BY sum(amount) DESC LIMIT 1"
+      ]]
      }
     }
    ]

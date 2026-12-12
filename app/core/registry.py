@@ -97,6 +97,24 @@ def _check(spec: dict, val, path: str) -> list[str]:
     return errors
 
 
+SOFT_CHOICES = {"platform"}     # a wrong "type" is still refused: null there means "ask the rider", not unknown
+
+
+def soften(spec: dict, val, key: str = ""):
+    """An optional platform the model filled with something off the list is read case-insensitively, or else
+    as none: live, "yesterday I spent 250 on petrol" came with a platform that is
+    not on the list, the whole call was refused, and the rider heard a chat reply instead of a read-back."""
+    if isinstance(val, dict) and "properties" in spec:
+        return {k: soften(spec["properties"].get(k, {}), v, k) for k, v in val.items()}
+    if isinstance(val, list) and isinstance(spec.get("items"), dict):
+        return [soften(spec["items"], v) for v in val]
+    choices = spec.get("enum")
+    if key in SOFT_CHOICES and choices and None in choices and val not in choices:
+        return next((c for c in choices if isinstance(c, str) and isinstance(val, str)
+                     and c.lower() == val.strip().lower()), None)
+    return val
+
+
 def validate_args(schema: dict, args, path: str = "arguments") -> list[str]:
     """Return a list of problems (empty when valid)."""
     if not isinstance(args, dict):
@@ -145,6 +163,8 @@ class Registry:
     def execute(self, name: str, args: dict, ctx: Context) -> Outcome:
         """Validate arguments, then run (read-only) or propose (write). Raises ActionError when invalid."""
         spec = self.get(name)
+        if isinstance(args, dict):
+            args = soften(spec.input_schema, args)
         problems = validate_args(spec.input_schema, args)
         if problems:
             raise ActionError(f"{name}: " + "; ".join(problems))

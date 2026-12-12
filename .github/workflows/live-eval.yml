@@ -71,6 +71,10 @@ jobs:
         id: changes
         continue-on-error: true
         run: uv run python scripts/converse.py --file tests/conversations/changes.json --repeat 2 --verbose --json changes.json
+      - name: Edge cases (off-script things riders really say)
+        id: edge
+        continue-on-error: true
+        run: uv run python scripts/converse.py --file tests/conversations/edgecases.json --repeat 2 --verbose --json edgecases.json
       - name: Core conversations
         id: core
         continue-on-error: true
@@ -86,7 +90,7 @@ jobs:
           import json, os
           from pathlib import Path
           lines = ["## Live eval", ""]
-          for name in ("robustness", "places", "languages", "changes", "core"):
+          for name in ("robustness", "places", "languages", "changes", "edgecases", "core"):
               p = Path(f"{name}.json")
               if not p.exists():
                   lines.append(f"- {name}: no report"); continue
@@ -121,5 +125,5 @@ jobs:
       - name: Result
         if: always()
         run: |
-          echo "robustness=${{ steps.robust.outcome }} places=${{ steps.places.outcome }} languages=${{ steps.languages.outcome }} changes=${{ steps.changes.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
-          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.places.outcome }}" = "success" ] && [ "${{ steps.languages.outcome }}" = "success" ] && [ "${{ steps.changes.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]
+          echo "robustness=${{ steps.robust.outcome }} places=${{ steps.places.outcome }} languages=${{ steps.languages.outcome }} changes=${{ steps.changes.outcome }} edge=${{ steps.edge.outcome }} core=${{ steps.core.outcome }} routing=${{ steps.routing.outcome }}"
+          [ "${{ steps.robust.outcome }}" = "success" ] && [ "${{ steps.places.outcome }}" = "success" ] && [ "${{ steps.languages.outcome }}" = "success" ] && [ "${{ steps.changes.outcome }}" = "success" ] && [ "${{ steps.edge.outcome }}" = "success" ] && [ "${{ steps.core.outcome }}" = "success" ] && [ "${{ steps.routing.outcome }}" = "success" ]

@@ -17,7 +17,7 @@ import logging
 import re
 import sqlite3
 import time
-from datetime import date
+from datetime import date, datetime
 
 from . import places, tools, validate
 from .registry import Context
@@ -52,7 +52,8 @@ target_met 1/0 (income >= target). The easiest table for questions about days.
 targets(amount REAL, effective_from TEXT)
   the daily INCOME target in rupees, in force from that day until the next row.
 presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT)
-  where the rider's phone was when they used the app (only with Share location on); at is IST time.
+  where the rider's phone was when they used the app (only with Share location on); at is IST time. Often \
+empty: for where money was earned or spent, use transactions.area, not presence.
 areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
 Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). month_start() is the first day \
@@ -100,7 +101,9 @@ def check_date_modifiers(sql: str) -> None:
         probe.close()
 
 
-_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
+_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*(?:\(\s*\))?\s*'", re.IGNORECASE)    # also 'today()' quoted:
+# live, date('today()', '-1 day') is NULL in SQLite and a change to yesterday's entries matched nothing
+_MONTH_LITERAL = re.compile(r"'\s*month_start\s*\(\s*\)\s*'", re.IGNORECASE)
 
 
 class QueryError(ValueError):
@@ -167,6 +170,10 @@ def _km(lat1, lon1, lat2, lon2):
     if None in (lat1, lon1, lat2, lon2):
         return None
     try:
+        # (0, 0) is in the sea off Africa, never a rider's place: a query that wrote COALESCE(here_lat(), 0) with
+        # no location shared once told a rider their best area was 8666.9 km away. No location means no distance.
+        if (float(lat1), float(lon1)) == (0.0, 0.0) or (float(lat2), float(lon2)) == (0.0, 0.0):
+            return None
         return round(places.km(float(lat1), float(lon1), float(lat2), float(lon2)), 1)
     except (TypeError, ValueError):
         return None
@@ -208,6 +215,8 @@ def sandbox(ctx: Context) -> sqlite3.Connection:
     box.create_function("here_city", 0, lambda: place.city if place else None, deterministic=True)
     box.create_function("home_city", 0, lambda: city, deterministic=True)
     box.create_function("km", 4, _km, deterministic=True)
+    for name, fmt in (("weekday_name", "%A"), ("weekday_short", "%a"), ("month_name", "%B"), ("month_short", "%b")):
+        box.create_function(name, 1, lambda v, f=fmt: _day_name(v, f), deterministic=True)
     target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
     box.create_function("target_today", 0, lambda: target, deterministic=True)
     box.execute("PRAGMA query_only = 1")
@@ -226,6 +235,19 @@ def _number(v):
     return v
 
 
+# SQLite has no %A or %B: strftime('%A', day) is NULL, every day groups as one, and live "which is my second
+# best weekday" found nothing. Such a call is read as the weekday or month name the model meant.
+_NAMED = re.compile(r"(?i)\bstrftime\(\s*'%([AaBb])'\s*,")
+_NAME_FN = {"A": "weekday_name(", "a": "weekday_short(", "B": "month_name(", "b": "month_short("}
+
+
+def _day_name(value, fmt: str):
+    try:
+        return datetime.fromisoformat(str(value)[:10]).strftime(fmt)
+    except (TypeError, ValueError):
+        return None
+
+
 def run(ctx: Context, sql: str) -> tuple[list[str], list[dict], bool]:
     """Run one read-only query on a copy of the rider's records. Returns (columns, rows, more_rows_left)."""
     sql = (sql or "").strip().rstrip(";").strip()
@@ -237,6 +259,8 @@ def run(ctx: Context, sql: str) -> tuple[list[str], list[dict], bool]:
         raise QueryError("only SELECT is allowed")
     # 'now' or 'today' as a date string is the server's UTC date, or nothing at all: the rider's today is meant.
     sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
+    sql = _MONTH_LITERAL.sub(f"'{ctx.today.replace(day=1).isoformat()}'", sql)
+    sql = _NAMED.sub(lambda m: _NAME_FN[m.group(1)], sql)
     check_date_modifiers(sql)
     box = sandbox(ctx)
     deadline = time.monotonic() + TIME_LIMIT_S

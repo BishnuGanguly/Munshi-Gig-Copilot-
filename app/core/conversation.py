@@ -21,11 +21,27 @@ def registry():
 PRINCIPLES = [
     "Every amount is read back and saved only after the rider says yes.",
     "Every figure Munshi tells is computed from the rider's own records; it never guesses a number.",
-    "Munshi only knows the rider's own entries: not prices, news, weather, schemes or other people's money.",
+    ("Munshi knows the rider's own entries and its checked articles on government schemes, gig-worker laws and "
+     "safety: not prices, news, weather or other people's money."),
     "Munshi does not give loans, investment or tax advice.",
     "Each rider's book is private to them. On this demo, sample entries can be cleared from the page.",
-    "Riders speak in Hindi, Hinglish, English, Tamil, Kannada, Bengali, Telugu, Marathi or another Indian "
-    "language; Munshi answers in the same language, out loud.",
+    ("Riders speak in Hindi, Hinglish, English, Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam, "
+     "Punjabi or Odia; Munshi answers in the same language, out loud."),
+]
+
+# Everything Munshi does, in the groups a rider would name. Asked "kya kya kar sakte ho", the model once named
+# only logging and gave two Swiggy examples: told only the per-action list (what_the_rider_can_ask) and to be
+# short, it picked the first one or two. This list is what it names in full for that question. Areas sit inside
+# the "compare" group: as a group of their own, the model dropped them in about one answer in three.
+OVERVIEW = [
+    "Record money earned, spent or saved by voice, several amounts at once, read back and saved after a yes",
+    "Tell what was really kept after costs, and the hisaab for today, yesterday, a week or a month",
+    "A daily income target: how much is left today, and the streak",
+    ("Compare days, apps, areas and shifts (areas with Share location on: which area pays best, how far a place "
+     "is), show where the money goes, and give a tip from the rider's own records"),
+    "Answer any other question about the rider's own entries, and fix or delete any entry, after a yes",
+    "Government schemes (e-Shram, health cover, pension, insurance), gig-worker laws and safety, from checked sources",
+    "All of it in 10 Indian languages and English, by voice",
 ]
 
 
@@ -34,6 +50,7 @@ def context(ctx: Context, turns: int = 6) -> dict:
     Munshi: no other rider's data and no identity."""
     facts: dict = {"about_munshi": "Munshi is a voice-first money assistant for delivery and ride-hailing riders "
                                    "and other small workers in India.",
+                   "everything_munshi_does": OVERVIEW,
                    "what_the_rider_can_ask": registry().guide(), "how_munshi_works": PRINCIPLES,
                    "today": ctx.today.isoformat()}
     target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)

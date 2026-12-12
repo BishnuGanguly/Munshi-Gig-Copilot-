@@ -254,7 +254,7 @@ def test_a_grounded_cited_answer_passes_and_markers_are_removed(hits):
     (good_answer(cites=()), "no citations"),
     (good_answer(cites=(9,)), "not given"),
     (good_answer("Registration costs Rs 50."), "numbers not in the sources: 50"),
-    (good_answer("x" * 500), "too long"),
+    (good_answer("x" * 800), "too long"),
 ])
 def test_answers_that_break_a_rule_are_rejected(hits, raw, problem):
     a = generation.check(raw, "e-Shram card kaise banaye", hits)

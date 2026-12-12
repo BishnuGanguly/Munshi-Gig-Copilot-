@@ -300,3 +300,28 @@ def test_example_numbers_in_a_help_sentence_need_not_be_kept():
     reply, _, warnings = Renderer(FakeProvider(texts=[rendering("hi-Latn", "Main kamai likh sakta hoon.")])).render(
         "I can log your earnings. Say for example: Got 1400 from Swiggy.", "kya kar sakte ho")
     assert reply == "Main kamai likh sakta hoon." and warnings == []
+
+
+def test_income_and_costs_without_what_is_left_falls_back():
+    # live: "Save ho gaya. Aaj petrol par ₹250 kharch hue, aur ₹1,400 ki kamai hui." left out ₹1,150 kept
+    facts = {"saved": "income ₹1,400; expense ₹250", "today_income": 1400, "today_costs": 250,
+             "today_after_costs": 1150}
+    english = "Saved. Today ₹1,400 in, ₹250 spent: ₹1,150 after costs."
+    fixed = "Save ho gaya. Aaj ₹1,400 aaye, ₹250 kharch: ₹1,150 bache."
+    p = FakeProvider(texts=[insight("Save ho gaya. Aaj petrol par ₹250 kharch hue, aur ₹1,400 ki kamai hui."),
+                            rendering("hi-Latn", fixed)])
+    reply, _, warnings = Renderer(p).render_insight(english, facts, "haan")
+    assert reply == fixed and "1150" in warnings[0]
+    told = "Save ho gaya. ₹1,400 aaye, kharche ke baad ₹1,150 bache."
+    reply, _, warnings = Renderer(FakeProvider(text=insight(told))).render_insight(english, facts, "haan")
+    assert reply == told and warnings == []
+
+
+def test_income_without_how_far_the_target_is_falls_back():
+    # live: "Save ho gaya. Aaj Swiggy se ₹600 ki income hui." left out ₹900 more to the ₹1,500 target
+    facts = {"saved": "income ₹600", "today_income": 600, "daily_target": 1500, "short_of_target_by": 900}
+    english = "Saved. Today ₹600 so far. ₹900 more to reach your ₹1,500 target."
+    fixed = "Save ho gaya. Aaj ₹600, target ₹1,500 ke liye ₹900 aur."
+    p = FakeProvider(texts=[insight("Save ho gaya. Aaj Swiggy se ₹600 ki income hui."), rendering("hi-Latn", fixed)])
+    reply, _, warnings = Renderer(p).render_insight(english, facts, "haan")
+    assert reply == fixed and "900" in warnings[0]

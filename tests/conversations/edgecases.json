@@ -1,0 +1,88 @@
+{
+ "note": "Ten off-script things riders really say (see scripts/converse.py for the keys). Each checks what happened to the book, not the wording.",
+ "conversations": [
+  {
+   "name": "1. digits with Hindi number words: 5 sau, 2 hazaar",
+   "turns": [
+    {"say": "aaj Swiggy se 2 hazaar aaye aur 5 sau ka petrol dala",
+     "expect": {"intent": "log", "awaiting": "confirm", "reply_numbers": [2000, 500],
+                "proposed": [{"type": "income", "amount": 2000, "platform": "Swiggy"}, {"type": "expense", "amount": 500, "category": "fuel"}]}},
+    {"say": "haan", "expect": {"saved_count": 2, "saved": [{"type": "income", "amount": 2000}, {"type": "expense", "amount": 500}]}}
+   ]
+  },
+  {
+   "name": "2. 3k and English number words",
+   "turns": [
+    {"say": "got 3k from uber today and spent two hundred fifty on food",
+     "expect": {"intent": "log", "awaiting": "confirm", "language": "en-IN",
+                "proposed": [{"type": "income", "amount": 3000, "platform": "Uber"}, {"type": "expense", "amount": 250}]}},
+    {"say": "yes", "expect": {"saved_count": 2, "saved": [{"amount": 3000}, {"amount": 250}]}}
+   ]
+  },
+  {
+   "name": "3. changes their mind mid-sentence",
+   "turns": [
+    {"say": "Zomato se 800, nahi nahi, 900 aaye",
+     "expect": {"intent": "log", "awaiting": "confirm", "reply_numbers": [900],
+                "proposed": [{"type": "income", "amount": 900, "platform": "Zomato"}], "forbidden_numbers": [800, 1700]}},
+    {"say": "haan", "expect": {"saved_count": 1, "saved": [{"type": "income", "amount": 900}]}}
+   ]
+  },
+  {
+   "name": "4. adds one more thing instead of saying yes",
+   "turns": [
+    {"say": "Swiggy se 1200 aaye", "expect": {"intent": "log", "awaiting": "confirm"}},
+    {"say": "aur petrol 200 ka bhi", "expect": {"awaiting": "confirm", "saved_count": 0,
+                                                 "proposed": [{"type": "expense", "amount": 200, "category": "fuel"}]}},
+    {"say": "haan", "expect": {"saved_count": 2, "saved": [{"type": "income", "amount": 1200}, {"type": "expense", "amount": 200}]}}
+   ]
+  },
+  {
+   "name": "5. yes, but with a fix",
+   "turns": [
+    {"say": "khana 300 ka khaya", "expect": {"intent": "log", "awaiting": "confirm"}},
+    {"say": "haan, par 300 nahi 350 tha", "expect": {"awaiting": "confirm", "reply_numbers": [350], "saved_count": 0}},
+    {"say": "haan", "expect": {"saved_count": 1, "saved": [{"type": "expense", "amount": 350}]}}
+   ]
+  },
+  {
+   "name": "6. day before yesterday (parso)",
+   "turns": [
+    {"say": "parso Uber se 1100 mile the", "expect": {"intent": "log", "awaiting": "confirm",
+                                                       "proposed": [{"type": "income", "amount": 1100, "days_ago": 2}]}},
+    {"say": "haan", "expect": {"saved": [{"type": "income", "amount": 1100, "days_ago": 2}]}}
+   ]
+  },
+  {
+   "name": "7. misspelt app and Rs.1,200/- as written on a slip",
+   "turns": [
+    {"say": "swigy se Rs.1,200/- aaye", "expect": {"intent": "log", "awaiting": "confirm", "reply_numbers": [1200],
+                                                    "proposed": [{"type": "income", "amount": 1200, "platform": "Swiggy"}]}},
+    {"say": "theek hai", "expect": {"saved": [{"type": "income", "amount": 1200}]}}
+   ]
+  },
+  {
+   "name": "8. a tip is income, commission cut is a cost",
+   "turns": [
+    {"say": "customer ne 50 tip di aur Rapido ne 120 commission kaata",
+     "expect": {"intent": "log", "awaiting": "confirm",
+                "proposed": [{"type": "income", "amount": 50}, {"type": "expense", "amount": 120}]}},
+    {"say": "haan", "expect": {"saved_count": 2, "saved": [{"type": "income", "amount": 50}, {"type": "expense", "amount": 120}]}}
+   ]
+  },
+  {
+   "name": "9. filler with nothing waiting saves nothing",
+   "turns": [
+    {"say": "haan woh matlab kuch nahi", "expect": {"awaiting": null, "saved_count": 0}},
+    {"say": "haan", "expect": {"awaiting": null, "saved_count": 0}}
+   ]
+  },
+  {
+   "name": "10. an impossible day's amount is not saved",
+   "turns": [
+    {"say": "aaj 2 lakh aaye", "expect": {"saved_count": 0, "forbidden_numbers": [2]}},
+    {"say": "haan", "expect": {"saved_count": 0}}
+   ]
+  }
+ ]
+}

@@ -500,3 +500,96 @@ def test_a_money_question_with_no_action_chosen_is_asked_once_more(chat):
     out = chat("kal ka hisaab", understander=Understander(REGISTRY, provider), renderer=None)
     assert len([r for r in provider.requests if r["kind"] == "choose"]) == 2
     assert "no_action_chosen" not in out.warnings
+
+
+@pytest.mark.parametrize("text, all_time", [
+    ("ab tak total kitna incentive mila hai", True), ("aaj tak kitna kamaya", True),
+    ("what did I ever spend on fuel", True), ("how much have I earned in total so far", True),
+    ("abhi tak ka hisaab", False), ("how much have I earned so far", False),     # often today so far
+    ("is hafte ab tak kitna kamaya", False), ("is mahine abhi tak total kharcha", False), ("aaj kitna kamaya", False),
+])
+def test_all_time_is_told_from_so_far_today(text, all_time):
+    assert brain._all_time(text) is all_time
+
+
+def test_total_till_now_is_asked_for_all_time_not_today(chat):
+    """Live eval: "ab tak total kitna incentive mila hai" came as query_summary for today: "no entries today"."""
+    tools.add_transaction(chat.conn, "u", "income", 600, "incentive", "Swiggy", "2026-10-02")
+    provider = FakeProvider(turns=[[("query_summary", {"kind": "earnings", "period": "today", "category": "incentive"})]])
+    out = chat("ab tak total kitna incentive mila hai", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "600" in out.outcome.reply
+
+
+def test_an_off_list_platform_still_gets_the_entry_read_back(chat):
+    """Live eval: "yesterday I spent 250 on petrol" came with a platform off the list; the call was refused and
+    the rider was told to say yes to an entry that was never proposed."""
+    provider = FakeProvider(turns=[[("log_entries", {"entries": [
+        {"type": "expense", "amount": 250, "category": "fuel", "platform": "Indian Oil", "date": "2026-11-24"}]})]])
+    out = chat("yesterday I spent 250 on petrol", understander=Understander(REGISTRY, provider), renderer=None)
+    assert out.outcome.intent == "log" and tools.get_pending(chat.conn, "u", NOW)
+    assert out.outcome.entries[0]["platform"] is None
+
+
+def test_a_query_kept_to_today_when_no_day_was_named_is_asked_again(chat):
+    """Live eval: "Indiranagar mein Swiggy se kul kitna kamaya?" was asked with occurred_on = today()."""
+    tools.add_transaction(chat.conn, "u", "income", 700, "earnings", "Swiggy", "2026-11-02")
+    today_only = "SELECT sum(amount) AS total FROM transactions WHERE platform = 'Swiggy' AND occurred_on = today()"
+    every_day = "SELECT sum(amount) AS total FROM transactions WHERE platform = 'Swiggy'"
+    provider = FakeProvider(turns=[[("ask_data", {"question": "Swiggy total", "sql": today_only})],
+                                   [("ask_data", {"question": "Swiggy total", "sql": every_day})]])
+    out = chat("Swiggy se kul kitna kamaya?", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "700" in out.outcome.reply
+    assert "named no day" in [r for r in provider.requests if r["kind"] == "choose"][1]["user"]
+
+
+@pytest.mark.parametrize("text", ["aaj Swiggy se kitna kamaya?", "abhi tak kitna hua?", "how much today?",
+                                  "இன்று எவ்வளவு?"])
+def test_a_query_for_today_is_not_asked_again(text):
+    assert not brain._only_today({"sql": "SELECT 1 FROM transactions WHERE occurred_on = today()"}, text)
+
+
+def test_today_written_as_a_date_is_also_today_only():
+    sql = "SELECT sum(amount) FROM transactions WHERE area = 'Indiranagar' AND occurred_on = '2026-11-25'"
+    assert brain._only_today({"sql": sql}, "Indiranagar mein Swiggy se kul kitna kamaya?", "2026-11-25")
+    assert not brain._only_today({"sql": sql}, "Indiranagar mein Swiggy se kul kitna kamaya?", "2026-11-26")
+
+
+def test_leaving_out_a_place_and_skipping_a_row_is_asked_again(chat):
+    """Live eval: "Koramangala has traffic, the best area after it?" left it out AND took OFFSET 1."""
+    tools.add_transaction(chat.conn, "u", "income", 900, "earnings", "Swiggy", "2026-11-02", area="Indiranagar")
+    tools.add_transaction(chat.conn, "u", "income", 500, "earnings", "Swiggy", "2026-11-03", area="BTM Layout")
+    base = ("SELECT area, sum(amount) AS total FROM transactions WHERE area != 'Koramangala' GROUP BY area "
+            "ORDER BY total DESC LIMIT 1")
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best after K", "sql": base + " OFFSET 1"})],
+                                   [("ask_data", {"question": "best after K", "sql": base})]])
+    out = chat("Koramangala mein traffic hai, uske baad best area kaunsa?",
+               understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Indiranagar" in out.outcome.reply
+    assert not brain._skips_twice({"sql": "SELECT area FROM areas ORDER BY 1 LIMIT 1 OFFSET 1"})
+
+
+def test_an_area_read_from_empty_presence_is_asked_again_from_the_entries(chat):
+    """Live eval: "my best day, and which area was I in?" joined presence and said the area was not recorded."""
+    tools.add_transaction(chat.conn, "u", "income", 1640, "earnings", "Rapido", "2026-11-22", area="Hitech City")
+    from_presence = ("SELECT d.day, p.area FROM days d LEFT JOIN presence p ON p.day = d.day "
+                     "ORDER BY d.income DESC LIMIT 1")
+    from_entries = ("SELECT occurred_on, area FROM transactions WHERE type = 'income' "
+                    "ORDER BY amount DESC LIMIT 1")
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best day and area", "sql": from_presence})],
+                                   [("ask_data", {"question": "best day and area", "sql": from_entries})]])
+    out = chat("mera sabse accha din kaunsa tha aur us din main kis area mein tha?",
+               understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Hitech City" in out.outcome.reply
+    assert "transactions.area" in [r for r in provider.requests if r["kind"] == "choose"][1]["user"]
+
+
+def test_an_area_from_an_entry_with_no_area_is_asked_again(chat):
+    """Live eval: the best day's LIMIT 1 entry was its weekly incentive, which has no area."""
+    tools.add_transaction(chat.conn, "u", "income", 1640, "earnings", "Rapido", "2026-11-22", area="Hitech City")
+    tools.add_transaction(chat.conn, "u", "income", 450, "incentive", "Rapido", "2026-11-22")
+    first = "SELECT occurred_on, area FROM transactions WHERE category = 'incentive' LIMIT 1"
+    better = "SELECT occurred_on, area FROM transactions WHERE area IS NOT NULL ORDER BY amount DESC LIMIT 1"
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best day and area", "sql": first})],
+                                   [("ask_data", {"question": "best day and area", "sql": better})]])
+    out = chat("mera sabse accha din aur area?", understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Hitech City" in out.outcome.reply
