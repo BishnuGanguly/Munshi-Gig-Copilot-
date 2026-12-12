@@ -1,6 +1,6 @@
 """Check every knowledge article against its live source: the page still loads, and still says what we rely on.
 
-    python scripts/kb_sources.py [--json out.json]
+    python scripts/kb_sources.py [--json out.json] [--show ARTICLE_ID:WORD ...]
 
 For each article with a source_url: fetch it (HTML, or a PDF's text when pypdf is installed) and look for each
 of its `source_terms` (case-insensitive; "3,000" matches 3000). Results:
@@ -76,8 +76,20 @@ def check(doc) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json")
+    ap.add_argument("--show", nargs="*", default=[],
+                    help="print the page text around every WORD on ARTICLE_ID's source page, to re-check a fact")
     args = ap.parse_args()
     loaded = documents.load_dir(CONTENT_DIR)
+    by_id = {d.id: d for d in loaded.documents}
+    for item in args.show:
+        doc_id, _, word = item.partition(":")
+        try:
+            text = squash(page_text(by_id[doc_id].source_url))
+        except Exception as exc:  # noqa: BLE001 - a debugging aid; report and go on
+            print(f"show {item}: {type(exc).__name__}: {exc}")
+            continue
+        for m in re.finditer(re.escape(squash(word)), text):
+            print(f"show {item}: ... {text[max(0, m.start() - 200):m.end() + 200]} ...")
     rows = [check(d) for d in loaded.documents if d.source_url]
     for r in rows:
         print(f"{r['result']:<10} {r['id']:<30} {r['detail']}")
