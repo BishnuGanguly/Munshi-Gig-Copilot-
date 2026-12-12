@@ -68,7 +68,8 @@ AREAS: dict[str, dict[str, tuple[float, float]]] = {
         "Hitech City": (17.4435, 78.3772), "Gachibowli": (17.4401, 78.3489), "Madhapur": (17.4483, 78.3915),
         "Kondapur": (17.4700, 78.3570), "Jubilee Hills": (17.4325, 78.4071), "Banjara Hills": (17.4126, 78.4482),
         "Ameerpet": (17.4375, 78.4482), "Begumpet": (17.4447, 78.4664), "Secunderabad": (17.4399, 78.4983),
-        "Kukatpally": (17.4948, 78.3996),
+        "Kukatpally": (17.4948, 78.3996), "Nallagandla": (17.4710, 78.3101), "Lingampally": (17.4867, 78.3172),
+        "Miyapur": (17.4968, 78.3614), "Financial District": (17.4140, 78.3420),
     },
     "Chennai": {
         "T Nagar": (13.0418, 80.2341), "Anna Nagar": (13.0850, 80.2101), "Nungambakkam": (13.0569, 80.2425),
@@ -136,6 +137,30 @@ def locate(lat: float, lon: float, accuracy_m: float | None = None) -> Place:
     city, region = found if found else (None, None)
     area = area_of(lat, lon, city) if accuracy_m is None or accuracy_m <= 1500 else None
     return Place(lat, lon, cell_of(lat, lon), city, region, area)
+
+
+# ------------------------------------------------------------------ a spoken area name, as speech-to-text spells it
+def sound_key(name: str) -> str:
+    """A spelling-blind key: 'Madhapur', 'madapur' and 'Madha pur' agree, as do 'Nallagandla' and 'nala gandla',
+    'Hitech City' and 'hi-tec city'. Letters only, an h after a consonant dropped, doubled letters merged."""
+    s = "".join(c for c in name.lower() if c.isalpha())
+    s = "".join(c for i, c in enumerate(s) if not (c == "h" and i > 0 and s[i - 1] not in "aeiou"))
+    return "".join(c for i, c in enumerate(s) if i == 0 or c != s[i - 1])
+
+
+def match_area(spoken: str, city: str | None, cutoff: float = 0.85) -> str | None:
+    """The named area of `city` that `spoken` sounds like, or None. Only a whole-name match: "Madhapur metro
+    station" is not an area name, and is left to the map service."""
+    from difflib import SequenceMatcher
+    key = sound_key(spoken)
+    if len(key) < 4:
+        return None
+    best, score = None, 0.0
+    for name in AREAS.get(city or "", {}):
+        r = SequenceMatcher(None, key, sound_key(name)).ratio()
+        if r > score:
+            best, score = name, r
+    return best if score >= cutoff else None
 
 
 def shift_of(minute_of_day: int) -> str:

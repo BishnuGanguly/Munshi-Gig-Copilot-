@@ -511,8 +511,9 @@ def build_registry() -> Registry:
         "their own earnings in that area against their usual day. Leave `place` out for 'where am I'. Use for "
         "'Koramangala kitna door hai', 'how far is Phoenix mall', 'wahan jaana worth hai', 'main kahan hoon'.",
         {"type": "object", "properties": {
-            "place": {"type": "string", "description": "the place exactly as the rider named it, with any area or "
-                      "city they said, e.g. 'Koramangala' or 'Phoenix Marketcity Whitefield'"}},
+            "place": {"type": "string", "description": "the place the rider named, in its usual spelling: the "
+                      "transcript may mis-spell it ('madapur' is Madhapur, 'nala gandla' is Nallagandla, 'hi tech "
+                      "city' is HITEC City). Keep any area or city they said, e.g. 'Phoenix Marketcity Whitefield'"}},
          "additionalProperties": False}, _how_far_run,
         summary="How far a place is from where the rider is now, by road, and whether it pays: what they earned "
                 "a day in that area lately against their usual day. Also says where they are.",

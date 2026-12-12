@@ -3,7 +3,8 @@
 Switched on by GEOAPIFY_API_KEY (a Space secret, never in code). Without it `get_maps()` is None and the
 question gets a plain "not set up" answer. Three calls, each one plain HTTPS GET:
 
-  search(text, near)   the place the rider named, looked for within SEARCH_RADIUS_KM of where they are
+  search(text, near)   the place the rider named: the best-sounding of 5 matches within 30 km of them, else
+                       the best match in India (the caller refuses one over SEARCH_RADIUS_KM away)
   route(a, b)          road distance and time (car routing: the demo does not need two-wheeler modes)
   reverse(lat, lon)    the name of where the rider is, in any city ("where am I")
 
@@ -25,6 +26,28 @@ BASE = "https://api.geoapify.com/v1"
 SEARCH_RADIUS_KM = 50            # a rider asks about places in their own city, not another state
 CACHE_SECONDS = 6 * 3600
 CACHE_MAX = 500
+
+
+NEARBY_KM = 30                   # first look this close to the rider: their own part of the city
+NEARBY_RESULTS = 5
+GOOD_NAME_MATCH = 0.6            # below this no nearby name sounds like what was said: keep the service's order
+
+
+def name_match(spoken: str, found: "Found") -> float:
+    """How much a result's name sounds like what the rider said, 0..1 (spelling-blind: places.sound_key)."""
+    from difflib import SequenceMatcher
+
+    from .places import sound_key
+    key = sound_key(spoken)
+    best = 0.0
+    for name in (found.name, found.suburb):
+        other = sound_key(name)
+        if not key or not other:
+            continue
+        if key in other or other in key:
+            best = max(best, min(len(key), len(other)) / max(len(key), len(other)) * 0.5 + 0.5)
+        best = max(best, SequenceMatcher(None, key, other).ratio())
+    return best
 
 
 class MapsError(RuntimeError):
@@ -101,7 +124,17 @@ class Geoapify:
 
     # ---------------------------------------------------------------- the three questions
     def search(self, text: str, near: tuple[float, float]) -> Found | None:
+        """The place the rider named. First among up to NEARBY_RESULTS matches within NEARBY_KM of them, the one
+        whose name sounds most like what they said (so "hi-tech city" is HITEC City, not a shop called "Hi-Fi");
+        if nothing is that close, the best match anywhere in India (the caller says how far away it is)."""
         lat, lon = round(near[0], 3), round(near[1], 3)         # ~100 m: enough, and the cache can hit
+        body = self._get("geocode/search", {
+            "text": text, "format": "json", "limit": NEARBY_RESULTS, "lang": "en",
+            "filter": f"circle:{lon},{lat},{NEARBY_KM * 1000}", "bias": f"proximity:{lon},{lat}"})
+        nearby = [f for f in (self._found(p) for p in body.get("results") or []) if f is not None]
+        if nearby:
+            best = max(nearby, key=lambda f: name_match(text, f))
+            return best if name_match(text, best) >= GOOD_NAME_MATCH else nearby[0]
         body = self._get("geocode/search", {
             "text": text, "format": "json", "limit": 1, "lang": "en", "filter": "countrycode:in",
             "bias": f"proximity:{lon},{lat}"})
