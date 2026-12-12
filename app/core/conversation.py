@@ -31,14 +31,15 @@ PRINCIPLES = [
 
 # Everything Munshi does, in the groups a rider would name. Asked "kya kya kar sakte ho", the model once named
 # only logging and gave two Swiggy examples: told only the per-action list (what_the_rider_can_ask) and to be
-# short, it picked the first one or two. This list is what it names in full for that question.
+# short, it picked the first one or two. This list is what it names in full for that question. Areas sit inside
+# the "compare" group: as a group of their own, the model dropped them in about one answer in three.
 OVERVIEW = [
     "Record money earned, spent or saved by voice, several amounts at once, read back and saved after a yes",
     "Tell what was really kept after costs, and the hisaab for today, yesterday, a week or a month",
     "A daily income target: how much is left today, and the streak",
-    "Compare days and apps, show where the money goes, and give a tip from the rider's own records",
+    ("Compare days, apps, areas and shifts (areas with Share location on: which area pays best, how far a place "
+     "is), show where the money goes, and give a tip from the rider's own records"),
     "Answer any other question about the rider's own entries, and fix or delete any entry, after a yes",
-    "With Share location on: which area and shift pay best, and how far a place is",
     "Government schemes (e-Shram, health cover, pension, insurance), gig-worker laws and safety, from checked sources",
     "All of it in 10 Indian languages and English, by voice",
 ]
