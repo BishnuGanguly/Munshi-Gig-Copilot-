@@ -455,7 +455,7 @@ class Understander:
             if not isinstance(args, dict):
                 log.warning("non-object arguments for %s", name)
                 continue
-            missing = ungrounded_numbers(args, f"{text} {already_said}".strip())
+            missing = ungrounded_numbers(args, f"{text} {already_said} {self._book_numbers(ctx, name)}".strip())
             if missing:
                 log.warning("dropped %s: numbers the rider did not say: %s", name, missing)
                 continue
@@ -473,6 +473,15 @@ class Understander:
         outcome.warnings.append("no_usable_action" if calls else "no_action_chosen")
         return outcome
 
+    @staticmethod
+    def _book_numbers(ctx: Context, name: str) -> str:
+        """For a read-only query only: the rider's own target is a fact from their book, not an invented amount,
+        so a query may compare with it (the model often writes it in instead of calling target_today())."""
+        if name != "ask_data":
+            return ""
+        target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
+        return f"{target:g}" if target else ""
+
     def _repair_query(self, ctx: Context, text: str, context: str, already_said: str, args: dict, error: str,
                       failed: Outcome) -> Outcome:
         """One more try when the query the model wrote failed (a typo, an ambiguous column, a date modifier SQLite
@@ -486,7 +495,7 @@ class Understander:
             return failed
         for name, new_args in calls:
             if name != "ask_data" or not isinstance(new_args, dict) or \
-                    ungrounded_numbers(new_args, f"{text} {already_said}".strip()):
+                    ungrounded_numbers(new_args, f"{text} {already_said} {self._book_numbers(ctx, 'ask_data')}".strip()):
                 continue
             try:
                 outcome = self.registry.execute(name, new_args, ctx)

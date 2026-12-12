@@ -447,3 +447,23 @@ def test_the_query_reads_the_target_without_writing_its_amount(conn):
     assert "target_today()" in data_query.SCHEMA
     conn.execute("DELETE FROM targets")
     assert rows(conn, "SELECT target_today() AS t") == [{"t": None}]
+
+
+def test_a_query_may_compare_with_the_riders_own_target(conn):
+    """Live eval: the what-if query wrote the target 1500 in instead of calling target_today(), and the number
+    guard dropped the whole question. The target is in the rider's book: a read-only query may use it."""
+    sql = "SELECT count(*) AS days FROM days WHERE income >= 1500"
+    u = Understander(REGISTRY, FakeProvider([[("ask_data", {"question": "q", "sql": sql})]]))
+    res = brain.handle(conn, "u", "kitne din target poora hua", now=NOW, understander=u, renderer=None)
+    assert res.outcome.intent == "ask_data" and res.reply_user == "From your records: 0."
+
+
+def test_the_target_does_not_ground_an_entry_the_rider_never_said(conn):
+    u = Understander(REGISTRY, FakeProvider([[("log_entries", {"entries": [{"type": "income", "amount": 1500}]})]]))
+    res = brain.handle(conn, "u", "aaj kamai hui", now=NOW, understander=u, renderer=None)
+    assert res.outcome.intent == "help" and "no_usable_action" in res.warnings
+
+
+def test_a_ruled_out_place_is_not_skipped_twice():
+    """Live eval: "Koramangala has traffic, next best?" removed Koramangala AND skipped a row (OFFSET 1)."""
+    assert "do not ALSO skip a row with OFFSET" in data_query.SCHEMA

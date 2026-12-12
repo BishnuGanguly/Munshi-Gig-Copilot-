@@ -62,6 +62,8 @@ force today, NULL when none is set (never write the target amount yourself: use 
 distance in km, rounded to 0.1.
 Period: filter on dates ONLY when the rider named a period (aaj/today, this week, last 10 days, this month...). \
 "kul", "total", "ab tak", "kitna kamaya" with no period means all records: no date filter at all.
+A place the rider ruled out ("X has traffic", "X ke alawa", "uske baad") is removed with area != 'X': the first \
+remaining row is then the answer, so do not ALSO skip a row with OFFSET.
 SQLite dialect: date(today(), '-6 days'), strftime('%Y-%m', today()), LIMIT 1 OFFSET 1 for the second.
 Compare areas, shifts or apps by earnings PER WORKING DAY (sum / count of distinct days), not by totals: a rider \
 works more days in some places. Round rupee averages to whole rupees with round(x). Keep the columns the rider \
