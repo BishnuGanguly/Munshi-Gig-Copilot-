@@ -513,7 +513,8 @@ def build_registry() -> Registry:
         {"type": "object", "properties": {
             "place": {"type": "string", "description": "the place the rider named, in its usual spelling: the "
                       "transcript may mis-spell it ('madapur' is Madhapur, 'nala gandla' is Nallagandla, 'hi tech "
-                      "city' is HITEC City). Keep any area or city they said, e.g. 'Phoenix Marketcity Whitefield'"}},
+                      "city' is HITEC City). Keep any area or city they said, with the city's full name ('RK beach vizag' is "
+                      "'RK Beach, Visakhapatnam'), e.g. 'Phoenix Marketcity Whitefield'"}},
          "additionalProperties": False}, _how_far_run,
         summary="How far a place is from where the rider is now, by road, and whether it pays: what they earned "
                 "a day in that area lately against their usual day. Also says where they are.",

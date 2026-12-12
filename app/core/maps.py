@@ -3,8 +3,8 @@
 Switched on by GEOAPIFY_API_KEY (a Space secret, never in code). Without it `get_maps()` is None and the
 question gets a plain "not set up" answer. Three calls, each one plain HTTPS GET:
 
-  search(text, near)   the place the rider named: the best-sounding of 5 matches within 30 km of them, else
-                       the best match in India (the caller refuses one over SEARCH_RADIUS_KM away)
+  search(text, near)   the place the rider named: the best-sounding good match within 30 km of them, else
+                       the most confident one in India; weak matches never (see `search`)
   route(a, b)          road distance and time (car routing: the demo does not need two-wheeler modes)
   reverse(lat, lon)    the name of where the rider is, in any city ("where am I")
 
@@ -29,8 +29,9 @@ CACHE_MAX = 500
 
 
 NEARBY_KM = 30                   # first look this close to the rider: their own part of the city
-NEARBY_RESULTS = 5
-GOOD_NAME_MATCH = 0.6            # below this no nearby name sounds like what was said: keep the service's order
+RESULTS = 5
+MIN_CONFIDENCE = 0.5             # Geoapify's own 0..1: below this it matched only part of the text...
+SURE_NAME = 0.8                  # ...so the result is used only if its name clearly sounds like what was said
 
 
 def name_match(spoken: str, found: "Found") -> float:
@@ -124,24 +125,19 @@ class Geoapify:
 
     # ---------------------------------------------------------------- the three questions
     def search(self, text: str, near: tuple[float, float]) -> Found | None:
-        """The place the rider named. First among up to NEARBY_RESULTS matches within NEARBY_KM of them, the one
-        whose name sounds most like what they said (so "hi-tech city" is HITEC City, not a shop called "Hi-Fi");
-        if nothing is that close, the best match anywhere in India (the caller says how far away it is)."""
+        """The place the rider named: among up to 5 matches within NEARBY_KM of them, the one whose name sounds
+        most like what they said ("hi-tech city" is HITEC City, not a shop called "Hi-Fi"); if none is close,
+        the most confident match anywhere in India (the caller says how far away it is). A weak match is never
+        used: Geoapify gives "RK Society road" nearby for "RK beach vizag", with confidence 0."""
         lat, lon = round(near[0], 3), round(near[1], 3)         # ~100 m: enough, and the cache can hit
-        body = self._get("geocode/search", {
-            "text": text, "format": "json", "limit": NEARBY_RESULTS, "lang": "en",
-            "filter": f"circle:{lon},{lat},{NEARBY_KM * 1000}", "bias": f"proximity:{lon},{lat}"})
-        nearby = [f for f in (self._found(p) for p in body.get("results") or []) if f is not None]
-        if nearby:
-            best = max(nearby, key=lambda f: name_match(text, f))
-            return best if name_match(text, best) >= GOOD_NAME_MATCH else nearby[0]
-        body = self._get("geocode/search", {
-            "text": text, "format": "json", "limit": 1, "lang": "en", "filter": "countrycode:in",
-            "bias": f"proximity:{lon},{lat}"})
-        for p in body.get("results") or []:
-            found = self._found(p)
-            if found is not None:
-                return found
+        for scope, order in ((f"circle:{lon},{lat},{NEARBY_KM * 1000}", lambda f: (name_match(text, f), f.confidence)),
+                             ("countrycode:in", lambda f: (f.confidence, name_match(text, f)))):
+            body = self._get("geocode/search", {"text": text, "format": "json", "limit": RESULTS, "lang": "en",
+                                                "filter": scope, "bias": f"proximity:{lon},{lat}"})
+            found = [f for f in (self._found(p) for p in body.get("results") or [])
+                     if f is not None and (f.confidence >= MIN_CONFIDENCE or name_match(text, f) >= SURE_NAME)]
+            if found:
+                return max(found, key=order)
         return None
 
     def route(self, a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:

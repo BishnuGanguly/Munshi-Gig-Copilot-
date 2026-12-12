@@ -135,8 +135,8 @@ def how_far(ctx: Context, place: str | None, maps=None) -> Outcome:
                        "Koramangala Bengaluru.", intent="how_far")
     straight = places.km(here[0], here[1], found.lat, found.lon)
     if straight > SEARCH_RADIUS_KM:
-        return Outcome(f"The closest {place} I found is {found.label()}, {round(straight)} km away in a straight "
-                       "line. If you meant a place nearby, say its name with the area.", intent="how_far")
+        return Outcome(f"{found.label()} is about {round(straight)} km from you in a straight line, outside your "
+                       "city. If you meant a place nearby, say its name with the area.", intent="how_far")
     warnings: list[str] = []
     try:
         metres, seconds = maps.route(here, (found.lat, found.lon))

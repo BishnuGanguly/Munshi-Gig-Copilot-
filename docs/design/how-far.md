@@ -52,7 +52,7 @@ The area list covers four cities' main areas; elsewhere the model's spelling and
 | No `GEOAPIFY_API_KEY` | "Place questions are not set up on this server yet." |
 | No recent shared position | asks to turn on Share location and ask again (nothing is sent to Geoapify) |
 | Nothing found | asks for the name with the area or city |
-| Found, but over 50 km away | names what it found and how far, and asks for the name with the area: a rider means a place in their city |
+| Found, but over 50 km away | gives the straight-line distance and says it is outside their city ("RK Beach, Visakhapatnam is about 528 km from you"), and asks for the name with the area if they meant a place nearby |
 | Geoapify unsure (confidence < 0.5) | answers, and adds "If that is not the place you meant, say its name with the area." |
 | Geoapify down, refused, over the limit | "I can't reach the map service right now." |
 | No areas in the rider's entries / never worked there | says so; for the second, names their best area lately |

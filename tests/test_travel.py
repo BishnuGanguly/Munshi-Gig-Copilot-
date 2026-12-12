@@ -221,15 +221,18 @@ def test_a_match_in_another_city_is_not_given_as_a_distance(conn):
     far = {**WHITEFIELD, "name": "Orion Mall", "suburb": "", "city": "Kolar", "lat": 13.1367, "lon": 78.1292}
     fake = FakeGeoapify(search={"Orion mall": far})
     out = ask(conn, "Orion mall", fake)
-    assert out.reply.startswith("The closest Orion mall I found is Orion Mall, Kolar, 56 km away")
+    assert out.reply.startswith("Orion Mall, Kolar is about 56 km from you in a straight line, outside your city.")
     assert "by road" not in out.reply
     assert [r.url.params["filter"] for r in fake.requests[:2]] == ["circle:77.641,12.972,30000", "countrycode:in"]
 
 
 def test_an_unsure_match_and_no_match_are_said(conn):
     here(conn)
-    unsure = {**FORUM_MALL, "rank": {"confidence": 0.3}}
-    assert "If that is not the place you meant" in ask(conn, "Forum", FakeGeoapify(search={"Forum": unsure})).reply
+    unsure = {**FORUM_MALL, "rank": {"confidence": 0.3}}                  # weak, but its name is what was said
+    assert "If that is not the place you meant" in ask(
+        conn, "Nexus Koramangala mall", FakeGeoapify(search={"Nexus Koramangala mall": unsure})).reply
+    assert ask(conn, "Forum", FakeGeoapify(search={"Forum": unsure})).reply.startswith(   # weak and unlike it
+        "I couldn't find Forum near you.")
     assert ask(conn, "Xyz", FakeGeoapify()).reply.startswith("I couldn't find Xyz near you.")
 
 
@@ -308,7 +311,10 @@ MADAPUR_VILLAGE = {"name": "Madapur", "county": "Narsapur mandal", "lat": 17.734
     ("hi-tech city", "Hitech City"), ("hitech city", "Hitech City"), ("Hitec City", "Hitech City"),
     ("kondapoor", "Kondapur"), ("gachi bowli", "Gachibowli"), ("kukat palli", "Kukatpally"),
     ("lingam palli", "Lingampally"), ("begum pet", "Begumpet"), ("Financial district", "Financial District"),
+    ("towli chowky", "Tolichowki"), ("toli chowki", "Tolichowki"), ("mehdi patnam", "Mehdipatnam"),
+    ("mani konda", "Manikonda"), ("chanda nagar", "Chandanagar"), ("dilsukh nagar", "Dilsukhnagar"),
     ("Madhapur metro station", None), ("Inorbit mall", None), ("pur", None), ("Koramangala", None),
+    ("Sikh Chowki", None), ("RK beach", None),
 ])
 def test_a_spoken_name_is_matched_to_an_area_of_the_riders_city(spoken, area):
     assert places.match_area(spoken, "Hyderabad") == area
@@ -343,5 +349,27 @@ def test_among_nearby_results_the_one_that_sounds_like_the_name_wins(conn):
     hitec = {"name": "HITEC City", "city": "Hyderabad", "lat": 17.4474, "lon": 78.3762}
     client = FakeGeoapify(search={"hi tech city road": [shop, hitec]}).client()
     assert client.search("hi tech city road", GACHIBOWLI).name == "HITEC City"
-    other = FakeGeoapify(search={"Sarath City": [shop, hitec]}).client()   # no name like it: the service's order
-    assert other.search("Sarath City", GACHIBOWLI).name == "ZARA Hi-Fi"
+    weak = [{**shop, "rank": {"confidence": 0}}, {**hitec, "rank": {"confidence": 0}}]
+    assert FakeGeoapify(search={"Sarath City": weak}).client().search("Sarath City", GACHIBOWLI) is None
+
+
+def test_weak_nearby_matches_are_skipped_for_the_real_place_far_away(conn):
+    """Live, from Gachibowli: "RK beach vizag" gave "RK Society road" 7 km away with confidence 0 nearby, and RK
+    Beach, Visakhapatnam with confidence 0.67 India-wide."""
+    here(conn, where=GACHIBOWLI)
+    society = {"name": "RK Society road", "suburb": "Mothinagar", "city": "Hyderabad", "lat": 17.46, "lon": 78.41,
+               "rank": {"confidence": 0}}
+    beach = {"name": "RK Beach", "street": "Beach Road", "city": "Visakhapatnam", "lat": 17.7142, "lon": 83.3237,
+             "rank": {"confidence": 0.67}}
+    out = ask(conn, "RK beach vizag", FakeGeoapify(search={"RK beach vizag": [society, beach]}))
+    assert out.reply.startswith("RK Beach, Visakhapatnam is about 528 km from you in a straight line, outside your city.")
+
+
+def test_a_misheard_area_missing_from_the_service_is_found_by_its_sound(conn):
+    """Live: "towli chowky" found nothing near Gachibowli but "Sikh Chowki" (confidence 0); Tolichowki is ours."""
+    here(conn, where=GACHIBOWLI)
+    sikh = {"name": "Sikh Chowki", "city": "Hyderabad", "lat": 17.38, "lon": 78.45, "rank": {"confidence": 0}}
+    toli = {"name": "Tolichowki", "suburb": "Tolichowki", "city": "Hyderabad", "lat": 17.4003, "lon": 78.4118,
+            "rank": {"confidence": 1}}
+    fake = FakeGeoapify(search={"towli chowky": sikh, "Tolichowki": toli})
+    assert ask(conn, "towli chowky", fake).reply.startswith("Tolichowki, Hyderabad is about 6.2 km by road")

@@ -70,6 +70,12 @@ AREAS: dict[str, dict[str, tuple[float, float]]] = {
         "Ameerpet": (17.4375, 78.4482), "Begumpet": (17.4447, 78.4664), "Secunderabad": (17.4399, 78.4983),
         "Kukatpally": (17.4948, 78.3996), "Nallagandla": (17.4710, 78.3101), "Lingampally": (17.4867, 78.3172),
         "Miyapur": (17.4968, 78.3614), "Financial District": (17.4140, 78.3420),
+        # Centres from Geoapify (confident matches only), December 2026:
+        "Tolichowki": (17.4003, 78.4118), "Mehdipatnam": (17.3946, 78.4393), "Manikonda": (17.4135, 78.3744),
+        "Narsingi": (17.3928, 78.3594), "Kothaguda": (17.4587, 78.3661), "Nizampet": (17.5044, 78.3874),
+        "Tellapur": (17.4633, 78.2868), "Puppalaguda": (17.4000, 78.3862), "Chandanagar": (17.4948, 78.3288),
+        "Masab Tank": (17.4044, 78.4559), "Erragadda": (17.4488, 78.4356), "Uppal": (17.4103, 78.5613),
+        "Dilsukhnagar": (17.3710, 78.5258), "Charminar": (17.3616, 78.4746), "Abids": (17.3938, 78.4761),
     },
     "Chennai": {
         "T Nagar": (13.0418, 80.2341), "Anna Nagar": (13.0850, 80.2101), "Nungambakkam": (13.0569, 80.2425),
@@ -142,8 +148,11 @@ def locate(lat: float, lon: float, accuracy_m: float | None = None) -> Place:
 # ------------------------------------------------------------------ a spoken area name, as speech-to-text spells it
 def sound_key(name: str) -> str:
     """A spelling-blind key: 'Madhapur', 'madapur' and 'Madha pur' agree, as do 'Nallagandla' and 'nala gandla',
-    'Hitech City' and 'hi-tec city'. Letters only, an h after a consonant dropped, doubled letters merged."""
+    'Hitech City' and 'hi-tec city', 'Tolichowki' and 'towli chowky'. Letters only, ee/oo/ow/y/w read as
+    i/u/o/i/v, an h after a consonant dropped, doubled letters merged."""
     s = "".join(c for c in name.lower() if c.isalpha())
+    for heard, meant in (("ee", "i"), ("oo", "u"), ("ow", "o"), ("y", "i"), ("w", "v")):   # 'chowky' = 'chowki'
+        s = s.replace(heard, meant)
     s = "".join(c for i, c in enumerate(s) if not (c == "h" and i > 0 and s[i - 1] not in "aeiou"))
     return "".join(c for i, c in enumerate(s) if i == 0 or c != s[i - 1])
 
