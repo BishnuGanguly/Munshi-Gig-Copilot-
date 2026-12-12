@@ -131,3 +131,12 @@ def test_an_amount_being_set_must_be_one_the_rider_said_however_small():
 def test_the_model_gets_the_route_and_the_rule():
     assert "change_data" in brain.SYSTEM_UNDERSTAND and "older entry" in brain.SYSTEM_UNDERSTAND.lower() \
         or "OLDER entry" in brain.SYSTEM_UNDERSTAND
+
+
+def test_entries_may_be_picked_by_amounts_said_earlier():
+    """Live eval: "kal wali dono Zomato entries Swiggy ki thi" picked them with amount IN (900, 700), amounts said
+    in an earlier message; the guard dropped the whole change. Picking is safe: the result is read back."""
+    sql = "UPDATE transactions SET platform = 'Swiggy' WHERE amount IN (900, 700)"
+    assert ungrounded_numbers({"sql": sql}, "kal wali dono Zomato entries Swiggy ki thi") == []
+    assert ungrounded_numbers({"sql": "DELETE FROM transactions WHERE amount = 1200"}, "woh entry hatao") == []
+    assert ungrounded_numbers({"sql": "UPDATE transactions SET amount = 1200 WHERE amount = 900"}, "galat hai") == ["1200"]

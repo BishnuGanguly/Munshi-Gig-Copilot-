@@ -594,6 +594,7 @@
   },
   {
    "name": "thread: an off-topic question in between, then a short follow-up on the money question (Hinglish)",
+   "sample_data": true,
    "sample_persona": "Ravi",
    "turns": [
     {

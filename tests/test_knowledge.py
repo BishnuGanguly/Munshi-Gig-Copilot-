@@ -234,11 +234,38 @@ def test_the_service_answers_with_sources_and_records_a_trace(store):
     assert "Sources:" in provider.completes[0]["user"] and "[1] e-Shram card" in provider.completes[0]["user"]
 
 
+TAMIL_ANSWER = good_answer("e-Shram போர்ட்டலின்படி பதிவு இலவசம்.", language="ta-IN")
+
+
 def test_a_question_in_another_script_is_searched_again_in_english(store):
-    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}), good_answer()])
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}), TAMIL_ANSWER])
     a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
     assert a.status == ANSWERED and len(provider.completes) == 2
     assert store.recent_traces(1)[0]["search_query"] == "e-Shram card registration"
+    assert "Write the reply in Tamil, in Tamil script" in provider.completes[1]["user"]
+
+
+def test_a_tamil_question_answered_in_hinglish_is_asked_again_in_tamil(store):
+    """Live eval: every Indian-language scheme question was answered in Hinglish."""
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}),
+                                   good_answer(), TAMIL_ANSWER])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == ANSWERED and a.reply == "e-Shram போர்ட்டலின்படி பதிவு இலவசம்."
+    assert "not in the rider's script" in provider.completes[2]["user"]
+
+
+def test_an_answer_the_rider_cannot_read_is_never_given(store):
+    provider = FakeProvider(texts=[json.dumps({"general": True, "query": "e-Shram card registration"}),
+                                   good_answer(), good_answer()])
+    a = KnowledgeService(store, provider).answer("இ-ஷ்ரம் கார்டு எப்படி பெறுவது", TODAY)
+    assert a.status == UNANSWERED and "not in the rider's script" in a.warnings[0]
+
+
+def test_an_answer_in_prose_instead_of_json_is_asked_for_once_more(store):
+    """Live eval: "accident insurance sasta kaun sa hai" got prose back and the rider heard nothing useful."""
+    provider = FakeProvider(texts=["e-Shram registration is free.", good_answer()])   # found directly: no rewrite
+    a = KnowledgeService(store, provider).answer("e-Shram card kaise banaye", TODAY)
+    assert a.status == ANSWERED and "Reply with the JSON object only" in provider.completes[1]["user"]
 
 
 def test_small_talk_and_unknown_topics_are_left_to_the_usual_reply(store):

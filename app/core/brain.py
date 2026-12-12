@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 
 from app.llm import LlmProvider, get_provider
 from app.text import normalize, normalize_digits
+from app.text import script
 from . import db, replies, tools, validate
 from .actions import REGISTRY, ask_type
 from .dates import now_ist
@@ -282,8 +283,8 @@ today's date, anything waiting for the rider's yes, their daily target, and the 
 rider said and what you said, oldest first. Then the rider's new message.
 
 Answer it naturally, like a helpful person:
-- If they want to hear something again ("phir se bolo", "kya kaha", "repeat"), say your last message again, in \
-the same language and with the same numbers. If it was a question, ask it again.
+- If they want to hear something again ("phir se bolo", "kya kaha", "repeat"), say your_last_message again \
+(the very last thing you said, not an older one), in the same language and with the same numbers. If it was a question, ask it again.
 - If they ask what you can do or how to do something, tell them, with an example of what to say (take it \
 from say_for_example).
 - If they ask for something your features cannot do (see their limits), say so plainly and suggest the nearest \
@@ -397,7 +398,10 @@ def ungrounded_numbers(args: dict, text: str) -> list[str]:
                 f = _as_float(n)
                 if n not in said and not (f is not None and any(abs(abs(f) - s) < 0.005 for s in said_floats)):
                     missing.append(n)
-            sql = sql[setting.end(1):]
+        if re.match(r"(?is)\s*(update|delete)\s", sql):
+            # In a change, the rest only PICKS entries (WHERE amount IN (900, 700)): whatever it picks is read
+            # back in full and needs a yes, so a figure from the rider's book there is safe.
+            return missing
         for n in numbers_in(_SQL_STRUCTURE.sub(" ", sql)):
             f = _as_float(n)
             if f is None or abs(f) <= SQL_SMALL_NUMBER or n in said or any(abs(abs(f) - s) < 0.005 for s in said_floats):
@@ -619,6 +623,11 @@ def guess_language(text: str) -> str:
     return DEFAULT_LANGUAGE
 
 
+def _language_note(rider_message: str) -> str:
+    line = script.instruction(rider_message)
+    return f"\n\n{line}" if line else ""
+
+
 class Renderer:
     """Turns our English reply into the rider's language. Never raises: on any failure the English stands.
 
@@ -639,14 +648,17 @@ class Renderer:
     def render(self, english: str, rider_message: str) -> tuple[str, str, list[str]]:
         """Returns (reply, language_code, warnings).
 
-        Two guards: a rewording may not introduce a number our own sentence did not state, and may not drop one
-        it did as a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary). A dropped figure gets one more
-        try that names the figures to keep; then the English stands."""
+        Guards: a rewording may not introduce a number our own sentence did not state; may not drop one it did as
+        a rupee figure (a saved day's "₹1,150 after costs" left out is a wrong summary); and must be in the
+        rider's script (a Tamil "yes" answered in Tamil words spelt in Roman letters cannot be read). A dropped
+        figure or a wrong script gets one more try that names what to fix; then the English stands."""
         self.last_raw = self.last_problem = ""
         ours = numbers_in(normalize_digits(english))
         # Only rupee figures must survive: examples in a help sentence ("Got 1400 from Swiggy") are not facts.
         money = numbers_in(" ".join(re.findall(r"₹\s?[\d,]+(?:\.\d+)?", normalize_digits(english))))
-        note = ""
+        language_line = script.instruction(rider_message)
+        note = f"\n\n{language_line}" if language_line else ""
+        problem, warning = "", ""
         for attempt in range(2):
             try:
                 self.last_raw = self.provider.complete(
@@ -665,13 +677,20 @@ class Renderer:
                 return self._fail(english, f"the rewording contained numbers we never stated: {', '.join(extra)}",
                                   f"reply_numbers_invented: {', '.join(extra)}")
             dropped = [n for n in money if n not in said]
-            if not dropped:
+            wrong_script = script.mismatch(reply, rider_message)
+            if not dropped and not wrong_script:
                 return normalize_digits(reply), language, []
+            if dropped:
+                problem = f"the rewording left out numbers we stated: {', '.join(dropped)}"
+                warning = f"reply_numbers_dropped: {', '.join(dropped)}"
+                fix = f"Keep every figure of the English reply: {', '.join(dropped)} must be said too."
+            else:
+                problem, warning = f"the rewording is not in the rider's script: {wrong_script}", "reply_wrong_script"
+                fix = f"Your last reply was not in the rider's script. {language_line}"
             if attempt == 0:
-                log.warning("rewording dropped %s; asking once more", dropped)
-                note = f"\n\nKeep every figure of the English reply: {', '.join(dropped)} must be said too."
-        return self._fail(english, f"the rewording left out numbers we stated: {', '.join(dropped)}",
-                          f"reply_numbers_dropped: {', '.join(dropped)}")
+                log.warning("rewording problem: %s; asking once more", problem)
+                note = f"\n\n{language_line}\n{fix}" if language_line else f"\n\n{fix}"
+        return self._fail(english, problem, warning)
 
 
     def render_conversation(self, english: str, facts: dict, rider_message: str) -> tuple[str, str, list[str]]:
@@ -692,7 +711,8 @@ class Renderer:
         self.last_used = []
         try:
             self.last_raw = self.provider.complete(
-                system or SYSTEM_INSIGHT, f"The rider wrote: {rider_message}\n\nFacts: {json.dumps(facts, ensure_ascii=False)}") or ""
+                system or SYSTEM_INSIGHT, f"The rider wrote: {rider_message}\n\nFacts: {json.dumps(facts, ensure_ascii=False)}"
+                + _language_note(rider_message)) or ""
         except Exception as exc:
             return self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
         body, problem = parse_render(self.last_raw)
@@ -709,6 +729,8 @@ class Renderer:
                 problem = f"the insight used numbers that are not in the facts: {', '.join(extra)}"
             elif len(reply) > max_chars:
                 problem = f"the insight is too long to speak ({len(reply)} characters)"
+            elif script.mismatch(reply, rider_message):
+                problem = f"the insight is not in the rider's script: {script.mismatch(reply, rider_message)}"
         if problem:
             log.warning("insight not used: %s | model said: %r", problem, self.last_raw[:300])
             out, language, warnings = self.render(english, rider_message)
@@ -730,7 +752,8 @@ class Renderer:
         try:
             self.last_raw = self.provider.complete(
                 SYSTEM_SUGGEST, f"The rider wrote: {rider_message}\n\n"
-                                f"Suggestions found: {json.dumps(facts, ensure_ascii=False)}") or ""
+                                f"Suggestions found: {json.dumps(facts, ensure_ascii=False)}"
+                + _language_note(rider_message)) or ""
         except Exception as exc:
             reply, language, warnings = self._fail(english, f"the provider failed: {type(exc).__name__}: {exc}")
             return reply, language, warnings, default
@@ -748,6 +771,8 @@ class Renderer:
                     problem = f"the suggestion used numbers that are not in its facts: {', '.join(extra)}"
                 elif len(reply) > MAX_INSIGHT_CHARS:
                     problem = f"the suggestion is too long to speak ({len(reply)} characters)"
+                elif script.mismatch(reply, rider_message):
+                    problem = f"the suggestion is not in the rider's script: {script.mismatch(reply, rider_message)}"
         if problem:
             log.warning("suggestion not used: %s | model said: %r", problem, self.last_raw[:300])
             out, language, warnings = self.render(english, rider_message)

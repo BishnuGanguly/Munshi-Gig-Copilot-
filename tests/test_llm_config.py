@@ -123,7 +123,7 @@ def test_check_llm_passes_a_well_behaved_provider_and_fails_a_poor_one(monkeypat
     assert "[ ok ] repeated the last question" in out and "[ ok ] answered without an invented number" in out
 
     plain = FakeProvider(turns=good.turns, texts=good.texts[:4] + [
-        "Swiggy se ₹1,400 income aur petrol ₹250 kharcha. Sahi hai?",
+        "Swiggy से ₹1,400 आय और पेट्रोल ₹250 खर्च। सही है?",
         "Mujhe petrol ka aaj ka rate nahi pata. Aap pooch sakte hain: is hafte petrol pe kitna kharcha hua?"])
     assert check_llm.check(plain) is True                         # plain sentences, as Sarvam really answered
     capsys.readouterr()
