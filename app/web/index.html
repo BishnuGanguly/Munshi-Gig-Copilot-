@@ -25,6 +25,8 @@
   .wrap { max-width: 720px; margin: 0 auto; padding: 16px; min-height: 100vh; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h1 { font-size: 1.35rem; margin: 0; }
+  .riders { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-width: 0; }
+  #riders { max-width: 46vw; padding: 7px 6px; border-radius: 10px; }
   .tag { color: var(--muted); font-size: .9rem; margin: 2px 0 0; }
   button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line);
            background: var(--panel); color: var(--ink); padding: 8px 12px; }
@@ -136,7 +138,10 @@
         <p class="tag">Your hisaab, by voice · Built on Sarvam AI</p>
       </div>
     </div>
-    <button id="reset" type="button" title="Start again as a new rider">New rider</button>
+    <div class="riders">
+      <select id="riders" aria-label="Switch rider" title="Riders created in this browser"></select>
+      <button id="reset" type="button" title="Start again as a new rider">New rider</button>
+    </div>
   </header>
 
   <div id="status" aria-live="polite"></div>
@@ -210,9 +215,41 @@
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode: keep it in memory */ } },
   };
-  const newId = () => "web-" + Math.random().toString(36).slice(2, 10);
+  // A rider id is the moment it was made (India time) plus two random characters, e.g. rider-20261212-143005-k3,
+  // so it can be looked up later (in the database too). Every id made in this browser is kept for the dropdown.
+  const stamp = () => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return p.year + p.month + p.day + "-" + p.hour + p.minute + p.second;
+  };
+  const newId = () => "rider-" + stamp() + "-" + Math.random().toString(36).slice(2, 4).padEnd(2, "0");
+  const riders = {                       // [{id, name}], newest first
+    all() { try { const r = JSON.parse(store.get("munshi-riders") || "[]"); return Array.isArray(r) ? r : []; }
+            catch (e) { return []; } },
+    save(list) { store.set("munshi-riders", JSON.stringify(list.slice(0, 50))); },
+    add(id) { const list = this.all(); if (!list.some((r) => r.id === id)) { list.unshift({ id }); this.save(list); } },
+    name(id, name) { const list = this.all(); const r = list.find((x) => x.id === id);
+                     if (r && name && r.name !== name) { r.name = name; this.save(list); } },
+  };
   let userId = store.get("munshi-user") || newId();
   store.set("munshi-user", userId);
+  riders.add(userId);
+  const picker = $("#riders");
+  function label(r) {
+    const m = /^rider-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(r.id);
+    const when = m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+      ", " + m[4] + ":" + m[5] : "";
+    return r.id + (when || r.name ? " (" + [r.name, when].filter(Boolean).join(" · ") + ")" : "");
+  }
+  function fillPicker() {
+    picker.replaceChildren(...riders.all().map((r) => {
+      const o = document.createElement("option");
+      o.value = r.id; o.textContent = label(r); o.selected = r.id === userId;
+      return o;
+    }));
+  }
+  fillPicker();
   if (store.get("munshi-handsfree") === "off") handsfree.checked = false;
   handsfree.onchange = () => store.set("munshi-handsfree", handsfree.checked ? "on" : "off");
   // "New rider" brings a different sample person: the server picks the person from the id (SHA-256 of the id,
@@ -224,16 +261,21 @@
     return Number(BigInt("0x" + hex) % BigInt(count));
   }
   async function differentRiderId() {
+    const known = new Set(riders.all().map((r) => r.id));
     let id = newId();
+    for (let i = 0; i < 20 && known.has(id); i++) id = newId();
     if (rider.index === null || !rider.count || !(window.crypto && crypto.subtle)) return id;
-    for (let i = 0; i < 20 && (await riderIndex(id, rider.count)) === rider.index; i++) id = newId();
+    for (let i = 0; i < 20 && (known.has(id) || (await riderIndex(id, rider.count)) === rider.index); i++) id = newId();
     return id;
   }
-  $("#reset").onclick = async () => {
-    userId = await differentRiderId(); store.set("munshi-user", userId);
+  function switchTo(id) {
+    userId = id; store.set("munshi-user", userId);
+    riders.add(userId); fillPicker();
     log.replaceChildren($("#empty") || document.createElement("div"));
     if (sampleOn) startSample(); else refreshToday();
-  };
+  }
+  $("#reset").onclick = async () => switchTo(await differentRiderId());
+  picker.onchange = () => { if (picker.value && picker.value !== userId) switchTo(picker.value); };
 
   // ------------------------------------------------------------------ sample data (DEMO_DATA on the server)
   let sampleOn = false;
@@ -251,6 +293,7 @@
       }
       if (!r.sample) return;
       rider = { index: r.rider_index ?? null, count: r.rider_count || 0 };
+      if (r.rider) { riders.name(userId, r.rider.name); fillPicker(); }
       const note = el("div", "note sample");
       const who = el("div");
       if (r.rider) {
@@ -262,7 +305,9 @@
         who.append(el("span", "rider", "Sample book"));
       }
       who.append(el("div", "english", "Their last " + (r.days || 28) + " days are filled in, so you can ask about them " +
-        "right away. Today is empty: log something. “New rider” brings a different person."));
+        "right away. Today is empty: log something. “New rider” brings a different person; " +
+        "the list switches back to one you made before."));
+      who.append(el("div", "english", "Rider id: " + userId));
       note.append(who);
       const clear = el("button", "", "Clear sample data");
       clear.type = "button";

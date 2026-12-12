@@ -169,3 +169,9 @@ def test_today_strip_figures():
     assert c.get("/today", params={"user_id": "r"}).json() == {"income": 1400.0, "expense": 250.0, "kept": 1150.0,
                                                                "target": 1500.0, "target_percent": 93}
     assert c.get("/today", params={"user_id": "someone-else"}).json()["income"] == 0.0
+
+
+def test_rider_ids_are_timestamps_and_earlier_riders_can_be_picked_again():
+    html = client().get("/").text
+    assert '"rider-" + stamp()' in html and 'timeZone: "Asia/Kolkata"' in html
+    assert '<select id="riders"' in html and 'store.get("munshi-riders")' in html
