@@ -120,7 +120,7 @@ def how_far(ctx: Context, place: str | None, maps=None) -> Outcome:
     warnings: list[str] = []
     try:
         metres, seconds = maps.route(here, (found.lat, found.lon))
-        reply = f"{found.label()} is about {say_km(metres)} by road from you, around {say_minutes(seconds)}."
+        reply = f"{found.label()} is about {say_km(metres)} by road from you, around {say_minutes(seconds)} without traffic."
     except MapsError as exc:
         warnings.append(f"route_unavailable: {exc}")
         reply = f"{found.label()} is about {say_km(straight * 1000)} from you in a straight line."

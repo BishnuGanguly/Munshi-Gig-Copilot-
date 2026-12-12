@@ -519,7 +519,7 @@ def build_registry() -> Registry:
         examples=("Koramangala kitna door hai", "Indiranagar jaana worth hai kya", "how far is Phoenix Marketcity",
                   "main kahan hoon"),
         limits="Needs Share location turned on in the app. Distance and time only, not turn-by-turn directions; "
-               "the time is for normal traffic."))
+               "the time is without traffic: a busy road takes longer."))
     r.register(ActionSpec(
         "help", "Anything the other tools do not cover; the assistant answers it in its own words: repeating what it "
         "just said ('phir se bolo', 'kya kaha'), greetings and thanks, questions about Munshi or how to use it, "

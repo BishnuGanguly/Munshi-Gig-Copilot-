@@ -5,12 +5,12 @@ distance and time from where the rider is now, then what **they** earned a day i
 their usual day. Maps apps know the road; only Munshi knows the rider's book, so the second half is the point.
 
 > "Koramangala kitna door hai, jaana worth hai?"
-> → "Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes. On the 2 days you worked in
+> → "Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes without traffic. On the 2 days you worked in
 > Koramangala in the last 30 days, you earned ₹1,500 a day, ₹167 more than your usual ₹1,333."
 
 "Where am I?" (`main kahan hoon`) uses the same action with no place: "You are near Indiranagar, Bengaluru."
 
-Not a navigation helper: no turn-by-turn directions, and the time is for normal traffic.
+Not a navigation helper: no turn-by-turn directions, and the time is without traffic (Geoapify has no live traffic), so the reply says so.
 
 ## How it is answered
 

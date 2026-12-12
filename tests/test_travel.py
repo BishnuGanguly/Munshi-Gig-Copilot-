@@ -139,7 +139,7 @@ def test_how_far_and_worth_it_from_the_riders_own_book(conn):
     earned(conn, 22, 1000, "Indiranagar")
     earned(conn, 25, 700, "Koramangala")                     # today: still going, not counted
     out = ask(conn, "Koramangala", FakeGeoapify(search={"Koramangala": KORAMANGALA}))
-    assert out.reply == ("Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes. "
+    assert out.reply == ("Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes without traffic. "
                          "On the 2 days you worked in Koramangala in the last 30 days, you earned ₹1,500 a day, "
                          "₹167 more than your usual ₹1,333.")
     assert out.intent == "how_far" and out.warnings == []
@@ -240,7 +240,7 @@ def test_the_model_routes_the_question_and_the_rewording_keeps_the_figures(conn,
     fake = FakeGeoapify(search={"Koramangala": KORAMANGALA})
     monkeypatch.setattr(travel, "get_maps", lambda: fake.client())
     router = FakeProvider(turns=[[("how_far", {"place": "Koramangala"})]])
-    english = ("Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes. On the one day you "
+    english = ("Koramangala, Bengaluru is about 6.2 km by road from you, around 17 minutes without traffic. On the one day you "
                "worked in Koramangala in the last 30 days, you earned ₹1,600 a day, ₹300 more than your usual "
                "₹1,300. One day is only a rough guide.")
     good = Renderer(FakeProvider(text=rendering("hi-Latn", "Koramangala 6.2 km door hai, 17 minute. Wahan ₹1,600 "
