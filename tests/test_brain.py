@@ -566,3 +566,18 @@ def test_leaving_out_a_place_and_skipping_a_row_is_asked_again(chat):
                understander=Understander(REGISTRY, provider), renderer=None)
     assert "Indiranagar" in out.outcome.reply
     assert not brain._skips_twice({"sql": "SELECT area FROM areas ORDER BY 1 LIMIT 1 OFFSET 1"})
+
+
+def test_an_area_read_from_empty_presence_is_asked_again_from_the_entries(chat):
+    """Live eval: "my best day, and which area was I in?" joined presence and said the area was not recorded."""
+    tools.add_transaction(chat.conn, "u", "income", 1640, "earnings", "Rapido", "2026-11-22", area="Hitech City")
+    from_presence = ("SELECT d.day, p.area FROM days d LEFT JOIN presence p ON p.day = d.day "
+                     "ORDER BY d.income DESC LIMIT 1")
+    from_entries = ("SELECT occurred_on, area FROM transactions WHERE type = 'income' "
+                    "ORDER BY amount DESC LIMIT 1")
+    provider = FakeProvider(turns=[[("ask_data", {"question": "best day and area", "sql": from_presence})],
+                                   [("ask_data", {"question": "best day and area", "sql": from_entries})]])
+    out = chat("mera sabse accha din kaunsa tha aur us din main kis area mein tha?",
+               understander=Understander(REGISTRY, provider), renderer=None)
+    assert "Hitech City" in out.outcome.reply
+    assert "transactions.area" in [r for r in provider.requests if r["kind"] == "choose"][1]["user"]

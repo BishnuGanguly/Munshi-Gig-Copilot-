@@ -52,7 +52,8 @@ target_met 1/0 (income >= target). The easiest table for questions about days.
 targets(amount REAL, effective_from TEXT)
   the daily INCOME target in rupees, in force from that day until the next row.
 presence(at TEXT, day TEXT, shift TEXT, lat REAL, lon REAL, city TEXT, area TEXT)
-  where the rider's phone was when they used the app (only with Share location on); at is IST time.
+  where the rider's phone was when they used the app (only with Share location on); at is IST time. Often \
+empty: for where money was earned or spent, use transactions.area, not presence.
 areas(city TEXT, area TEXT, lat REAL, lon REAL)
   the named areas Munshi knows, with the approximate centre of each.
 Functions: today() is today's date 'YYYY-MM-DD' (use it, never date('now')). month_start() is the first day \

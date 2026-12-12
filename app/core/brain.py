@@ -529,6 +529,23 @@ def _skips_twice(args) -> bool:
     return isinstance(sql, str) and bool(_EXCLUDES.search(sql)) and bool(_OFFSET_1.search(sql))
 
 
+FROM_PRESENCE = ("\n\nYour ask_data query took the area from presence, which has no area for those rows. Where "
+                 "money was earned or spent is transactions.area: call ask_data again using that.")
+
+
+def _blank_from_presence(ctx: Context, args, outcome: Outcome) -> bool:
+    """Live eval: "my best day, and which area was I in?" joined presence (empty for that day) and said the
+    area was not recorded, while the day's entries carried it in transactions.area."""
+    sql = args.get("sql") if isinstance(args, dict) else None
+    rows = (outcome.facts or {}).get("rows")
+    if not isinstance(sql, str) or not re.search(r"(?i)\bpresence\b", sql) or not rows:
+        return False
+    if not all(isinstance(r, dict) and "area" in r and r["area"] is None for r in rows):
+        return False
+    return ctx.conn.execute("SELECT 1 FROM transactions WHERE user_id = ? AND area IS NOT NULL LIMIT 1",
+                            (ctx.user_id,)).fetchone() is not None
+
+
 _TODAY_ONLY = re.compile(r"(?i)=\s*today\(\s*\)")
 _TODAY_WORDS = re.compile(r"(?i)\b(abhi|ab tak|abhi tak|so far|till now|now|is shift)\b|अभी")
 
@@ -617,6 +634,13 @@ class Understander:
             except ActionError as exc:
                 log.warning("invalid call from the model: %s", exc)
                 continue
+            if name == "ask_data" and _blank_from_presence(ctx, args, outcome):
+                again = self._retry_query(ctx, text, context, already_said, FROM_PRESENCE)
+                if again:
+                    try:
+                        outcome = self.registry.execute(name, again, ctx)
+                    except ActionError as exc:
+                        log.warning("invalid call from the model: %s", exc)
             failed = [w for w in outcome.warnings if w.startswith("query_failed")]
             if name == "ask_data" and failed:
                 return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)
