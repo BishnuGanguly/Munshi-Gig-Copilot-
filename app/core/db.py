@@ -218,9 +218,15 @@ def recent_exchanges(conn: sqlite3.Connection, user_id: str, n: int = 2, within_
     return [dict(r) for r in reversed(rows)]
 
 
-def recent_turns(conn: sqlite3.Connection, user_id: str, n: int = 6) -> list[dict]:
-    """The user's last n exchanges, oldest first: context for the (future) LLM understanding layer."""
-    rows = conn.execute(
-        "SELECT normalized_text, reply_english, intent FROM messages WHERE user_id = ? ORDER BY id DESC LIMIT ?",
-        (user_id, n)).fetchall()
+def recent_turns(conn: sqlite3.Connection, user_id: str, n: int = 6, within_minutes: int | None = None) -> list[dict]:
+    """The user's last n exchanges, oldest first, of every kind (money, questions, small talk): the conversation
+    the model reads the new message in. With `within_minutes`, only exchanges that recent: yesterday's chat is
+    not something the rider "just said"."""
+    sql = ("SELECT normalized_text, reply_english, reply_user_language, intent, actions_json, created_at "
+           "FROM messages WHERE user_id = ?")
+    params: list = [user_id]
+    if within_minutes is not None:
+        sql += " AND created_at >= ?"
+        params.append((datetime.now(timezone.utc) - timedelta(minutes=within_minutes)).strftime("%Y-%m-%d %H:%M:%S"))
+    rows = conn.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, n)).fetchall()
     return [dict(r) for r in reversed(rows)]

@@ -23,6 +23,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from app.llm import LlmProvider, get_provider
 from app.text import normalize, normalize_digits
@@ -59,6 +60,10 @@ let the assistant ask.
 call `log_entries` with the full corrected list and `replace_waiting` true. If nothing is waiting and the \
 rider corrects what was JUST saved ("250 nahi 300 tha", "woh Zomato tha", "galat, 300 tha"), that is \
 `correct_entry`, never a new `log_entries`: a new entry would count the money twice.
+- A change to an OLDER entry or to SEVERAL saved entries ("kal ki saari Zomato entries Swiggy ki thi", "15 \
+tareekh wali petrol entry 300 ki thi", "chai wale saare kharche hata do", "kal wali 500 income nahi expense \
+thi") is `change_data`: write one UPDATE or DELETE that picks exactly those entries. It is read back and \
+needs a yes, so never use it to add money, and never for the last entry alone.
 - On an expense, set `platform` only for a cost that belongs to one app (a penalty, commission or app fee). \
 Fuel, repairs and recharge are shared: leave `platform` out.
 - A question about ANOTHER person's money ("Ravi ne kitna kamaya", "mere bhai ka hisaab") is `help`, never \
@@ -368,7 +373,7 @@ def ungrounded_numbers(args: dict, text: str) -> list[str]:
     # `question` is only for the log. `sql` is checked separately: its dates and small numbers (LIMIT 5,
     # '-30 days', round(x, 2)) are structure, but a larger figure must be one the rider said.
     sql = args.get("sql") if isinstance(args.get("sql"), str) else None
-    checked = {k: v for k, v in args.items() if k not in ("date", "question", "sql")}
+    checked = {k: v for k, v in args.items() if k not in ("date", "question", "request", "sql")}
     if isinstance(checked.get("entries"), list):
         checked["entries"] = [{k: v for k, v in e.items() if k != "date"} if isinstance(e, dict) else e
                               for e in checked["entries"]]
@@ -384,6 +389,15 @@ def ungrounded_numbers(args: dict, text: str) -> list[str]:
             continue
         missing.append(n)
     if sql is not None:
+        # A value an UPDATE sets is money being written: every number there must be one the rider said, however
+        # small (SET amount = 50). Elsewhere small numbers are structure.
+        setting = re.match(r"(?is)\s*update\s+\w+\s+set\s+(.*?)(?:\swhere\s|$)", sql)
+        if setting:
+            for n in numbers_in(_SQL_STRUCTURE.sub(" ", setting.group(1))):
+                f = _as_float(n)
+                if n not in said and not (f is not None and any(abs(abs(f) - s) < 0.005 for s in said_floats)):
+                    missing.append(n)
+            sql = sql[setting.end(1):]
         for n in numbers_in(_SQL_STRUCTURE.sub(" ", sql)):
             f = _as_float(n)
             if f is None or abs(f) <= SQL_SMALL_NUMBER or n in said or any(abs(abs(f) - s) < 0.005 for s in said_floats):
@@ -413,12 +427,49 @@ def build_context(ctx: Context, pending: dict | None, turns: list[dict], target:
         if pending.get("awaiting") == "type":
             lines.append("The assistant has just asked whether that was income or an expense. If the rider answers, "
                          "call log_entries again with the same amount and the type they gave.")
-    for t in turns[-4:]:
+    if turns:
+        lines.append(f"The conversation so far (the last {HISTORY_MINUTES} minutes, oldest first). The new message "
+                     "may follow up on any of it, even with an unrelated exchange in between: a short message like "
+                     "\"aur Zomato se?\" or \"uske liye kya chahiye\" means the same kind of question about the "
+                     "new thing. A new topic stands on its own.")
+    for t in turns[-HISTORY_TURNS:]:
+        ago = _minutes_ago(t.get("created_at"), ctx.now)
+        when = f" ({ago} min ago)" if ago is not None else ""
         if t.get("normalized_text"):
-            lines.append(f"Earlier - rider: {t['normalized_text']}")
+            lines.append(f"Earlier{when} - rider: {t['normalized_text']}")
         if t.get("reply_english"):
-            lines.append(f"Earlier - assistant: {t['reply_english']}")
+            lines.append(f"Earlier - assistant ({t.get('intent') or 'reply'}): {t['reply_english']}")
+        sql = _query_of(t)
+        if sql:
+            lines.append(f"  (that answer came from the ask_data query: {sql})")
     return "\n".join(lines)
+
+
+HISTORY_TURNS = 6          # exchanges of every kind the model reads a new message with
+HISTORY_MINUTES = 30       # older than this is a new conversation
+
+
+def _minutes_ago(created_at, now) -> int | None:
+    """created_at is UTC: text 'YYYY-MM-DD HH:MM:SS' in SQLite, a datetime in Postgres."""
+    try:
+        at = created_at if isinstance(created_at, datetime) else datetime.fromisoformat(str(created_at))
+    except (TypeError, ValueError):
+        return None
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return max(0, round((now - at).total_seconds() / 60))
+
+
+def _query_of(turn: dict) -> str:
+    """The SELECT behind an earlier ask_data answer, so "aur Zomato se?" can change one condition of it."""
+    if turn.get("intent") != "ask_data" or not turn.get("actions_json"):
+        return ""
+    try:
+        actions = json.loads(turn["actions_json"])
+    except (TypeError, ValueError):
+        return ""
+    sql = [a.get("args", {}).get("sql") for a in actions if isinstance(a, dict) and a.get("name") == "ask_data"]
+    return str(sql[-1])[:600] if sql and sql[-1] else ""
 
 
 # ------------------------------------------------------------------ the two model calls
@@ -786,8 +837,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     if outcome is None:
         understander = understander or get_understander()
         if understander is not None:
-            context = build_context(ctx, pending, db.recent_turns(conn, user_id),
-                                    tools.get_target(conn, user_id, ctx.today))
+            turns = db.recent_turns(conn, user_id, HISTORY_TURNS, HISTORY_MINUTES)
+            context = build_context(ctx, pending, turns, tools.get_target(conn, user_id, ctx.today))
             already_said = " ".join(f"{e.get('amount'):g}" for e in (pending or {}).get("entries", [])
                                     if isinstance(e.get("amount"), (int, float)))
             outcome = understander.understand(ctx, normalized, context, already_said)
@@ -844,20 +895,20 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
                        knowledge.sources if knowledge is not None and knowledge.answered else [])
 
 
-KNOWLEDGE_HISTORY_TURNS = 2
-KNOWLEDGE_HISTORY_MINUTES = 10
+KNOWLEDGE_HISTORY_TURNS = 6
+KNOWLEDGE_HISTORY_MINUTES = 15
 
 
 def knowledge_history(conn, user_id: str) -> list[dict]:
-    """The general questions just before this message (oldest first), when the last exchange was one: this
-    message may be a follow-up to them. Empty otherwise, so a new topic costs no extra model call."""
+    """The recent conversation (oldest first, every kind of exchange) when it holds a general question: this
+    message may follow up on it, even after a money entry in between ("e-Shram kya hai" - "aaj 600 aaye" -
+    "haan" - "uske liye kya chahiye"). Empty when no general question was asked lately, so a new topic in a
+    money conversation costs no extra model call."""
     turns = db.recent_exchanges(conn, user_id, KNOWLEDGE_HISTORY_TURNS, KNOWLEDGE_HISTORY_MINUTES)
-    run: list[dict] = []
-    for t in reversed(turns):                  # the trailing run of general ("help") exchanges
-        if t["intent"] != "help":
-            break
-        run.insert(0, {"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]})
-    return run
+    if not any(t["intent"] == "help" for t in turns):
+        return []
+    return [{"rider": t["normalized_text"], "munshi": t["reply_user_language"] or t["reply_english"]}
+            for t in turns]
 
 
 def answer_from_knowledge(question: str, history: list[dict] | None = None, region: str | None = None):

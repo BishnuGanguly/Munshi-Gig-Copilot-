@@ -378,16 +378,17 @@ def _log(conn, text, intent, reply="ok"):
     db.log_message(conn, "u", normalized_text=text, reply_english=reply, reply_user_language=reply, intent=intent)
 
 
-def test_the_conversation_is_the_last_general_turns_only():
+def test_the_conversation_reaches_back_past_money_turns_to_a_general_question():
     conn = db.connect(":memory:")
     db.ensure_user(conn, "u")
     assert brain.knowledge_history(conn, "u") == []
     _log(conn, "aaj 500 kamaye", "log_entries")
+    assert brain.knowledge_history(conn, "u") == []              # money only: no general question to follow up
     _log(conn, "e-Shram kaise banaye", "help", "e-Shram portal par.")
-    assert brain.knowledge_history(conn, "u") == [{"rider": "e-Shram kaise banaye", "munshi": "e-Shram portal par."}]
-    _log(conn, "aaj ka hisaab", "query_summary")                 # back to money: not a follow-up any more
-    assert brain.knowledge_history(conn, "u") == []
-    _log(conn, "pension ke baare mein", "help")
+    _log(conn, "aaj ka hisaab", "query_summary")                 # money in between: the topic is still there
+    history = brain.knowledge_history(conn, "u")
+    assert [h["rider"] for h in history] == ["aaj 500 kamaye", "e-Shram kaise banaye", "aaj ka hisaab"]
+    assert history[1]["munshi"] == "e-Shram portal par."
     long_ago = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
     conn.execute("UPDATE messages SET created_at = ?", (long_ago,))
     assert brain.knowledge_history(conn, "u") == []              # too long ago to be a follow-up

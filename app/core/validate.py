@@ -90,11 +90,17 @@ def validate_entry(e: dict, today: date | None = None) -> list[str]:
 # ------------------------------------------------------------------ yes / no
 YES_WORDS = {"yes", "yeah", "yep", "yup", "ok", "okay", "correct", "right", "sure", "confirm", "confirmed",
              "save", "done", "haan", "ha", "han", "sahi", "theek", "thik", "ji", "👍", "✓", "✔",
-             "हाँ", "हां", "हा", "जी", "सही", "ठीक", "ஆம்", "சரி", "ಹೌದು", "হ্যাঁ", "అవును", "हो"}
+             "हाँ", "हां", "हा", "जी", "सही", "ठीक", "ஆம்", "சரி", "ಹೌದು", "হ্যাঁ", "అవును", "हो",
+             # every language Munshi speaks: Tamil, Telugu, Kannada, Bengali, Marathi, Gujarati, Malayalam,
+             # Punjabi, Odia
+             "ஆமாம்", "ஆமா", "సరే", "ಸರಿ", "ঠিক", "होय", "बरोबर", "હા", "હાં", "બરાબર", "അതെ",
+             "ശരി", "ഉവ്വ്", "ਹਾਂ", "ਜੀ", "ਠੀਕ", "ହଁ", "ହଁ", "ଠିକ"}
 YES_FILLER = {"it", "is", "that", "thats", "that's", "the", "hai", "please", "this", "its", "it's", "go",
-              "ahead", "and", "है", "बिल्कुल", "हैं"}
+              "ahead", "and", "है", "बिल्कुल", "हैं", "আছে", "ਹੈ", "છે", "आहे"}
 NO_WORDS = {"no", "nope", "wrong", "incorrect", "cancel", "discard", "nahi", "nahin", "galat", "stop", "not",
-            "👎", "✗", "नहीं", "नही", "ना", "गलत", "ग़लत", "இல்லை", "ಇಲ್ಲ", "না", "కాదు", "नाही"}
+            "👎", "✗", "नहीं", "नही", "ना", "गलत", "ग़लत", "இல்லை", "ಇಲ್ಲ", "না", "కాదు", "नाही",
+            "வேண்டாம்", "தவறு", "వద్దు", "తప్పు", "ಬೇಡ", "ತಪ್ಪು", "ভুল", "चूक", "ના", "ખોટું", "ഇല്ല", "വേണ്ട",
+            "തെറ്റ്", "ਨਹੀਂ", "ਗਲਤ", "ନା", "ନାହିଁ", "ଭୁଲ"}
 # Words that may sit beside a refusal without changing it: "that is wrong", "ye sahi nahi hai", "not correct".
 NO_FILLER = {"it", "is", "that", "thats", "that's", "this", "the", "hai", "ho", "please", "ji", "ye", "yeh", "bilkul",
              "sahi", "theek", "thik", "correct", "right", "and", "है", "यह", "ये", "सही", "बिल्कुल", "जी"}

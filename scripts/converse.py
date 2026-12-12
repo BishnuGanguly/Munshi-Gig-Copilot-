@@ -27,6 +27,10 @@ Ground-truth SQL may use km(lat1, lon1, lat2, lon2), area_lat(name) and area_lon
   "forbidden_numbers": [1200, ...]         numbers that would mean a wrong answer
   "no_minus": true                         no money said with a minus sign ("-₹300", "₹-300", "-300")
   "rows_unchanged": true                   the book has exactly the rows it had before the turn
+  "reply_script": "Taml"                   most of the reply's letters are in that script (Deva Beng Guru Gujr Orya
+                                           Taml Telu Knda Mlym Latn): a Tamil question is not answered in Hindi
+  "sources": true                          the reply cites knowledge-base sources
+  "reply_contains": ["Aadhaar", ["e-Shram", "ई-श्रम"]]   words the reply must contain (a list: any one of them)
 
 Each conversation starts with a fresh database (in memory), so they never affect each other or your data.
 Checks look at what HAPPENED - the intent, what is awaited, the entries proposed and saved, the numbers said -
@@ -170,10 +174,38 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float, before: di
     if "language" in expect:
         ok = result.detected_language in _as_list(expect["language"])
         out.append(("language", ok, f"{result.detected_language}" + ("" if ok else f", expected {expect['language']}")))
+    if "reply_script" in expect:
+        share = script_share(result.reply_user_language or "", expect["reply_script"])
+        out.append(("reply_script", share >= 0.6, f"{share:.0%} of letters in {expect['reply_script']}"))
+    if "reply_contains" in expect:     # each item: a word, or a list of words any one of which counts
+        reply = _squash(result.reply_user_language or "")
+        absent = [w for w in expect["reply_contains"]
+                  if not any(_squash(x) in reply for x in _as_list(w))]
+        out.append(("reply_contains", not absent, "all said" if not absent else f"not said: {absent}"))
+    if expect.get("sources"):
+        out.append(("sources", bool(result.sources), f"{len(result.sources)} cited"))
     if "max_seconds" in expect:
         ok = seconds <= expect["max_seconds"]
         out.append(("time", ok, f"{seconds:.1f}s" + ("" if ok else f" > {expect['max_seconds']}s")))
     return out
+
+
+_SCRIPT_RANGES = {"Deva": ("\u0900", "\u097f"), "Beng": ("\u0980", "\u09ff"), "Guru": ("\u0a00", "\u0a7f"),
+                  "Gujr": ("\u0a80", "\u0aff"), "Orya": ("\u0b00", "\u0b7f"), "Taml": ("\u0b80", "\u0bff"),
+                  "Telu": ("\u0c00", "\u0c7f"), "Knda": ("\u0c80", "\u0cff"), "Mlym": ("\u0d00", "\u0d7f"),
+                  "Latn": ("A", "z")}
+
+
+def script_share(text: str, script: str) -> float:
+    """Of the letters in a reply (not digits, ₹ or brand names' Roman letters when the script is Indian), the
+    share written in `script`: a Tamil question answered in Hindi or English scores near 0."""
+    lo, hi = _SCRIPT_RANGES[script]
+    letters = [c for c in text if c.isalpha() or "\u0900" <= c <= "\u0dff"]
+    if script != "Latn":          # Roman letters in an Indian-script reply are app names (Swiggy) or e-Shram
+        letters = [c for c in letters if not c.isascii()]
+    if not letters:
+        return 0.0
+    return sum(lo <= c <= hi for c in letters) / len(letters)
 
 
 def _truth_functions(conn) -> None:

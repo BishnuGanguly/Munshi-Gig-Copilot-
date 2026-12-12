@@ -9,6 +9,7 @@ from datetime import date
 from . import (
     analysis,
     conversation,
+    data_change,
     data_query,
     dates,
     insights,
@@ -161,6 +162,48 @@ def _delete_run(ctx: Context, args: dict) -> Outcome:
 def _delete_commit(ctx: Context, pending: dict) -> Outcome:
     ok = tools.delete_transaction(ctx.conn, ctx.user_id, pending["tx_id"])
     return Outcome("Deleted." if ok else "I could not find that entry any more.", intent="confirm")
+
+
+# ------------------------------------------------------------------ change_data (several or older entries)
+MAX_READBACK = 5
+
+
+def _change_line(ch: dict, today: date) -> str:
+    before = replies.describe_entry({**ch["before"], "date": ch["before"]["occurred_on"]}, today)
+    if ch["after"] is None:
+        return f"delete {before}"
+    return f"{before} -> {replies.describe_entry({**ch['after'], 'date': ch['after']['occurred_on']}, today)}"
+
+
+def _change_run(ctx: Context, args: dict) -> Outcome:
+    """The model wrote one UPDATE or DELETE. It runs only on a copy: what it WOULD change is checked, read back,
+    and kept as the pending change; the statement itself never touches the rider's book (app/core/data_change)."""
+    try:
+        changes = data_change.dry_run(ctx, args["sql"])
+        data_change.check(changes, ctx.today)
+    except data_change.ChangeError as exc:
+        log.warning("change_data refused: %s | sql=%r", exc, args.get("sql", "")[:300])
+        if "no entry matched" in str(exc):
+            return Outcome("I found no saved entry like that, so nothing will change.", intent="change",
+                           warnings=["change_matched_nothing"])
+        return Outcome("I could not make that change safely. Please say which entry and what it should be.",
+                       intent="change", warnings=[f"change_refused: {exc}"])
+    tools.set_pending(ctx.conn, ctx.user_id, {"action": "change_data", "changes": changes}, ctx.now)
+    lines = [_change_line(ch, ctx.today) for ch in changes[:MAX_READBACK]]
+    more = f" and {len(changes) - MAX_READBACK} more" if len(changes) > MAX_READBACK else ""
+    deleting = all(ch["after"] is None for ch in changes)
+    verb = "Delete" if deleting else "Change"
+    n = len(changes)
+    return Outcome(f"{verb} {n} {'entry' if n == 1 else 'entries'}: {'; '.join(lines)}{more}? Say yes to confirm.",
+                   intent="change")
+
+
+def _change_commit(ctx: Context, pending: dict) -> Outcome:
+    if not data_change.apply(ctx.conn, ctx.user_id, pending["changes"]):
+        return Outcome("Those entries changed in the meantime, so I changed nothing. Please say it again.",
+                       intent="confirm", warnings=["change_stale"])
+    n = len(pending["changes"])
+    return Outcome(f"Done. {n} {'entry' if n == 1 else 'entries'} updated.", intent="confirm")
 
 
 # ------------------------------------------------------------------ query_summary
@@ -492,6 +535,25 @@ def build_registry() -> Registry:
         summary="Delete the last saved entry, after a yes.",
         examples=("last entry delete karo", "pichli entry hatao", "undo"),
         limits="Only the last saved entry."))
+    r.register(ActionSpec(
+        "change_data",
+        "Change or delete saved entries that correct_entry and delete_entry cannot reach: SEVERAL entries, or an "
+        "entry that is not the last one, picked by date, app, category or amount. Write ONE SQLite statement on "
+        "transactions(id, type, amount, category, platform, occurred_on): UPDATE transactions SET ... WHERE ... "
+        "or DELETE FROM transactions WHERE .... Only the rider's own entries are there; today() is today's date. "
+        "Columns you may set: type, amount, category, platform, occurred_on. Never for the last entry alone "
+        "(correct_entry / delete_entry), never to add money (log_entries) or set the target (set_target). It "
+        "is read back to the rider and applied only after a yes.",
+        {"type": "object", "properties": {
+            "request": {"type": "string", "description": "What the rider wants changed, in English, for the log"},
+            "sql": {"type": "string", "description": "One UPDATE transactions ... WHERE ... or DELETE FROM "
+                                                     "transactions WHERE ... statement"}},
+         "required": ["sql"], "additionalProperties": False},
+        _change_run, read_only=False, commit=_change_commit,
+        summary="Change or delete older entries, or several at once, after a yes.",
+        examples=("kal ki saari Zomato entries Swiggy ki thi", "15 tareekh wali petrol entry 300 ki thi",
+                  "chai wale saare kharche hata do"),
+        limits=f"Up to {data_change.MAX_ROWS} entries at once; it cannot add new money or change the target."))
     r.register(ActionSpec(
         "query_summary", "Answer a question about the user's own money for a period (which app or day is BEST is `analyze`). kind=summary is the full report (use it for "
         "'aaj ka hisaab', 'how was my day'); platform_breakdown compares profit per app; profit or summary with a "

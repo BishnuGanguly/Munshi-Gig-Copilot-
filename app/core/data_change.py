@@ -1,0 +1,145 @@
+"""Changes to the rider's saved entries that no fixed action covers, written by the model as one UPDATE or DELETE.
+
+The fixed actions change only the LAST entry (correct_entry, delete_entry). A rider also says things like
+"kal ki saari Zomato entries Swiggy ki thi", "15 tareekh wali petrol entry 300 ki thi" or "chai wale saare
+kharche hata do". For those the model writes one statement, and it is handled in four guarded steps:
+
+  1. dry run     the statement runs on a throwaway copy of this rider's entries (other riders' rows are not in
+                 it), under an authorizer that allows only UPDATE of the editable columns or DELETE, of
+                 `transactions`, plus reads. Nothing else: no other table, no schema change, no ATTACH.
+  2. diff        what it would change, row by row (id, before, after). The statement itself is then dropped:
+                 the real database never runs SQL the model wrote.
+  3. validate    each changed row must still be a valid entry (amount, type, category, app, date), at most
+                 MAX_ROWS rows, at least one. Amounts must be ones the rider said (the usual number guard).
+  4. confirm     the rider hears exactly what will change; only on "yes" is the diff applied, by id and user,
+                 all or nothing, and only if those rows are still as they were when proposed.
+"""
+import re
+import sqlite3
+from datetime import date
+
+from . import validate
+from .registry import Context
+
+MAX_ROWS = 20
+MAX_SQL_CHARS = 2000
+EDITABLE = ("type", "amount", "category", "platform", "occurred_on")
+_COLUMNS = ("id", *EDITABLE, "area", "shift")
+_STATEMENT = re.compile(r"^(update\s+transactions\s+set\s|delete\s+from\s+transactions\s+where\s)", re.IGNORECASE)
+_NOW_LITERAL = re.compile(r"'\s*(?:now|today)\s*'", re.IGNORECASE)
+
+
+class ChangeError(ValueError):
+    """The change was refused. The message is for the log and the model's repair, never for the rider."""
+
+
+def _authorizer(action, arg1, arg2, dbname, source):
+    if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION):
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_UPDATE and arg1 == "transactions" and arg2 in EDITABLE:
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_DELETE and arg1 == "transactions":
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_DENY
+
+
+def _rows(conn, user_id: str) -> dict[int, dict]:
+    cur = conn.execute(f"SELECT {', '.join(_COLUMNS)} FROM transactions WHERE user_id = ?", (user_id,))
+    out = {}
+    for r in cur.fetchall():
+        row = {c: r[i] for i, c in enumerate(_COLUMNS)}
+        row["amount"] = float(row["amount"])
+        row["occurred_on"] = str(row["occurred_on"])[:10]
+        out[int(row["id"])] = row
+    return out
+
+
+def dry_run(ctx: Context, sql: str) -> list[dict]:
+    """What the statement would change: [{"id", "before", "after"}], `after` None for a deletion."""
+    sql = (sql or "").strip().rstrip(";").strip()
+    if not sql or len(sql) > MAX_SQL_CHARS:
+        raise ChangeError("empty or too long")
+    if not _STATEMENT.match(sql):
+        raise ChangeError("only UPDATE transactions SET ... WHERE ... or DELETE FROM transactions WHERE ...")
+    if sql.lower().startswith("update") and not re.search(r"\swhere\s", sql, re.IGNORECASE):
+        raise ChangeError("an UPDATE needs a WHERE: say which entries")
+    sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
+    before = _rows(ctx.conn, ctx.user_id)
+    box = sqlite3.connect(":memory:")
+    try:
+        box.execute(f"CREATE TABLE transactions ({', '.join(_COLUMNS)})")
+        box.executemany(f"INSERT INTO transactions VALUES ({', '.join('?' * len(_COLUMNS))})",
+                        [tuple(r[c] for c in _COLUMNS) for r in before.values()])
+        box.create_function("today", 0, lambda: ctx.today.isoformat(), deterministic=True)
+        box.set_authorizer(_authorizer)
+        box.execute(sql)        # one statement only: sqlite3 refuses a second
+        box.set_authorizer(None)
+        after = {int(r[0]): dict(zip(_COLUMNS, r))
+                 for r in box.execute(f"SELECT {', '.join(_COLUMNS)} FROM transactions")}
+    except (sqlite3.Error, sqlite3.Warning) as exc:
+        raise ChangeError(f"{type(exc).__name__}: {exc}") from None
+    finally:
+        box.close()
+    changes = []
+    for tx_id, old in before.items():
+        new = after.get(tx_id)
+        if new is None:
+            changes.append({"id": tx_id, "before": _entry(old), "after": None})
+            continue
+        new = {**new, "amount": float(new["amount"]) if new["amount"] is not None else None}
+        if any(new[c] != old[c] for c in EDITABLE):
+            changes.append({"id": tx_id, "before": _entry(old), "after": _entry(new)})
+    if set(after) - set(before):
+        raise ChangeError("a change may not add entries: new money is logged with log_entries")
+    return changes
+
+
+def _entry(row: dict) -> dict:
+    return {c: row[c] for c in EDITABLE}
+
+
+def check(changes: list[dict], today: date) -> None:
+    """Every changed row must still be a valid entry. Raises ChangeError naming the first problem."""
+    if not changes:
+        raise ChangeError("no entry matched: nothing would change")
+    if len(changes) > MAX_ROWS:
+        raise ChangeError(f"{len(changes)} entries would change; at most {MAX_ROWS} at once")
+    for ch in changes:
+        new = ch["after"]
+        if new is None:
+            continue
+        if new["type"] not in ("income", "expense", "saving"):
+            raise ChangeError(f"type {new['type']!r} is not income, expense or saving")
+        amount = new["amount"]
+        if not isinstance(amount, (int, float)) or not (validate.MIN_AMOUNT <= amount <= validate.MAX_AMOUNT):
+            raise ChangeError(f"amount {amount!r} is outside {validate.MIN_AMOUNT}-{validate.MAX_AMOUNT}")
+        if new["category"] not in validate.ALL_CATEGORIES or validate.fit_category(new["type"], new["category"]) != new["category"]:
+            raise ChangeError(f"category {new['category']!r} does not fit a {new['type']}")
+        if new["platform"] is not None and new["platform"] not in validate.PLATFORMS:
+            raise ChangeError(f"platform {new['platform']!r} is not one Munshi knows")
+        try:
+            day = date.fromisoformat(str(new["occurred_on"]))
+        except ValueError:
+            raise ChangeError(f"date {new['occurred_on']!r} is not a date") from None
+        if day > today:
+            raise ChangeError("a date in the future")
+
+
+def apply(conn, user_id: str, changes: list[dict]) -> bool:
+    """Apply a confirmed diff, all or nothing, only if every row is still as it was when proposed."""
+    current = _rows(conn, user_id)
+    if any(current.get(ch["id"]) is None or _entry(current[ch["id"]]) != ch["before"] for ch in changes):
+        return False
+    try:
+        for ch in changes:
+            if ch["after"] is None:
+                conn.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", (ch["id"], user_id))
+            else:
+                fields = ch["after"]
+                conn.execute(f"UPDATE transactions SET {', '.join(f'{c} = ?' for c in EDITABLE)} "
+                             "WHERE id = ? AND user_id = ?", (*[fields[c] for c in EDITABLE], ch["id"], user_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return True
