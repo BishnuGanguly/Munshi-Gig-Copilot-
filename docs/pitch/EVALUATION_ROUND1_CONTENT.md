@@ -4,16 +4,16 @@
 message), what goes on it, and one line to say.
 
 1. Title
-2. Area 1: the rider and the pain
+2. Area 1: our users, and the pain
 3. Area 1: the opportunity
 4. Area 2: how riders manage today
-5. Area 2: why riders switch, and why voice
+5. Area 2: why riders switch, and why voice first
 6. Area 2: why it's hard to copy, and how we grow
 7. Area 3: how it works, on Sarvam AI
 8. Area 3: how the AI touches the rider's data (three fenced paths, on Postgres)
 9. Area 3: knowledge with sources (our RAG pipeline)
 10. Area 3: guardrails
-11. Area 3: the main task, end to end by voice
+11. Area 3: the interface (screenshot)
 12. Area 4: risks and fallbacks
 13. Area 4: what we don't know yet, and close
 
@@ -34,15 +34,26 @@ Live demo · Code
 
 # Problem and market opportunity
 
-## 2. The rider, and what it costs them
+## 2. Our users, and what it costs them
 
-**Headline: A delivery rider earns all day, but never knows what they really kept.**
+**Headline: India's gig riders earn all day, but never know what they really kept.**
 
-**Who:** a two-wheeler delivery rider in a big Indian city.
-- Works for 2–3 apps at once (Swiggy, Zomato, Blinkit, Zepto).
-- On the road 10–11 hours a day, phone mounted, hands on the handlebar.
-- Paid per order, in cash and UPI.
-- Speaks Hindi, Hinglish or their own language more easily than they type English.
+**Our users: riders paid per trip, with their hands busy all day.**
+
+| Kind of rider | Apps | What weighs on their money |
+|---|---|---|
+| **Food delivery** (where we start) | Swiggy, Zomato | Fuel every day, incentives and penalties, lunch and dinner rushes |
+| **Quick commerce** | Blinkit, Zepto | Many short trips from dark stores; charging or fuel |
+| **Bike taxi** | Rapido, Uber Moto | Commission per ride, long waits, peak hours |
+| **Cab** | Uber, Ola | Bigger amounts: CNG, tolls, car EMI |
+
+**What they share:**
+- On the road 10–11 hours a day, phone mounted, hands on the handlebar or wheel.
+- Paid by 2–3 apps at once, in cash and UPI.
+- Speak Hindi, Hinglish or their own language more easily than they type English.
+
+**Where we start:** two-wheeler food and quick-commerce riders in big cities. They are the busiest hands, carry
+the heaviest running costs, and gather in the same places (restaurant clusters, dark stores).
 
 **The pain, every day:**
 1. **Gross is not net.** Fuel, EMI, penalties and recharges take **about half** of what they earn. No app adds
@@ -93,7 +104,7 @@ IDinsight on hours worked.*
 **Our real competitor is the habit of not tracking.** No product we know of brings together all apps, cash and
 costs, by voice, in Indian languages, for gig riders.
 
-## 5. Why riders switch, and why voice
+## 5. Why riders switch, and why voice first
 
 **Headline: Speak once, hear what you really kept.**
 
@@ -107,10 +118,20 @@ costs, by voice, in Indian languages, for gig riders.
   entitled to. Government schemes, with the source named.
 - **Free for riders.**
 
-**Why voice:**
-- Hands are on the handlebar 10 hours a day. Voice is the only input that works on the move.
-- Riders speak their language more easily than they type English.
-- One tap starts the conversation. Munshi listens for "haan" and speaks every reply.
+**Why voice first is required, not a nice extra:**
+- **The money moves while they ride.** Earnings and costs happen on the road: a payout between orders, fuel at a
+  pump. A typed app gets opened at night, if ever, and the day is forgotten by then. Voice captures it in the
+  moment.
+- **Safety.** Hands are on the handlebar and eyes on the road. Typing at a signal is unsafe. Speaking to a mounted
+  phone, and listening to the answer, is not.
+- **Language, not literacy.** Riders speak Hindi, Bengali, Tamil or Hinglish easily, but forms and menus are in
+  English. With voice, the language barrier disappears.
+- **Speed.** One sentence ("1400 Swiggy se, 250 petrol") replaces several form fields. A habit has to take
+  seconds to last.
+- **Answers they can hear.** The reply is spoken ("₹1,150 bache"), so the rider never has to look at a screen
+  while riding.
+- **Hands-free from start to finish:** one tap opens the conversation, Munshi listens for "haan" itself and
+  speaks every reply.
 
 ## 6. Why it's hard to copy, and how we grow
 
@@ -258,22 +279,20 @@ no longer on it.
 | **"haan" and "nahi" heard by our code** | A simple yes or no misread by the AI |
 | **Time limits** | A rider waiting too long: each step has a time budget and falls back in time |
 
-## 11. The main task, end to end by voice
+## 11. The interface
 
-**Headline: One tap. Speak. Hear what you really kept.**
+**Headline: One button. Speak. Hear what you really kept.**
 
-1. 🎤 "aaj Swiggy se 1400 aaye aur petrol 250 ka dala"
-2. 🔊 "Swiggy se ₹1,400, petrol ₹250. Sahi hai?"
-3. 🎤 "haan" (no tap; Munshi was listening)
-4. 🔊 "Save ho gaya. Kharche ke baad ₹1,150 bache. Target ke liye ₹100 aur."
+**[Image: screenshot of the Munshi app on a phone, mid-conversation]**
+- The big mic button (one tap starts the conversation).
+- One logged day: the rider said "aaj Swiggy se 1400 aaye aur petrol 250 ka dala", Munshi read it back, the rider
+  said "haan", and Munshi replied "Kharche ke baad ₹1,150 bache".
+- Every reply is also spoken aloud, so the screen is only a backup.
 
-Also by voice: fix an old entry, compare days and apps, ask which area pays best, ask "accident ho gaya kya
-karun".
+**Caption:** Built for a phone on a handlebar: one large button, big text, replies in the rider's own language and
+script (Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia, English, Hinglish).
 
-**In their language:** Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia,
-plus English and Hinglish. Munshi always replies in the rider's own language and script.
-
-> Show it live.
+> Live link submitted with the deck.
 
 ---
 
