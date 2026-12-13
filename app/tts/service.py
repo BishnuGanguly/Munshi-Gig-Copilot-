@@ -26,7 +26,9 @@ def get_tts() -> TtsProvider:
 
 
 def max_chars() -> int:
-    return int(os.getenv("VOICE_MAX_CHARS", "400"))
+    # Long enough for any reply Munshi writes (KB answers and overviews run to ~700 chars, more in Indic scripts);
+    # the Sarvam provider splits long text into pieces itself, so this only stops runaway text.
+    return int(os.getenv("VOICE_MAX_CHARS", "2500"))
 
 
 VOICE_FORMATS = {"ogg": to_voice_note, "mp3": to_mp3}      # OGG/Opus for WhatsApp-style notes; MP3 plays everywhere

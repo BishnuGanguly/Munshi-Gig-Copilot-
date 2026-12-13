@@ -360,3 +360,27 @@ def test_an_overview_that_leaves_out_areas_is_replaced_by_the_full_one():
     assert Renderer(p).render_conversation(HELP, live_context(), "tum kya kya kar sakte ho")[0] == full
     p = FakeProvider(text=json.dumps({"language": "hi-Latn", "reply": short}))
     assert Renderer(p).render_conversation(HELP, live_context(), "namaste")[0] == short
+
+
+def test_an_overview_in_another_script_is_always_the_full_one():
+    """Finale: "কি করতে পারেন?" got a Bengali answer without location or government schemes."""
+    short = "আমি আপনার আয়ের হিসাব লিখে রাখতে পারি এবং আজকের হিসেব জানাতে পারি।"
+    full = "আমি আয় লিখি, হিসেব দিই, কোন এলাকায় বেশি আয় বলি, আর ই-শ্রমের মতো সরকারি প্রকল্পের কথা বলি।"
+    p = FakeProvider(texts=[json.dumps({"language": "bn-IN", "reply": short}), rendering("bn-IN", full)])
+    reply, _, warnings = Renderer(p).render_conversation(HELP, live_context(), "কি করতে পারেন?")
+    assert reply == full and warnings[0] == "overview_incomplete"
+
+
+@pytest.mark.parametrize("asked", ["কি করতে পারেন?", "নীঙ্ক", "நீங்க என்னென்ன செய்வீங்க?", "మీరు ఏం చేయగలరు?",
+                                   "ನೀವು ಏನೇನು ಮಾಡ್ತೀರಾ?", "तुम्ही काय काय करू शकता?", "તમે શું શું કરી શકો?",
+                                   "ਤੁਸੀਂ ਕੀ ਕਰ ਸਕਦੇ ਹੋ?", "നിങ്ങൾക്ക് എന്തൊക്കെ ചെയ്യാൻ കഴിയും?", "what can you do"])
+def test_what_can_you_do_is_heard_in_every_language(asked):
+    assert bool(brain._OVERVIEW_ASK.search(asked)) == (asked != "নীঙ্ক")
+
+
+def test_an_overview_without_schemes_is_replaced_too():
+    no_schemes = "Main kamai record karta hoon, hisaab, target, aur kaunsa area accha hai bata sakta hoon."
+    full = "Main kamai record karta hoon, hisaab, target, area compare, aur e-Shram jaisi schemes bhi."
+    p = FakeProvider(texts=[json.dumps({"language": "hi-Latn", "reply": no_schemes}), rendering("hi-Latn", full)])
+    reply, _, warnings = Renderer(p).render_conversation(HELP, live_context(), "tum kya kya kar sakte ho")
+    assert reply == full and warnings[0] == "overview_incomplete"

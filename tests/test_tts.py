@@ -105,8 +105,16 @@ def test_speak_passes_the_text_and_language_straight_through():
 
 
 def test_long_reply_stays_text_only():
-    ogg, warnings = speak("x" * 500, "en-IN", tts=Recorder())
+    ogg, warnings = speak("x" * 3000, "en-IN", tts=Recorder())
     assert ogg is None and warnings == ["voice_skipped_long_reply"]
+
+
+def test_a_long_knowledge_answer_is_still_spoken():
+    """A ~700-char Bengali e-Shram answer was left silent on finale day; replies that long must get a voice."""
+    text = "ই-শ্রম কার্ডের জন্য আধার, ব্যাঙ্ক অ্যাকাউন্ট আর মোবাইল নম্বর লাগে। " * 14
+    assert 700 < len(text) < 2500
+    ogg, warnings = speak(text, "bn-IN", tts=Recorder())
+    assert ogg[:4] == b"OggS" and warnings == []
 
 
 def test_empty_reply_is_not_spoken():
