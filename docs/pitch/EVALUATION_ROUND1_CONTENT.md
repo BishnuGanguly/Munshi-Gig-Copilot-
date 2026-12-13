@@ -373,8 +373,8 @@ and a pilot in two cities.
 6. Reply in the wrong script: a Tamil question gets a Tamil answer, or one retry, then a safe reply.
 
 **How the rider's records and answers stay safe**
-1. Changes are rehearsed: tried on a copy, read back ("₹610 → ₹650, sahi hai?"), applied all or nothing.
-2. Free questions only read: the AI's SQL runs on a read-only copy of one rider's data.
+1. Never left hanging: if the AI fails or is slow, a safe fixed reply comes in time; every step has a time budget.
+2. One rider, one book: every query is filtered by rider; the AI's own SQL sees only their rows, read-only.
 3. Odd answers re-asked: a query that looks wrong ("kul kitna kamaya" kept to today) gets one guided retry.
 4. Sources, or silence: only passages that fit; must cite; no new numbers or scheme names.
 5. Emergency first: "call 112 or 108" always leads, even if the AI's answer fails.
