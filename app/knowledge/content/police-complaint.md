@@ -20,6 +20,10 @@ questions:
   - बाइक चोरी हो गई क्या करें
   - मोबाइल छीन लिया शिकायत कैसे करें
   - एफआईआर कैसे दर्ज करें
+  - chain snatching ho gayi, purse chheen liya
+  - wallet chori ho gaya, paise loot liye, kisi ne lut liya
+  - FIR online kaise karein, e-FIR
+  - चेन स्नैचिंग, पर्स चोरी, लूट हो गई
 ---
 ## What to do
 In danger right now, call 112 for the police. You can file an FIR at any police station, whatever area the crime happened in: this is a Zero FIR, and the police send it on to the right station. You can also report it by electronic communication (e-FIR), without first going to the station. You get a free copy of the FIR.

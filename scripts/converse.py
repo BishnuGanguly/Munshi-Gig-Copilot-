@@ -30,6 +30,7 @@ Ground-truth SQL may use km(lat1, lon1, lat2, lon2), area_lat(name) and area_lon
   "reply_script": "Taml"                   most of the reply's letters are in that script (Deva Beng Guru Gujr Orya
                                            Taml Telu Knda Mlym Latn): a Tamil question is not answered in Hindi
   "sources": true                          the reply cites knowledge-base sources
+  "source_ids": ["emergency-numbers"]      the articles cited include one of these; [] = no article may be cited
   "reply_contains": ["Aadhaar", ["e-Shram", "ई-श्रम"]]   words the reply must contain (a list: any one of them)
   "saved": [{"amount": 1100, "days_ago": 2}]   in saved/proposed: the day the money was for (a list: any counts)
 
@@ -189,6 +190,11 @@ def check_turn(result, expect: dict, conn, user: str, seconds: float, before: di
         out.append(("reply_contains", not absent, "all said" if not absent else f"not said: {absent}"))
     if expect.get("sources"):
         out.append(("sources", bool(result.sources), f"{len(result.sources)} cited"))
+    if "source_ids" in expect:
+        cited = [s.get("id") for s in result.sources or []]
+        want = expect["source_ids"]
+        ok = (not cited) if not want else any(c in want for c in cited)
+        out.append(("source_ids", ok, f"cited {cited}"))
     if "max_seconds" in expect:
         ok = seconds <= expect["max_seconds"]
         out.append(("time", ok, f"{seconds:.1f}s" + ("" if ok else f" > {expect['max_seconds']}s")))

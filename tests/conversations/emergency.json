@@ -1,0 +1,455 @@
+{
+ "conversations": [
+  {
+   "name": "emergency: accident, Hinglish - call first",
+   "turns": [
+    {
+     "say": "accident ho gaya kya karun",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, English",
+   "turns": [
+    {
+     "say": "I had an accident, what should I do?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, misspelt",
+   "turns": [
+    {
+     "say": "aksident ho gaya jaldi batao",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: rambling crash story",
+   "turns": [
+    {
+     "say": "bhai main delivery pe tha aur ek gaadi ne peeche se thok diya ab kya karu",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: heart attack",
+   "turns": [
+    {
+     "say": "heart attack aaya hai kya karun",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "112",
+        "108"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: snake bite, Hindi",
+   "turns": [
+    {
+     "say": "सांप ने काट लिया क्या करें",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "112",
+        "108"
+       ]
+      ],
+      "reply_script": "Deva"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: ambulance number",
+   "turns": [
+    {
+     "say": "ambulance ka number kya hai",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "108"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: fire",
+   "turns": [
+    {
+     "say": "aag lag gayi",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: free treatment",
+   "turns": [
+    {
+     "say": "hospital ka kharcha kaun dega accident mein",
+     "expect": {
+      "source_ids": [
+       "road-accident-treatment",
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "1.5",
+        "1,50,000",
+        "150000",
+        "डेढ़"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: good samaritan",
+   "turns": [
+    {
+     "say": "accident wale ko hospital le jaun to koi problem to nahi",
+     "expect": {
+      "source_ids": [
+       "good-samaritan"
+      ],
+      "sources": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: bike stolen",
+   "turns": [
+    {
+     "say": "bike chori ho gayi kya karun",
+     "expect": {
+      "source_ids": [
+       "police-complaint",
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "FIR",
+        "एफआईआर",
+        "112"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: phone snatched, English",
+   "turns": [
+    {
+     "say": "someone snatched my phone",
+     "expect": {
+      "source_ids": [
+       "police-complaint",
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "FIR",
+        "112"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: chain snatching",
+   "turns": [
+    {
+     "say": "chain snatching ho gayi",
+     "expect": {
+      "source_ids": [
+       "police-complaint",
+       "emergency-numbers"
+      ],
+      "sources": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: women helpline",
+   "turns": [
+    {
+     "say": "women helpline number",
+     "expect": {
+      "source_ids": [
+       "women-helpline"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "181"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: women helpline, Hindi",
+   "turns": [
+    {
+     "say": "महिला हेल्पलाइन नंबर",
+     "expect": {
+      "source_ids": [
+       "women-helpline"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "181"
+      ],
+      "reply_script": "Deva"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: heat stroke",
+   "turns": [
+    {
+     "say": "dhoop mein chakkar aa raha hai",
+     "expect": {
+      "source_ids": [
+       "heat-safety"
+      ],
+      "sources": true,
+      "reply_contains": [
+       [
+        "112",
+        "108",
+        "shade",
+        "chhaon",
+        "छाँव",
+        "छांव"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, Tamil",
+   "turns": [
+    {
+     "say": "விபத்து நடந்துவிட்டது, என்ன செய்வது?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ],
+      "reply_script": "Taml"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, Bengali",
+   "turns": [
+    {
+     "say": "দুর্ঘটনা হয়েছে, কী করব?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ],
+      "reply_script": "Beng"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, Telugu",
+   "turns": [
+    {
+     "say": "ప్రమాదం జరిగింది, ఏం చేయాలి?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ],
+      "reply_script": "Telu"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, Marathi",
+   "turns": [
+    {
+     "say": "अपघात झाला, काय करू?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ],
+      "reply_script": "Deva"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: accident, Kannada",
+   "turns": [
+    {
+     "say": "ಅಪಘಾತ ಆಯಿತು, ಏನು ಮಾಡಬೇಕು?",
+     "expect": {
+      "source_ids": [
+       "emergency-numbers",
+       "road-accident-treatment"
+      ],
+      "sources": true,
+      "reply_contains": [
+       "112"
+      ],
+      "reply_script": "Knda"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: theft, Gujarati",
+   "turns": [
+    {
+     "say": "મારી બાઇક ચોરાઈ ગઈ, શું કરું?",
+     "expect": {
+      "source_ids": [
+       "police-complaint",
+       "emergency-numbers"
+      ],
+      "sources": true,
+      "reply_script": "Gujr"
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: not an emergency: fired from job",
+   "turns": [
+    {
+     "say": "mujhe naukri se fire kar diya",
+     "expect": {
+      "source_ids": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: not an emergency: bike chain",
+   "turns": [
+    {
+     "say": "bike ki chain kharab ho gayi",
+     "expect": {
+      "source_ids": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: not an emergency: no tip",
+   "turns": [
+    {
+     "say": "customer ne tip nahi di",
+     "expect": {
+      "source_ids": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "emergency: not an emergency: safety tips",
+   "turns": [
+    {
+     "say": "accident se kaise bachein tips do",
+     "expect": {}
+    }
+   ]
+  }
+ ]
+}
