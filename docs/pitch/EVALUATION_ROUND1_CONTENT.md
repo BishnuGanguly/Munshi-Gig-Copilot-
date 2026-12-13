@@ -368,7 +368,7 @@ and a pilot in two cities.
 1. Invent a number: any amount the rider never said is refused, in actions and replies (said 610, AI wrote 650: blocked).
 2. Do the maths: every rupee comes from our code and the database; the AI only words it.
 3. Save without a yes: every entry, change or deletion is read back and waits for "haan".
-4. Write to the database: it only proposes; its SQL runs on a throwaway copy; our code checks and saves only after "haan".
+4. Write to the database: it never touches the live database; even a change it writes is discarded after the dry run, and our code applies the difference itself, entry by entry.
 5. Fill in the blanks: unclear income or expense, it asks; a correction goes to the entry the rider named.
 6. Reply in the wrong script: a Tamil question gets a Tamil answer, or one retry, then a safe reply.
 

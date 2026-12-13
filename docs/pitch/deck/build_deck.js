@@ -383,7 +383,7 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       ["Invent a number", "Any amount the rider never said is refused, in actions and in replies.", "Rider said 610, the AI wrote 650: blocked"],
       ["Do the maths", "Every rupee comes from our code and the database. The AI only words it.", "“₹1,150 bache” is computed, not generated"],
       ["Save without a yes", "Every entry, change or deletion is read back and waits for “haan”.", "“Swiggy ₹1,400, petrol ₹250. Sahi hai?”"],
-      ["Write to the database", "It only proposes. Our code checks, and saves only after “haan”.", "Its SQL only touches a throwaway copy"],
+      ["Write to the database", "It never touches the live database. Our code makes every write itself.", "Its UPDATE is discarded; our code applies it"],
       ["Fill in the blanks", "Unclear? It asks. A correction goes to the entry the rider named.", "“1400 aaye ya gaye?”"],
       ["Reply in the wrong script", "A Tamil question gets a Tamil answer, or one retry, then a safe reply.", "Tamil in Roman letters: rejected"],
     ]);
