@@ -189,6 +189,11 @@ def _change_run(ctx: Context, args: dict) -> Outcome:
         return Outcome("I could not work out that change. Please say which entry and what it should be, like "
                        "'yesterday's Zomato 610 should be 650'.",
                        intent="change", warnings=[f"change_refused: {exc}"])
+    return propose_change(ctx, changes)
+
+
+def propose_change(ctx: Context, changes: list[dict]) -> Outcome:
+    """Keep a checked change as pending and read it back; applied only after a yes."""
     tools.set_pending(ctx.conn, ctx.user_id, {"action": "change_data", "changes": changes}, ctx.now)
     lines = [_change_line(ch, ctx.today) for ch in changes[:MAX_READBACK]]
     more = f" and {len(changes) - MAX_READBACK} more" if len(changes) > MAX_READBACK else ""

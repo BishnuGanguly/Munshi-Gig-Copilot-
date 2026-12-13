@@ -587,6 +587,29 @@ _SCHEME_WORDS = re.compile(r"(?i)scheme|yojana|e-?shram|sarkari|government|य�
 _HI_OR_EN = re.compile(r"[^\x00-\x7F\u0900-\u097F₹’‘“”—–…]")
 
 
+def _change_failed(outcome: Outcome) -> bool:
+    return any(w.startswith(("change_refused", "change_matched_nothing")) for w in outcome.warnings)
+
+
+def _change_from_words(ctx: Context, text: str, failed: Outcome) -> Outcome:
+    """The model's change statement failed: find the one entry from the rider's own words instead."""
+    from . import data_change
+    from .actions import propose_change
+    try:
+        changes = data_change.from_words(ctx, text)
+        if changes:
+            data_change.check(changes, ctx.today)
+    except data_change.ChangeError as exc:
+        log.warning("change from words refused: %s", exc)
+        return failed
+    if not changes:
+        return failed
+    log.warning("change statement failed (%s); found the entry from the rider's words", failed.warnings)
+    outcome = propose_change(ctx, changes)
+    outcome.warnings.append("change_from_words")
+    return outcome
+
+
 def _all_time(text: str) -> bool:
     said = _ALL_TIME.search(text) or (_SO_FAR.search(text) and _TOTAL.search(text))
     return bool(said) and not _A_PERIOD.search(_SO_FAR.sub(" ", _ALL_TIME.sub(" ", text)))
@@ -658,6 +681,8 @@ class Understander:
             broken = [w for w in outcome.warnings if w.startswith("change_refused") and "Error:" in w]
             if name == "change_data" and broken:
                 outcome = self._repair_change(ctx, text, context, already_said, args, broken[0], outcome)
+            if name == "change_data" and _change_failed(outcome):
+                outcome = _change_from_words(ctx, text, outcome)
             failed = [w for w in outcome.warnings if w.startswith("query_failed")]
             if name == "ask_data" and failed:
                 return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)

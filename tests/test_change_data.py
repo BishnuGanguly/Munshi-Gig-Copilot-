@@ -176,3 +176,38 @@ def test_a_change_that_does_not_run_is_asked_again_with_its_error(conn):
                      understander=Understander(REGISTRY, provider), renderer=None)
     assert r.outcome.intent == "change" and "-> income ₹650 from Zomato" in r.reply_user
     assert "no such column: nope" in [q for q in provider.requests if q["kind"] == "choose"][1]["user"]
+
+
+# ---------------------------------------------------------------- when the model's statement fails
+BROKEN = "UPDATE transactions SET amount = 650 WHERE nope = 1"
+
+
+@pytest.mark.parametrize("text", ["Yesterday Zomato entry of 700 should be 650",
+                                  "कल का ज़ोमैटो 700 से 650 होना चाहिए।",
+                                  "kal Zomato wali 700 ki entry 650 karo"])
+def test_a_failed_statement_falls_back_to_the_riders_words(conn, text):
+    """Finale: "Yesterday Zomato entry of 610 should be 650" was refused on the Space, in English and Hindi."""
+    provider = FakeProvider([[("change_data", {"request": "x", "sql": BROKEN})]] * 2)
+    r = brain.handle(conn, "u", text, now=NOW, understander=Understander(REGISTRY, provider), renderer=None)
+    assert r.outcome.intent == "change" and "change_from_words" in r.warnings
+    assert "income ₹700 from Zomato (yesterday) -> income ₹650 from Zomato (yesterday)" in r.reply_user
+    brain.handle(conn, "u", "haan", now=NOW, renderer=None)
+    assert sorted(a for t, a, c, p, d in book(conn) if p == "Zomato") == [650.0, 900.0]
+
+
+def test_a_statement_that_matches_nothing_falls_back_too(conn):
+    sql = "UPDATE transactions SET amount = 650 WHERE platform = 'zomato' AND amount = 900"
+    r = say(conn, "Yesterday Zomato 900 should be 650", sql)
+    assert "-> income ₹650 from Zomato (yesterday)" in r.reply_user
+
+
+@pytest.mark.parametrize("text", ["Zomato should be 650",                 # two Zomato entries: which one?
+                                  "make it 650",                          # nothing says which entry
+                                  "yesterday Zomato 123 should be 650"])  # no entry of 123 -> 2 unknown amounts
+def test_words_that_do_not_single_out_one_entry_change_nothing(conn, text):
+    assert data_change.from_words(ctx(conn), text) == []
+
+
+def test_one_app_entry_on_the_day_needs_only_the_new_amount(conn):
+    changes = data_change.from_words(ctx(conn), "today Swiggy was really 1500")
+    assert [(c["before"]["amount"], c["after"]["amount"]) for c in changes] == [(1400.0, 1500.0)]

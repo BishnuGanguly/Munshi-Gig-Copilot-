@@ -159,3 +159,51 @@ def apply(conn, user_id: str, changes: list[dict]) -> bool:
         conn.rollback()
         raise
     return True
+
+
+# ------------------------------------------------------------------ from the rider's own words
+# Finale day: "Yesterday Zomato entry of 610 should be 650" was refused on the Space in English and Hindi, while the
+# same words passed in the live eval. A change of ONE amount is common enough that it must not depend on the SQL
+# the model wrote: when that statement fails, the entry is found from the rider's own words (app, day, the old
+# amount) and only its amount changes. It is still read back and applied only after a yes.
+_YESTERDAY = re.compile(r"(?i)\b(yesterday|kal|kall|kaal)\b|कल|काल|গতকাল|কাল|நேற்று|నిన్న|ನಿನ್ನೆ|ഇന്നലെ|ગઈકાલે|ਕੱਲ੍ਹ|ଗତକାଲି")
+_DAY_BEFORE = re.compile(r"(?i)\b(day before yesterday|parso|parson)\b|परसों|परवा")
+_TODAY = re.compile(r"(?i)\b(today|aaj|aj)\b|आज|আজ|இன்று|ఈరోజు|ಇಂದು|ഇന്ന്|આજે|ਅੱਜ|ଆଜି")
+_AMOUNT = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?![\d.])")
+
+
+def from_words(ctx: Context, text: str) -> list[dict]:
+    """One entry's new amount, from what the rider said. [] when the words do not single out one entry."""
+    from datetime import timedelta
+
+    from app.text.normalize import canonical_platforms
+    words = canonical_platforms(text or "")
+    amounts = [float(a) for a in _AMOUNT.findall(words.replace(",", "")) if 0 < float(a) <= validate.MAX_AMOUNT]
+    if not amounts:
+        return []
+    rows = list(_rows(ctx.conn, ctx.user_id).values())
+    named = [p for p in validate.PLATFORMS if re.search(rf"(?i)\b{re.escape(p)}\b", words)]
+    if named:
+        rows = [r for r in rows if r["platform"] in named]
+    day = (ctx.today - timedelta(days=2) if _DAY_BEFORE.search(words) else
+           ctx.today - timedelta(days=1) if _YESTERDAY.search(words) else
+           ctx.today if _TODAY.search(words) else None)
+    if day is not None:
+        rows = [r for r in rows if r["occurred_on"] == day.isoformat()]
+    if not rows:
+        return []
+    old = [a for a in amounts if any(r["amount"] == a for r in rows)]
+    new = [a for a in amounts if a not in old]
+    if old and new:                                  # "610 should be 650": the entry of 610 becomes 650
+        rows = [r for r in rows if r["amount"] == old[0]]
+    elif not new or len(amounts) > 1:                # only amounts that are already saved, or two unknowns
+        return []
+    if not (named or day is not None or old):        # nothing says which entry
+        return []
+    if len(rows) > 1:
+        incomes = [r for r in rows if r["type"] == "income"] if named else rows
+        rows = incomes if len(incomes) == 1 else rows
+    if len(rows) != 1:
+        return []
+    row = rows[0]
+    return [{"id": row["id"], "before": _entry(row), "after": {**_entry(row), "amount": new[-1]}}]
