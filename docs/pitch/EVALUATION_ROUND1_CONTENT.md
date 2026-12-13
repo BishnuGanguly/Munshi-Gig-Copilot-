@@ -112,8 +112,10 @@ costs, by voice, in Indian languages, for gig riders.
 - **One sentence, done.** "aaj Swiggy se 1400 aaye aur petrol 250 ka dala" saves both.
 - **The answer they never had,** after every entry: "₹1,150 bache. Target ke liye ₹100 aur."
 - **Ask anything about their own money:** "kaunsa din sabse accha tha?", "is hafte petrol pe kitna gaya?"
-- **Where to work:** which area and shift pays them best, and how far a place is. They can skip the far trip
-  that ends in an empty ride home.
+- **Where to work, from their GPS:** "Whitefield kitna door hai, jaana worth hai?" Munshi knows where the rider
+  is from the phone's GPS, gives the real road distance and time, and says what *they* earned a day in that area
+  over the last 30 days against their usual day. They can skip the far trip that ends in an empty ride home.
+  "Main kahan hoon?" names the spot they are at. No maps app can say this, because only Munshi has their book.
 - **Help when it matters:** "accident ho gaya" → "call 112 or 108 first", then the free treatment they're
   entitled to. Government schemes, with the source named.
 - **Free for riders.**
@@ -171,6 +173,20 @@ for the platforms. Munshi is on their side, not against them.
 - **Sarvam-105b:** the language model. It chooses what the rider wants through tool calling, and words each reply
   in the rider's language.
 - **Bulbul v4:** text to speech, in a natural Indian voice. It falls back to Bulbul v3 automatically.
+
+**Our maps provider: Geoapify** (OpenStreetMap data), for place search, road distance and time, and naming
+where the rider is.
+
+**GPS-aware, built in:**
+- **Where the rider is:** the phone's GPS (opt-in "Share location"), rounded to about 110 m.
+- **Areas and shifts, offline:** our code turns each point into a city, a named locality ("Koramangala") and a
+  shift, with no map service called. So every entry knows *where and when* it was earned, without the rider
+  saying it.
+- **"How far is X":** a spoken place name ("madapur", misheard) is matched to our list of localities first,
+  then searched near the rider with Geoapify. Our code calculates the road distance and time, or a straight-line
+  distance if the route fails.
+- **"Is it worth going":** our code compares the rider's own earnings in that area with their usual day.
+- **State-aware help:** the city tells the knowledge base which state's laws apply (slide 9).
 
 ```
 New rider    →  signs up by voice: name, city, apps. No form.
@@ -277,6 +293,7 @@ no longer on it.
 | **Answers checked against the question** | "Total so far" answered with today only; a "what can you do" answer that leaves features out |
 | **Self-repair, then a safe fallback** | A failed query or change gets one guided retry; a slow or failing AI call gets a fixed safe reply, never a crash |
 | **"haan" and "nahi" heard by our code** | A simple yes or no misread by the AI |
+| **Location only when needed** | Position sent to the maps provider only for a place question, rounded to ~110 m; a stale fix (over 30 min) is not used as "where you are"; a far-away match (over 50 km) is refused |
 | **Time limits** | A rider waiting too long: each step has a time budget and falls back in time |
 
 ## 11. The interface
@@ -309,6 +326,7 @@ script (Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Pu
 | **A wrong change to the rider's records** | Tried on a copy, checked, read back, applied only after "haan" |
 | **A wrong answer in an emergency** | "Call 112 or 108" always comes first, from a checked source, in the rider's language |
 | **API cost** | Fewer AI calls (yes/no handled on the phone), shorter and cached replies, cheaper local speech models where quality allows |
+| **Maps service down or wrong place found** | Straight-line distance instead of road distance; when unsure, Munshi says which place it found; areas and shifts work offline |
 | **Depending on one AI provider** | Any provider can be swapped in; a safe fixed reply if a call fails |
 | **Consent and privacy** | Location is opt-in; each rider's records are private; no access to their gig accounts; no data sold; deletion on request |
 | **Scheme rules change** | Every article has an expiry date, and its source is re-checked automatically |
