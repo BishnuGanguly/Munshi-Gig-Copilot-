@@ -227,7 +227,7 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       T(s, d, { x, y: 3.65, w: cw - 0.5, h: 1.2, fontSize: 18, color: C.text1 });
       T(s, q, { x, y: 5.15, w: cw - 0.5, h: 0.5, fontSize: 17, italic: true, color: C.accent1, fontFace: THEME.headFontFace });
     });
-    T(s, "Free for riders. Spoken back in their own language.", { x: M, y: 6.0, w: CW, h: 0.45, fontSize: 18, color: C.accent5 });
+    T(s, "Free for riders. Sign up by voice, no forms. Every reply spoken in their language.", { x: M, y: 6.0, w: CW, h: 0.45, fontSize: 18, color: C.accent5 });
   }
 
   // ------------------------------------------------------------ 8. Edge
@@ -246,22 +246,27 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   pres.addSection({ title: D });
   {
     const s = slide("How it works: three Sarvam AI models, our code in between", "The AI understands. Our code decides what is true", D,
-      "Sarvam AI speech to text, in 10 Indian languages and English. Our code cleans up numbers ('5 sau', '2 lakh', '3k') and hears 'haan' / 'nahi' itself. Sarvam AI's language model picks one of 12 actions by tool calling and fills it in: log money; correct, delete or change entries; summaries; best app, day, area or shift; a tip; targets and progress; how far a place is; ask anything; help. Our code validates the action, computes every rupee and reads it back. Guardrails check the reply. Sarvam AI words it in the rider's language and script, and Sarvam AI's voice speaks it. New riders sign up by voice: name, city, apps, no form. Maps: Geoapify.");
+      "Sarvam AI speech to text, in 10 Indian languages and English. Our code cleans up numbers ('5 sau', '2 lakh', '3k') and hears 'haan' / 'nahi' itself. Sarvam AI's language model picks one of 12 actions by tool calling and fills it in: log money; correct, delete or change entries; summaries; best app, day, area or shift; a tip; targets and progress; how far a place is; ask anything; help. Our code validates the action, computes every rupee and reads it back. Guardrails check the reply. Sarvam AI words it in the rider's language and script, and Sarvam AI's voice speaks it. New riders sign up by voice: four spoken questions (name, city, apps, and whether to start with a sample book built for their city and apps), each read by our code, not the AI: a city is matched against the cities Munshi knows, apps against known spellings, and an answer that can't be read is asked again with a hint, never guessed. Nothing is stored until the last answer. Maps: Geoapify.");
     const steps = [["Hear", "Sarvam speech-to-text model"], ["Understand", "Sarvam language model picks 1 of 12 actions"], ["Compute", "our code and PostgreSQL, every rupee"], ["Check", "our guardrails"], ["Speak", "Sarvam language model words it; Sarvam voice model speaks it"]];
     const sw = CW / 5;
     steps.forEach(([h, d], i) => {
       const x = M + i * sw, code = i === 2 || i === 3;
-      s.addShape(pres.shapes.OVAL, { x, y: 2.75, w: 0.62, h: 0.62, fill: { color: code ? C.accent2 : C.accent1 }, line: { type: "none" } });
-      T(s, String(i + 1), { x, y: 2.75, w: 0.62, h: 0.62, fontSize: 20, color: C.background1, align: "center", valign: "middle" });
-      if (i < 4) s.addShape(pres.shapes.LINE, { x: x + 0.75, y: 3.06, w: sw - 0.9, h: 0, line: { color: C.accent6, width: 1.5 } });
-      T(s, h, { x, y: 3.65, w: sw - 0.2, h: 0.5, fontSize: 24, color: C.text2, bold: true });
-      T(s, d, { x, y: 4.15, w: sw - 0.3, h: 0.8, fontSize: 16, color: C.accent5 });
+      s.addShape(pres.shapes.OVAL, { x, y: 2.25, w: 0.62, h: 0.62, fill: { color: code ? C.accent2 : C.accent1 }, line: { type: "none" } });
+      T(s, String(i + 1), { x, y: 2.25, w: 0.62, h: 0.62, fontSize: 20, color: C.background1, align: "center", valign: "middle" });
+      if (i < 4) s.addShape(pres.shapes.LINE, { x: x + 0.75, y: 2.56, w: sw - 0.9, h: 0, line: { color: C.accent6, width: 1.5 } });
+      T(s, h, { x, y: 3.15, w: sw - 0.2, h: 0.5, fontSize: 24, color: C.text2, bold: true });
+      T(s, d, { x, y: 3.65, w: sw - 0.3, h: 0.8, fontSize: 16, color: C.accent5 });
     });
     T(s, [
       { text: "●  ", options: { color: C.accent1 } }, { text: "Sarvam AI      " },
       { text: "●  ", options: { color: C.accent2 } }, { text: "Our code      " },
-      { text: "Maps: Geoapify      New riders sign up by voice", options: { color: C.accent5 } },
-    ], { x: M, y: 5.6, w: CW, h: 0.4, fontSize: 16 });
+      { text: "Maps: Geoapify", options: { color: C.accent5 } },
+    ], { x: M, y: 5.0, w: CW, h: 0.4, fontSize: 16 });
+    panel(s, M, 5.6, CW, 0.95);
+    T(s, [
+      { text: "New rider? Sign-up is voice too. ", options: { bold: true, color: C.accent1 } },
+      { text: "Name, city and apps: four spoken questions, no form. Our code reads each answer and asks again rather than guess." },
+    ], { x: M + 0.3, y: 5.6, w: CW - 0.6, h: 0.95, fontSize: 17, valign: "middle", color: C.text2 });
   }
 
   // ------------------------------------------------------------ DB
