@@ -28,7 +28,7 @@ from .store import KnowledgeStore
 
 RRF_K = 60
 CANDIDATES = 20
-MAX_PER_DOC = 2
+MAX_PER_DOC = 3
 # In an emergency the first thing said must be who to call. When the call-first article passes the gate (the
 # question is about an accident, a fire, an injury, police...), it goes first, ahead of articles that match more
 # words but say what comes after (free treatment, insurance). It passes the gate only when it is relevant.

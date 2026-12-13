@@ -591,3 +591,77 @@ def test_a_source_number_in_the_answer_is_not_spoken_or_taken_for_a_fact(hits):
 
 def test_a_scheme_detail_not_found_is_never_called_not_my_job():
     assert "never say it is not your job" in brain.SYSTEM_CONVERSE
+
+
+# ---------------------------------------------------------------- emergency answers (finale day)
+@pytest.fixture(scope="module")
+def real_store():
+    from app.knowledge.ingest import CONTENT_DIR
+    s = KnowledgeStore(":memory:")
+    ingest(s, CONTENT_DIR)
+    return s
+
+
+def test_an_emergency_question_puts_who_to_call_first(real_store):
+    for q in ("accident ho gaya kya karun", "accident happened what to do", "met with an accident",
+              "aksident ho gaya", "heart attack aaya hai", "aag lag gayi"):
+        assert Retriever(real_store).search(q, today=TODAY).hits[0].doc_id == "emergency-numbers", q
+
+
+def test_an_answer_naming_a_scheme_it_was_not_given_is_asked_again(real_store):
+    """Live eval: an accident-treatment answer said "e-Shram portal ke hisaab se" (the prompt's own example)."""
+    hits = Retriever(real_store).search("hospital ka kharcha kaun dega accident mein", today=TODAY).hits
+    assert {h.doc_id for h in hits} >= {"road-accident-treatment"}
+    wrong = good_answer("e-Shram portal ke hisaab se 7 din ka cashless ilaaj milta hai.")
+    assert "named a scheme" in generation.check(wrong, "hospital ka kharcha", hits).problem
+    right = good_answer("PM-RAHAT ke hisaab se 1.5 lakh tak 7 din ka cashless ilaaj milta hai.")
+    provider = FakeProvider(texts=[wrong, right])
+    a = generation.Answerer(provider).answer("hospital ka kharcha kaun dega accident mein", hits)
+    assert a.ok and a.answer.startswith("PM-RAHAT") and len(provider.requests) == 2
+
+
+def test_a_rejected_emergency_answer_says_the_call_first_passage(real_store):
+    """Live: answers that said the source's checked date were refused, and "ambulance ka number" got "I don't know"."""
+    dated = good_answer("Home Affairs (checked 2026-12-12) ke hisaab se 112 dial karein.")
+    assert generation.check(dated, "aag lag gayi", Retriever(real_store).search("aag lag gayi", today=TODAY).hits).ok
+    refused = json.dumps({"answerable": False, "answer": ""})
+    service = KnowledgeService(real_store, FakeProvider(texts=[refused, refused]))
+    a = service.answer("aag lag gayi", today=TODAY)
+    assert a.answered and "112" in a.reply and a.sources[0]["id"] == "emergency-numbers"
+    assert "call-first passage" in a.warnings[0]
+    # anything else that is refused still gets Munshi's usual reply
+    service = KnowledgeService(real_store, FakeProvider(texts=[refused, refused]))
+    assert not service.answer("PMSBY ka premium", today=TODAY).answered
+
+
+def test_an_emergency_read_as_a_tip_request_is_still_answered(monkeypatch, real_store):
+    """Live: "accident ho gaya kya karun" was once taken as a request for a tip, and got a reply about entries."""
+    svc = KnowledgeService(real_store, FakeProvider(text=good_answer("Turant 112 dial karein.")))
+    monkeypatch.setattr(knowledge, "get_service", lambda: svc)
+    conn = db.connect(":memory:")
+    tip = Understander(REGISTRY, FakeProvider(turns=[[("suggest", {})]]))
+    r = brain.handle(conn, "u", "accident ho gaya kya karun", NOW, understander=tip, renderer=None)
+    assert "112" in r.reply_user and r.sources and r.sources[0]["id"] == "emergency-numbers"
+    # a money question that only sounds like it ("kal 108 kamaye") never goes there
+    asked = []
+    monkeypatch.setattr(svc, "answer", lambda *a, **k: asked.append(a))
+    brain.handle(conn, "u", "kal kitna kamaya", NOW, understander=Understander(
+        REGISTRY, FakeProvider(turns=[[("query_summary", {"kind": "summary"})]])), renderer=None)
+    assert asked == []
+
+
+def test_numbered_steps_are_not_numbers_the_sources_must_contain(real_store):
+    hits = Retriever(real_store).search("aag lag gayi", today=TODAY).hits
+    steps = good_answer("1. Turant 112 dial karein. 2. Ambulance ke liye 108. 3) Surakshit jagah jaayein.")
+    assert generation.check(steps, "aag lag gayi", hits).ok
+    assert "numbers not in the sources: 5" in generation.check(good_answer("5. Turant 112 aur 5 dial karein."),
+                                                               "aag lag gayi", hits).problem
+
+
+@pytest.mark.parametrize("q", ["accident insurance sasta kaun sa hai?", "sasta bima kaun sa hai",
+                               "cheap accident insurance for riders"])
+def test_the_accident_insurance_passage_is_given_for_cheap_cover(real_store, q):
+    """Live: after the accident articles, "accident insurance sasta kaun sa hai" got "How to join" and "Life cover"
+    but not PMSBY itself (two passages per article), and the model said the sources did not answer it."""
+    hits = Retriever(real_store).search(q, today=TODAY).hits
+    assert "Accident cover: PMSBY" in [h.heading for h in hits]
