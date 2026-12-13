@@ -1,0 +1,49 @@
+{
+ "conversations": [
+  {
+   "name": "change: Hindi, finale day (zomato 610 -> 650)",
+   "turns": [
+    {
+     "say": "कल Swiggy से 1390 कमाए",
+     "expect": {
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "हाँ",
+     "expect": {
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "कल Zomato से 610 कमाए",
+     "expect": {
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "हाँ",
+     "expect": {
+      "saved_count": 2
+     }
+    },
+    {
+     "say": "कल मैंने कितना कमाया था कौन सा प्लेटफॉर्म से?",
+     "expect": {}
+    },
+    {
+     "say": "कल असल में मैंने ज़ोमैटो से ₹650 कमाया था।",
+     "expect": {
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "कल का ज़ोमैटो 610 से 650 होना चाहिए।",
+     "expect": {
+      "awaiting": "confirm"
+     }
+    }
+   ]
+  }
+ ]
+}
