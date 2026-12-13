@@ -571,9 +571,20 @@ def _only_today(args, text: str, today: str = "") -> bool:
     return not _A_PERIOD.search(text) and not _TODAY_WORDS.search(text)
 
 
-_OVERVIEW_ASK = re.compile(r"(?i)\b(kya kya|kya-kya|what (all )?can you do|what do you do|kya kar sakte|"
-                           r"kya karte ho|features?)\b|क्या क्या|क्या कर सकते")
+_OVERVIEW_ASK = re.compile(
+    r"(?i)\b(kya kya|kya-kya|what (all )?can you do|what do you do|kya kar sakte|kya karte ho|features?)\b"
+    r"|क्या क्या|क्या कर सकते|काय काय|काय करू शकत"             # Hindi, Marathi
+    r"|কি কি|কী কী|কি করতে পার|কী করতে পার"                    # Bengali (finale: "কি করতে পারেন?")
+    r"|என்னென்ன|என்ன செய்ய முடியும்|என்ன பண்ண முடியும்"        # Tamil
+    r"|ఏమేమి|ఏం చేయగల|ఏమి చేయగల|ఏం చేస్తావ"                   # Telugu
+    r"|ಏನೇನು|ಏನು ಮಾಡ(ಲು|ಬಹುದು)|ಏನ್ ಮಾಡ"                       # Kannada
+    r"|എന്തൊക്കെ|എന്ത് ചെയ്യാൻ"                                 # Malayalam
+    r"|શું શું|શું કરી શક"                                       # Gujarati
+    r"|ਕੀ ਕੀ|ਕੀ ਕਰ ਸਕਦ"                                         # Punjabi
+    r"|କଣ କଣ|କ'ଣ କରିପାର|କଣ କରିପାର")                             # Odia
 _AREA_WORDS = re.compile(r"(?i)area|ilaa?k|jagah|location|lokeshan|shift|इलाक|जगह|लोकेशन|एरिया|शिफ्ट")
+_SCHEME_WORDS = re.compile(r"(?i)scheme|yojana|e-?shram|sarkari|government|योजना|ई-श्रम|सरकार")
+_HI_OR_EN = re.compile(r"[^\x00-\x7F\u0900-\u097F₹’‘“”—–…]")
 
 
 def _all_time(text: str) -> bool:
@@ -912,11 +923,13 @@ class Renderer:
         JSON (as sarvam-105b sometimes does when asked to speak naturally) is understood, not refused."""
         out, language, warnings = self.render_insight(english, facts, rider_message, SYSTEM_CONVERSE,
                                                       max_chars=MAX_CONVERSE_CHARS, plain_ok=True)
-        if _OVERVIEW_ASK.search(rider_message) and not warnings and not _AREA_WORDS.search(out) \
-                and not re.search(r"[^\x00-\x7F\u0900-\u097F₹’‘“”—–…]", out):
+        checkable = not _HI_OR_EN.search(out)
+        if _OVERVIEW_ASK.search(rider_message) and not warnings and \
+                (not checkable or not (_AREA_WORDS.search(out) and _SCHEME_WORDS.search(out))):
             # Live eval: asked what it can do, the model left out areas and shifts in about one answer in
-            # three. The fixed overview (`english`, every group) is reworded instead.
-            log.warning("overview left out areas: %r", out[:200])
+            # three; on finale day a Bengali one left out location and schemes. Where the reply can't be checked
+            # (other scripts) or misses a group, the fixed overview (`english`, every group) is reworded instead.
+            log.warning("overview left out a group or can't be checked: %r", out[:200])
             out, language, more = self.render(english, rider_message)
             warnings = ["overview_incomplete"] + more
         return out, language, warnings
