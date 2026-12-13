@@ -403,47 +403,38 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
     ], "red");
   }
 
-  // ------------------------------------------------------------ 15. Risks
+  // ------------------------------------------------------------ Last slide: risks and challenges
   pres.addSection({ title: R });
   {
-    const s = slide("Risks and challenges", "We built the fallbacks first", R,
-      "Speech mistakes: every entry read back and saved only after 'haan'; any entry fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. A wrong change: tried on a copy, read back, applied after 'haan'. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. API cost: fewer AI calls, cached replies, cheaper speech models where quality allows. AI service down or slow: every step has a time budget and a safe fixed reply, so the rider is never left waiting; speech-to-text has a backup provider and the voice falls back to an older Sarvam voice model; the text reply always shows. One AI provider: providers can be swapped. Privacy: location opt-in, records private, no data sold, deletion on request. Scheme rules change: articles expire, sources re-checked. Habit: a useful answer on every entry, plus targets and streaks.");
+    const s = slide("Risks and challenges", "What we handle, and what is still open", R,
+      "Handled. Speech on real roads: the input is processed before the AI sees it (spoken amounts to digits, misheard app names corrected, noise and silence checked), and every entry is read back and saved only after 'haan'; any entry is fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. AI service down or slow: every step has a time budget and a safe fixed reply, so the rider is never left waiting; speech-to-text has a backup provider and the voice falls back to an older Sarvam voice model; the text reply always shows. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. Data privacy: every query is filtered by rider, so no rider can see another's records; location is opt-in, rounded and deleted after 120 days; no data sold. Still open. Habit adoption: whether riders log every day is unknown until a pilot; we give a useful answer on every entry, plus targets and streaks. API cost: fewer AI calls and cached replies today; we are exploring a local text-to-speech model, the largest per-message cost. Who pays: partners (fleets, EV, insurers) or platforms. Next: an Android hands-free app and a pilot in two cities.");
     const rows = [
-      ["Speech mistakes", "Read back, saved only after “haan”"],
+      ["Speech on real roads", "Input cleaned; read back before saving"],
       ["AI gets a number wrong", "Our code computes; unsaid numbers blocked"],
-      ["AI service down or slow", "Safe fixed reply in time; backup voice model"],
+      ["AI service down or slow", "Safe fixed reply in time; backup voice"],
       ["Wrong answer in an emergency", "“Call 112 / 108” always first"],
       ["Maps service down", "Straight-line distance instead"],
-      ["Privacy", "Location opt-in; no data sold"],
-      ["Riders don't form the habit", "A useful answer on every entry"],
+      ["Data privacy", "No rider sees another's data"],
     ];
+    T(s, "HANDLED", { x: M, y: 2.0, w: 3, h: 0.35, fontSize: 13, bold: true, color: C.accent1, charSpacing: 2 });
     rows.forEach(([a, b], i) => {
-      const y = 2.25 + i * 0.68;
-      T(s, a, { x: M, y, w: 5.0, h: 0.5, fontSize: 20, color: C.text2 });
-      T(s, b, { x: M + 5.2, y, w: CW - 5.2, h: 0.5, fontSize: 20, color: C.accent5 });
+      const y = 2.5 + i * 0.62;
+      T(s, a, { x: M, y, w: 3.4, h: 0.5, fontSize: 16, color: C.text2 });
+      T(s, b, { x: M + 3.5, y, w: 4.75, h: 0.5, fontSize: 16, color: C.accent5 });
     });
-  }
-
-  // ------------------------------------------------------------ 16. Close
-  {
-    const s = pres.addSlide({ masterName: "DARK", sectionTitle: R });
-    T(s, "What the pilot must answer", { x: M, y: 0.9, w: CW, h: 0.8, fontSize: 34, color: C.background1, fontFace: THEME.headFontFace });
-    T(s, [
-      { text: "Speech accuracy on real roads", options: { breakLine: true } },
-      { text: "Whether the daily habit sticks", options: { breakLine: true } },
-      { text: "Cost per rider at scale", options: { breakLine: true } },
-      { text: "Who pays: partners or platforms", options: {} },
-    ], { x: M, y: 2.0, w: 6, h: 2.4, fontSize: 21, color: C.accent6, paraSpaceAfter: 8 });
-    T(s, [
-      { text: "Next", options: { color: C.accent2, breakLine: true } },
-      { text: "Android hands-free app", options: { breakLine: true } },
-      { text: "Rider groups, fleet and EV partners", options: { breakLine: true } },
-      { text: "A pilot in two cities" },
-    ], { x: 7.4, y: 2.0, w: W - M - 7.4, h: 2.4, fontSize: 21, color: C.background1, paraSpaceAfter: 8 });
-    T(s, "Munshi helps riders know their real income, earn more from every hour, and get help when it matters. By voice, in their language.",
-      { x: M, y: 5.0, w: CW, h: 1.0, fontSize: 26, color: C.background1, fontFace: THEME.headFontFace });
-    T(s, LIVE + "   ·   " + CODE, { x: M, y: 6.75, w: CW, h: 0.3, fontSize: 12, color: C.accent6 });
-    s.addNotes("Also unknown: whether riders will trust an app with their real income. Close: Munshi helps riders know their real income, earn more from every hour, and get help when it matters, by voice, in their language. Nothing is saved without 'haan', and the AI never says a number that isn't theirs.");
+    const px = 9.35, pw = W - M - px;
+    panel(s, px, 2.0, pw, 4.45, "FBEFE8");
+    T(s, "STILL OPEN", { x: px + 0.3, y: 2.2, w: 3, h: 0.35, fontSize: 13, bold: true, color: C.accent4, charSpacing: 2 });
+    const open = [
+      ["Habit adoption", "Will riders log every day? Unknown until a pilot."],
+      ["API cost", "Exploring a local text-to-speech model."],
+      ["Who pays", "Partners or platforms."],
+    ];
+    open.forEach(([h, d], i) => {
+      const y = 2.75 + i * 1.2;
+      T(s, h, { x: px + 0.3, y, w: pw - 0.6, h: 0.45, fontSize: 19, bold: true, color: C.text2 });
+      T(s, d, { x: px + 0.3, y: y + 0.45, w: pw - 0.6, h: 0.65, fontSize: 15, color: C.text1, valign: "top" });
+    });
   }
 
   await pres.writeFile({ fileName: OUT });

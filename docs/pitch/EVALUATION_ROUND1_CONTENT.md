@@ -384,3 +384,14 @@ and a pilot in two cities.
 
 Left out on purpose (low value for a judge): demo rate limits, SQL time and row limits, maps-only-when-asked,
 rider identity, yes/no read by code.
+
+## Last slide (v5): risks and challenges only
+
+The closing slide (pilot questions, Next, closing line) is gone; the deck ends on risks. 18 slides.
+
+**Handled:** speech on real roads (input cleaned: spoken amounts to digits, misheard app names fixed; read back
+before saving) · AI gets a number wrong · AI service down or slow (safe fixed reply in time; backup voice) ·
+wrong answer in an emergency · maps service down · data privacy (no rider sees another's data).
+
+**Still open:** habit adoption (unknown until a pilot) · API cost (exploring a local text-to-speech model) ·
+who pays (partners or platforms).
