@@ -1,0 +1,32 @@
+# Plays the Hindi "change an older entry" conversation with the real model and prints the statement it wrote and
+# why it was refused (finale day: "कल असल में ज़ोमैटो से ₹650" was refused twice on the Space).
+name: Change probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tests/conversations/change_probe.json"
+      - ".github/workflows/change-probe.yml"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BRAIN: sarvam
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      STT_PROVIDER: mock
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install uv==0.11.32
+      - name: Hindi change, three times, with the model's statements logged
+        run: |
+          uv run python -c "import logging, sys; logging.basicConfig(level='WARNING'); sys.argv[0]='converse'; \
+          from scripts.converse import main; main(['--file','tests/conversations/change_probe.json','--repeat','3','--verbose'])" 2>&1 \
+          | tee probe.log || true
+          grep -E "change_data refused|change repair|warnings|munshi>" probe.log || true
