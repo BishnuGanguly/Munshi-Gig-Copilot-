@@ -186,7 +186,8 @@ def _change_run(ctx: Context, args: dict) -> Outcome:
         if "no entry matched" in str(exc):
             return Outcome("I found no saved entry like that, so nothing will change.", intent="change",
                            warnings=["change_matched_nothing"])
-        return Outcome("I could not make that change safely. Please say which entry and what it should be.",
+        return Outcome("I could not work out that change. Please say which entry and what it should be, like "
+                       "'yesterday's Zomato 610 should be 650'.",
                        intent="change", warnings=[f"change_refused: {exc}"])
     tools.set_pending(ctx.conn, ctx.user_id, {"action": "change_data", "changes": changes}, ctx.now)
     lines = [_change_line(ch, ctx.today) for ch in changes[:MAX_READBACK]]
@@ -539,7 +540,7 @@ def build_registry() -> Registry:
         "change_data",
         "Change or delete saved entries that correct_entry and delete_entry cannot reach: SEVERAL entries, or an "
         "entry that is not the last one, picked by date, app, category or amount. Write ONE SQLite statement on "
-        "transactions(id, type, amount, category, platform, occurred_on): UPDATE transactions SET ... WHERE ... "
+        "transactions(id, type, amount, category, platform, occurred_on, created_at): UPDATE transactions SET ... WHERE ... "
         "or DELETE FROM transactions WHERE .... Only the rider's own entries are there; today() is today's date, month_start() the first day of this month. "
         "Columns you may set: type, amount, category, platform, occurred_on. Never for the last entry alone "
         "(correct_entry / delete_entry), never to add money (log_entries) or set the target (set_target). It "

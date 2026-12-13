@@ -25,9 +25,11 @@ VARIABLES = {
     "BRAIN": "sarvam",
     "STT_PROVIDER": "sarvam",
     "TTS_PROVIDER": "sarvam",
-    "DEMO_MAX_PER_HOUR": "120",
-    "DEMO_MAX_PER_DAY": "300",
-    "DEMO_MAX_SAMPLES_PER_HOUR": "60",
+    # 0 = no limit. Off for the finale demo, so the judges never meet a "try again later"; set them back
+    # (120 an hour, 300 a day, 60 sample books an hour) when the link is shared widely again.
+    "DEMO_MAX_PER_HOUR": "0",
+    "DEMO_MAX_PER_DAY": "0",
+    "DEMO_MAX_SAMPLES_PER_HOUR": "0",
     "DEMO_NOTICE": "Public demo: please do not enter real financial details.",   # + "data resets" without DATABASE_URL
     "DEMO_DATA": "new_users",       # each new visitor's book starts with four weeks of sample entries
     "LOG_LEVEL": "INFO",

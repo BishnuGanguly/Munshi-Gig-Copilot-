@@ -45,11 +45,21 @@ def _authorizer(action, arg1, arg2, dbname, source):
     return sqlite3.SQLITE_DENY
 
 
-def _rows(conn, user_id: str) -> dict[int, dict]:
-    cur = conn.execute(f"SELECT {', '.join(_COLUMNS)} FROM transactions WHERE user_id = ?", (user_id,))
+# Read-only columns the copy also has, so a statement that names them still runs: live, "change yesterday's
+# Zomato income to 650" came as ... WHERE user_id = .. / ORDER BY created_at, the copy had no such column, and
+# the rider heard "I could not make that change safely".
+_EXTRA = ("user_id", "created_at", "source")
+_PLACEHOLDER = re.compile(r"(?<![\w'])(:user_id|:user|\?)(?![\w'])")
+
+
+def _rows(conn, user_id: str, extra: bool = False) -> dict[int, dict]:
+    cols = _COLUMNS + (_EXTRA if extra else ())
+    cur = conn.execute(f"SELECT {', '.join(cols)} FROM transactions WHERE user_id = ?", (user_id,))
     out = {}
     for r in cur.fetchall():
-        row = {c: r[i] for i, c in enumerate(_COLUMNS)}
+        row = {c: r[i] for i, c in enumerate(cols)}
+        if extra and row.get("created_at") is not None:
+            row["created_at"] = str(row["created_at"])
         row["amount"] = float(row["amount"])
         row["occurred_on"] = str(row["occurred_on"])[:10]
         out[int(row["id"])] = row
@@ -67,12 +77,14 @@ def dry_run(ctx: Context, sql: str) -> list[dict]:
         raise ChangeError("an UPDATE needs a WHERE: say which entries")
     sql = _NOW_LITERAL.sub(f"'{ctx.today.isoformat()}'", sql)
     sql = _MONTH_LITERAL.sub(f"'{ctx.today.replace(day=1).isoformat()}'", sql)
-    before = _rows(ctx.conn, ctx.user_id)
+    sql = _PLACEHOLDER.sub("'" + ctx.user_id.replace("'", "''") + "'", sql)   # "user_id = :user" is this rider
+    before = _rows(ctx.conn, ctx.user_id, extra=True)
+    cols = _COLUMNS + _EXTRA
     box = sqlite3.connect(":memory:")
     try:
-        box.execute(f"CREATE TABLE transactions ({', '.join(_COLUMNS)})")
-        box.executemany(f"INSERT INTO transactions VALUES ({', '.join('?' * len(_COLUMNS))})",
-                        [tuple(r[c] for c in _COLUMNS) for r in before.values()])
+        box.execute(f"CREATE TABLE transactions ({', '.join(cols)})")
+        box.executemany(f"INSERT INTO transactions VALUES ({', '.join('?' * len(cols))})",
+                        [tuple(r[c] for c in cols) for r in before.values()])
         box.create_function("today", 0, lambda: ctx.today.isoformat(), deterministic=True)
         box.create_function("month_start", 0, lambda: ctx.today.replace(day=1).isoformat(), deterministic=True)
         box.set_authorizer(_authorizer)

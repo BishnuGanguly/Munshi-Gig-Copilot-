@@ -96,7 +96,7 @@ def test_nothing_matched_is_said_plainly(conn):
 @pytest.mark.parametrize("sql, problem", [
     ("DROP TABLE transactions", "only UPDATE"),
     ("DELETE FROM users WHERE 1 = 1", "only UPDATE"),
-    ("UPDATE transactions SET user_id = 'other' WHERE 1 = 1", "no such column"),      # not even in the copy
+    ("UPDATE transactions SET user_id = 'other' WHERE 1 = 1", "not authorized"),      # read-only in the copy
     ("UPDATE transactions SET id = id + 1000 WHERE 1 = 1", "not authorized"),
     ("UPDATE transactions SET amount = 300", "needs a WHERE"),
     ("UPDATE transactions SET amount = 300 WHERE 1 = 1; DELETE FROM transactions WHERE 1 = 1", "one statement"),
@@ -150,3 +150,29 @@ def test_today_in_quotes_still_means_today(conn):
     assert len(changes) == 2
     assert len(data_change.dry_run(ctx(conn), "DELETE FROM transactions WHERE occurred_on >= 'month_start()' "
                                               "AND category = 'food'")) == 2
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE transactions SET amount = 650 WHERE user_id = :user AND platform = 'Zomato' AND type = 'income' "
+    "AND occurred_on = date(today(), '-1 day')",
+    "UPDATE transactions SET amount = 650 WHERE id = (SELECT id FROM transactions WHERE platform = 'Zomato' "
+    "AND type = 'income' AND occurred_on = date(today(), '-1 day') ORDER BY created_at DESC LIMIT 1)",
+    "UPDATE transactions SET amount = 650 WHERE user_id = ? AND platform = 'Zomato' AND amount = 900",
+])
+def test_a_change_naming_user_id_or_created_at_still_runs(conn, sql):
+    """Live (finale day): "Change yesterday Zomato income to 650" named user_id / created_at, which the copy did
+    not have, and the rider heard "I could not make that change safely"."""
+    changes = data_change.dry_run(ctx(conn), sql)
+    assert changes and all(ch["after"]["amount"] == 650 for ch in changes)
+    assert all(ch["before"]["platform"] == "Zomato" for ch in changes)
+
+
+def test_a_change_that_does_not_run_is_asked_again_with_its_error(conn):
+    bad = "UPDATE transactions SET amount = 650 WHERE platform = 'Zomato' AND amount = 900 AND nope = 1"
+    good = "UPDATE transactions SET amount = 650 WHERE platform = 'Zomato' AND amount = 900"
+    provider = FakeProvider([[("change_data", {"request": "x", "sql": bad})],
+                             [("change_data", {"request": "x", "sql": good})]])
+    r = brain.handle(conn, "u", "kal Zomato wali 900 ki entry 650 karo", now=NOW,
+                     understander=Understander(REGISTRY, provider), renderer=None)
+    assert r.outcome.intent == "change" and "-> income ₹650 from Zomato" in r.reply_user
+    assert "no such column: nope" in [q for q in provider.requests if q["kind"] == "choose"][1]["user"]

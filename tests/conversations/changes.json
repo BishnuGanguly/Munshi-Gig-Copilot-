@@ -227,6 +227,62 @@
      }
     }
    ]
+  },
+  {
+   "name": "change: yesterday's Zomato income to a new amount (English, as said on finale day)",
+   "turns": [
+    {
+     "say": "yesterday got 610 from Zomato",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 1
+     }
+    },
+    {
+     "say": "today got 900 from Swiggy",
+     "expect": {
+      "intent": "log",
+      "awaiting": "confirm"
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 2
+     }
+    },
+    {
+     "say": "Change yesterday Zomato income to 650",
+     "expect": {
+      "awaiting": "confirm",
+      "reply_numbers": [
+       650
+      ]
+     }
+    },
+    {
+     "say": "yes",
+     "expect": {
+      "saved_count": 2,
+      "saved": [
+       {
+        "platform": "Zomato",
+        "amount": 650
+       },
+       {
+        "platform": "Swiggy",
+        "amount": 900
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

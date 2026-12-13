@@ -644,6 +644,9 @@ class Understander:
                         outcome = self.registry.execute(name, again, ctx)
                     except ActionError as exc:
                         log.warning("invalid call from the model: %s", exc)
+            broken = [w for w in outcome.warnings if w.startswith("change_refused") and "Error:" in w]
+            if name == "change_data" and broken:
+                outcome = self._repair_change(ctx, text, context, already_said, args, broken[0], outcome)
             failed = [w for w in outcome.warnings if w.startswith("query_failed")]
             if name == "ask_data" and failed:
                 return self._repair_query(ctx, text, context, already_said, args, failed[0], outcome)
@@ -716,6 +719,30 @@ class Understander:
             return ""
         target = tools.get_target(ctx.conn, ctx.user_id, ctx.today)
         return f"{target:g}" if target else ""
+
+    def _repair_change(self, ctx: Context, text: str, context: str, already_said: str, args: dict, error: str,
+                       failed: Outcome) -> Outcome:
+        """One more try when the change statement the model wrote did not run (a column the copy does not have,
+        a typo): the model sees its statement and the error. The new one is checked and read back the same way."""
+        note = (f"{context}\n\nYour change_data statement failed. Statement: {args.get('sql', '')}\nError: "
+                f"{error.removeprefix('change_refused: ')}\nThe table is transactions(id, type, amount, category, "
+                "platform, occurred_on, created_at), only this rider's entries. Call change_data again.")
+        try:
+            calls = self._call(text, note)
+        except Exception as exc:               # a provider failing must never break the conversation
+            log.warning("change repair failed: %s: %s", type(exc).__name__, exc)
+            return failed
+        for name, new_args in calls:
+            if name != "change_data" or not isinstance(new_args, dict) or ungrounded_numbers(
+                    new_args, f"{text} {already_said}".strip()):
+                continue
+            try:
+                outcome = self.registry.execute(name, new_args, ctx)
+            except ActionError:
+                continue
+            outcome.warnings.append("change_repaired")
+            return outcome
+        return failed
 
     def _repair_query(self, ctx: Context, text: str, context: str, already_said: str, args: dict, error: str,
                       failed: Outcome) -> Outcome:
