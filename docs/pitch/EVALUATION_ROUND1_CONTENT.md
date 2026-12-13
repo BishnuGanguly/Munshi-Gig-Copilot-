@@ -1,6 +1,6 @@
 # Munshi: deck content for evaluation round 1
 
-11 slides, built around the four areas the jury scores (25% each). Each slide has a headline (its one
+13 slides, built around the four areas the jury scores (25% each). Each slide has a headline (its one
 message), what goes on it, and one line to say.
 
 1. Title
@@ -9,11 +9,13 @@ message), what goes on it, and one line to say.
 4. Area 2: how riders manage today
 5. Area 2: why riders switch, and why voice
 6. Area 2: why it's hard to copy, and how we grow
-7. Area 3: how it works
-8. Area 3: what we built on top of the AI
-9. Area 3: the main task, end to end by voice
-10. Area 4: risks and fallbacks
-11. Area 4: what we don't know yet, and close
+7. Area 3: how it works, on Sarvam AI
+8. Area 3: how the AI touches the rider's data (three fenced paths, on Postgres)
+9. Area 3: knowledge with sources (our RAG pipeline)
+10. Area 3: guardrails
+11. Area 3: the main task, end to end by voice
+12. Area 4: risks and fallbacks
+13. Area 4: what we don't know yet, and close
 
 ---
 
@@ -139,45 +141,124 @@ for the platforms. Munshi is on their side, not against them.
 
 # Technical depth and relevance
 
-## 7. How it works
+## 7. How it works, on Sarvam AI
 
 **Headline: The AI understands and speaks. Our code decides what is true.**
+
+**Our AI provider: Sarvam AI**, built for Indian languages:
+- **Saarika v2.5:** speech to text, in 10 Indian languages and English.
+- **Sarvam-105b:** the language model. It chooses what the rider wants through tool calling, and words each reply
+  in the rider's language.
+- **Bulbul v4:** text to speech, in a natural Indian voice. It falls back to Bulbul v3 automatically.
 
 ```
 New rider    →  signs up by voice: name, city, apps. No form.
 
-Rider speaks →  speech to text, in their language
-             →  our code cleans up numbers ("5 sau", "2 lakh", "3k") and hears "haan" / "nahi" itself
-             →  the AI picks what the rider wants (log, ask, compare, change, where to go, a scheme…)
-             →  OUR CODE checks it and computes every rupee
-             →  read back; saved only after "haan"
-             →  the AI words the reply in the rider's language
-             →  text to speech
+Rider speaks →  Saarika: speech to text
+             →  OUR CODE: cleans up numbers ("5 sau", "2 lakh", "3k", Indian digits); hears "haan" / "nahi" itself
+             →  Sarvam-105b: picks ONE of 12 actions and fills it in (tool calling)
+             →  OUR CODE: validates it, computes every rupee, reads it back
+             →  GUARDRAILS: check the reply before the rider hears it (slide 10)
+             →  Sarvam-105b: words the reply in the rider's language and script
+             →  Bulbul: speaks it
 ```
 
-- Built on Sarvam's Indian-language speech, language and voice models.
-- The AI never writes to the rider's records directly and never calculates a number we say.
+**The 12 actions:**
+- log money;
+- correct, delete or change entries;
+- summaries;
+- best app, day, area or shift;
+- a tip;
+- set a target and track progress;
+- how far a place is;
+- **ask anything**;
+- help.
 
-## 8. What we built on top of the AI
+## 8. How the AI touches the rider's data: three fenced paths, on Postgres
 
-**Headline: Not a chatbot: a money assistant with guard rails.**
+**Headline: The AI never writes to the database and never calculates a number we say.**
 
-- **Money engine:** several amounts in one sentence; what was really kept after costs; loss days; daily target
-  and streak; best app, day, area and shift.
-- **Ask anything about your own money:** the AI writes the question as a database query, which runs read-only,
-  on that rider's records alone.
-- **Fix anything by voice:** "kal ki Zomato 610 wali entry 650 karo". The change is tried on a copy first,
-  checked, read back, and applied only after "haan".
-- **Where to work:** areas and shifts per city, distance, and which area pays best. Location is opt-in.
-- **Knowledge with sources:** our own search over official documents on schemes, laws and emergencies. Answers
-  come only from those documents. If it doesn't know, it says so instead of guessing.
-- **Emergencies first:** "call 112 or 108" always comes first, in the rider's language, even if the AI's answer
-  fails a check.
-- **Voice sign-up:** a new rider registers by speaking, and starts with a sample month for their city and apps.
-- **Guard rails throughout:** no number the rider didn't say; no scheme name that isn't in the source; a safe
-  fallback whenever the AI is slow or wrong.
+**Database: PostgreSQL** in production, with SQLite for local development.
+- Every query is filtered by rider: one rider's records are never visible to another.
+- Versioned schema migrations, applied safely at start-up.
 
-## 9. The main task, end to end by voice
+**Path 1: Fixed actions.** For known requests (log, summaries, targets, best app or area), the AI only fills in
+the action's fields. Our code validates them and does every calculation.
+
+**Path 2: Free questions, when no action fits.** For questions no action covers ("which weekday did I earn most
+after costs?", "how much did I spend on food in November?"), Sarvam-105b writes **one SQL query**. It runs inside a
+sandbox:
+- on a **private, read-only copy** of only this rider's records, never the live database;
+- **reads only:** a database authorizer blocks any write, schema change or file access;
+- **one statement,** a **1-second time limit**, and **at most 25 rows** back;
+- **self-repair:** if the query fails, the AI sees the error and gets one more try;
+- **checked results:** a query that wrongly limits itself to today, or skips a row, is caught and re-asked;
+- the AI then explains the result, and the number guard (slide 10) still applies.
+
+**Path 3: Changes to older or several entries.** "kal ki Zomato 610 wali entry 650 karo": Sarvam-105b writes one
+UPDATE or DELETE, which:
+- runs first as a **dry run on a copy**, where only editable fields can change and nothing can be added;
+- has every changed row **validated** (amount range, type, category, app, no future dates; at most 20 rows);
+- is **read back** to the rider ("₹610 → ₹650, sahi hai?");
+- is applied only after **"haan"**, by entry, all or nothing, and only if the entries haven't changed since;
+- has a **fallback:** if the AI's statement fails, the entry is found from the rider's own words (app, day, old
+  amount).
+
+## 9. Knowledge with sources: our RAG pipeline
+
+**Headline: Answers on schemes, laws and emergencies come only from official documents, or not at all.**
+
+**The documents:** 16 articles, written from official sources (PIB, ministries, state acts). They cover:
+- e-Shram, Ayushman health cover, accident and life insurance, pension;
+- the Karnataka and Rajasthan gig-worker laws and the Social Security Code;
+- emergencies: 112 / 108, road-accident treatment (PM-RAHAT), Good Samaritan protection, police and FIR, the
+  Women Helpline;
+- heat safety and online fraud.
+
+**Retrieval (built by us):**
+1. **Two searches, merged:** whole-word search (BM25), plus a search on 3-letter pieces of words, so misheard
+   words still match ("ishram" finds e-Shram). The two rankings are merged with **Reciprocal Rank Fusion**.
+2. **Relevance gate:** a passage is used only if it covers enough of the question. Otherwise Munshi says it
+   doesn't know, instead of answering from the wrong passage.
+3. **Query rewrite:** a question in Tamil, Bengali or another script that finds nothing is rewritten by the AI
+   into an English search query and searched again.
+4. **Follow-ups:** "aur documents kya chahiye?" is resolved using the conversation ("e-Shram documents").
+5. **Right state, still current:** state laws apply only to riders in that state. An article past its review
+   date is never used.
+
+**Answer (grounded generation):** Sarvam-105b answers **only from the passages it is given**, in the rider's
+language, and names its source. The answer is **rejected** if it:
+- cites no passage, or one it wasn't given;
+- states a number not in the passages;
+- names a scheme the passages don't mention;
+- is in the wrong language.
+
+**Emergencies:** "Call 112 or 108" is always ranked first. If the AI's answer fails a check, the checked passage
+itself is spoken, translated into the rider's language. An emergency never gets "I don't know".
+
+**Kept current:** an automatic job re-reads every source page each month and flags any article whose facts are
+no longer on it.
+
+## 10. Guardrails: what the rider never hears
+
+**Headline: Every reply passes our checks before it is spoken.**
+
+| Guardrail | What it stops |
+|---|---|
+| **Read back, then "haan"** | Nothing is saved, changed or deleted without the rider's spoken yes |
+| **Number guard** | A reply or an action with an amount the rider never said, or that isn't in their records |
+| **Code computes every figure** | The AI doing arithmetic; it only words what our code calculated |
+| **"Say what was kept"** | A reply that states income but leaves out what was left after costs, or the gap to the target |
+| **Fenced data access** | Writes from free questions; changes without a dry run; one rider seeing another's records |
+| **Source check on knowledge** | Uncited answers, numbers or scheme names not in the source, and out-of-date articles |
+| **Emergency first** | Anything other than "call 112 / 108" first, or "I don't know", in an emergency |
+| **Right language and script** | A Tamil question answered in Hindi, or Hinglish answered in Devanagari |
+| **Answers checked against the question** | "Total so far" answered with today only; a "what can you do" answer that leaves features out |
+| **Self-repair, then a safe fallback** | A failed query or change gets one guided retry; a slow or failing AI call gets a fixed safe reply, never a crash |
+| **"haan" and "nahi" heard by our code** | A simple yes or no misread by the AI |
+| **Time limits** | A rider waiting too long: each step has a time budget and falls back in time |
+
+## 11. The main task, end to end by voice
 
 **Headline: One tap. Speak. Hear what you really kept.**
 
@@ -198,7 +279,7 @@ plus English and Hinglish. Munshi always replies in the rider's own language and
 
 # Risks and challenges
 
-## 10. Risks, and our fallback for each
+## 12. Risks, and our fallback for each
 
 **Headline: We built the fallbacks before we needed them.**
 
@@ -214,7 +295,7 @@ plus English and Hinglish. Munshi always replies in the rider's own language and
 | **Scheme rules change** | Every article has an expiry date, and its source is re-checked automatically |
 | **Riders don't form the habit** | A useful answer on every entry, plus targets and streaks |
 
-## 11. What we don't know yet, and close
+## 13. What we don't know yet, and close
 
 **Headline: What the pilot must answer.**
 
