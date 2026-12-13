@@ -648,3 +648,11 @@ def test_an_emergency_read_as_a_tip_request_is_still_answered(monkeypatch, real_
     brain.handle(conn, "u", "kal kitna kamaya", NOW, understander=Understander(
         REGISTRY, FakeProvider(turns=[[("query_summary", {"kind": "summary"})]])), renderer=None)
     assert asked == []
+
+
+def test_numbered_steps_are_not_numbers_the_sources_must_contain(real_store):
+    hits = Retriever(real_store).search("aag lag gayi", today=TODAY).hits
+    steps = good_answer("1. Turant 112 dial karein. 2. Ambulance ke liye 108. 3) Surakshit jagah jaayein.")
+    assert generation.check(steps, "aag lag gayi", hits).ok
+    assert "numbers not in the sources: 5" in generation.check(good_answer("5. Turant 112 aur 5 dial karein."),
+                                                               "aag lag gayi", hits).problem

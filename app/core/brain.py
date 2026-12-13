@@ -1172,6 +1172,10 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
         rider_message = _with_earlier_message(conn, user_id, rider_message)
     if knowledge is not None and knowledge.answered:
         reply_user, language = normalize_digits(knowledge.reply), knowledge.language
+        if renderer is not None and any("call-first passage" in w for w in knowledge.warnings):
+            # the vetted English passage said as written: put it in the rider's language (number-guarded)
+            reply_user, language, w = renderer.render(knowledge.reply, rider_message)
+            warnings += w
     elif outcome.facts_for == "suggestion" and outcome.choices:
         chosen = next(iter(outcome.choices))
         if renderer is not None:

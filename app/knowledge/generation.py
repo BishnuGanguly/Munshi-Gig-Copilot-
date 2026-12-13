@@ -194,6 +194,7 @@ def _names_not_given(answer: str, question: str, hits: list[Hit]) -> list[str]:
             if re.search(pat, answer, re.IGNORECASE) and not re.search(pat, given, re.IGNORECASE)]
 
 
+_STEP_MARKER = re.compile(r"(?:^|(?<=[\s.:;।]))\(?[1-9][.)](?=\s)")
 _SOURCE_REF = re.compile(r"(?i)\b(?:according to |as per )?(?:sources?|स्रोत)\s*(?:no\.?\s*)?\d+(?:\s*(?:and|aur|,)\s*\d+)*"
                          r"(?:\s+(?:ke|ki|के|की)\s+(?:mutabik|hisaab se|anusaar|अनुसार|मुताबिक))?\s*,?\s*")
 
@@ -225,7 +226,9 @@ def check(raw: str, question: str, hits: list[Hit]) -> Answer:
     pool = set(T.numbers_in(question))
     for h in hits:     # the label's checked date too: live, "(checked 2026-12-12)" said aloud refused every answer
         pool |= set(T.numbers_in(f"{h.title} {h.heading} {h.text} {h.source_name} {h.checked_on}"))
-    extra = [n for n in T.numbers_in(answer) if n not in pool and str(float(n)).rstrip("0").rstrip(".") not in pool]
+    # "1. ... 2. ... 3. ..." step markers are not facts (live: a Tamil accident answer was refused for its steps)
+    counted = _STEP_MARKER.sub(" ", answer)
+    extra = [n for n in T.numbers_in(counted) if n not in pool and str(float(n)).rstrip("0").rstrip(".") not in pool]
     if extra:
         return Answer(False, problem=f"numbers not in the sources: {', '.join(extra)}", raw=raw)
     named = _names_not_given(answer, question, [hits[i - 1] for i in idx])     # only what it cites
