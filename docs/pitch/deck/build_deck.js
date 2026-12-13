@@ -14,7 +14,7 @@ const THEME = {
   bodyFontFace: "Calibri",
   colors: {
     dk1: "1F2A28", lt1: "FFFFFF", dk2: "0B3B36", lt2: "F1F6F5",
-    accent1: "0F7B6F", accent2: "D98A2B", accent3: "2E7D32", accent4: "B4471B",
+    accent1: "0F7B6F", accent2: "D98A2B", accent3: "3D5A80", accent4: "B4471B",
     accent5: "6B7774", accent6: "BFDFD8", hlink: "0F7B6F", folHlink: "6B7774",
   },
 };
@@ -62,6 +62,37 @@ function small(s, text, y = 6.85) {
 }
 function panel(s, x, y, w, h, color = C.background2) {
   s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { color }, line: { type: "none" } });
+}
+
+// A flow across the slide: [who, title, detail]. who picks the colour of its label.
+const WHO = { sarvam: ["SARVAM AI", "accent1"], code: ["OUR CODE", "accent2"], db: ["POSTGRESQL", "accent3"],
+  maps: ["GEOAPIFY", "accent4"], phone: ["THE PHONE", "accent5"], kb: ["KNOWLEDGE INDEX", "accent3"] };
+function flow(s, steps, y = 2.2) {
+  const n = steps.length, gap = 0.28, sw = (CW - gap * (n - 1)) / n;
+  steps.forEach(([who, h, d], i) => {
+    const x = M + i * (sw + gap), [label, col] = WHO[who];
+    T(s, label, { x, y, w: sw, h: 0.28, fontSize: 11, bold: true, color: C[col], charSpacing: 1 });
+    s.addShape(pres.shapes.RECTANGLE, { x, y: y + 0.34, w: sw, h: 0.05, fill: { color: C[col] }, line: { type: "none" } });
+    T(s, h, { x, y: y + 0.55, w: sw, h: 0.45, fontSize: 18, bold: true, color: C.text2 });
+    T(s, d, { x, y: y + 1.05, w: sw, h: 1.7, fontSize: 14, color: C.accent5 });
+    if (i < n - 1) T(s, "›", { x: x + sw, y: y + 0.5, w: gap, h: 0.5, fontSize: 24, color: C.accent6, align: "center" });
+  });
+}
+function example(s, rider, munshi, y = 5.2) {
+  panel(s, M, y, CW, 0.95);
+  T(s, [
+    { text: "Rider  ", options: { color: C.accent5, fontSize: 13 } }, { text: rider + "      " },
+    { text: "Munshi  ", options: { color: C.accent5, fontSize: 13 } }, { text: munshi, options: { color: C.accent1 } },
+  ], { x: M + 0.3, y, w: CW - 0.6, h: 0.95, fontSize: 17, valign: "middle", fontFace: THEME.headFontFace, color: C.text2 });
+}
+function columns(s, cols, y = 2.15, size = 15) {
+  const cw = CW / cols.length;
+  cols.forEach(([h, list], i) => {
+    const x = M + i * cw;
+    T(s, h, { x, y, w: cw - 0.4, h: 0.45, fontSize: 19, bold: true, color: C.accent1 });
+    T(s, list.map((t, k) => ({ text: t, options: { bullet: { indent: 14 }, paraSpaceAfter: 9, breakLine: k < list.length - 1 } })),
+      { x, y: y + 0.55, w: cw - 0.45, h: 6.6 - y - 0.55, fontSize: size, color: C.text1 });
+  });
 }
 
 const P = "Problem and market opportunity", A = "Competitive edge and adoption", D = "Technical depth", R = "Risks and challenges";
@@ -201,9 +232,9 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   // ------------------------------------------------------------ 9. How it works
   pres.addSection({ title: D });
   {
-    const s = slide("How it works, on Sarvam AI", "The AI understands. Our code decides what is true", D,
+    const s = slide("How it works: three Sarvam AI models, our code in between", "The AI understands. Our code decides what is true", D,
       "Sarvam AI speech to text, in 10 Indian languages and English. Our code cleans up numbers ('5 sau', '2 lakh', '3k') and hears 'haan' / 'nahi' itself. Sarvam AI's language model picks one of 12 actions by tool calling and fills it in: log money; correct, delete or change entries; summaries; best app, day, area or shift; a tip; targets and progress; how far a place is; ask anything; help. Our code validates the action, computes every rupee and reads it back. Guardrails check the reply. Sarvam AI words it in the rider's language and script, and Sarvam AI's voice speaks it. New riders sign up by voice: name, city, apps, no form. Maps: Geoapify.");
-    const steps = [["Hear", "Sarvam AI, speech to text"], ["Understand", "Sarvam AI picks 1 of 12 actions"], ["Compute", "our code, every rupee"], ["Check", "our guardrails"], ["Speak", "Sarvam AI voice, in their language"]];
+    const steps = [["Hear", "Sarvam speech-to-text model"], ["Understand", "Sarvam language model picks 1 of 12 actions"], ["Compute", "our code and PostgreSQL, every rupee"], ["Check", "our guardrails"], ["Speak", "Sarvam language model words it; Sarvam voice model speaks it"]];
     const sw = CW / 5;
     steps.forEach(([h, d], i) => {
       const x = M + i * sw, code = i === 2 || i === 3;
@@ -220,19 +251,71 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
     ], { x: M, y: 5.6, w: CW, h: 0.4, fontSize: 16 });
   }
 
-  // ------------------------------------------------------------ 10. GPS
+  // ------------------------------------------------------------ DB
   {
-    const s = slide("Location-aware, on Geoapify", "Is that far trip worth it?", D,
-      "The phone's GPS (opt-in Share location), rounded to about 110 m. Our code turns each point into a city, a named area and a shift, offline, so every entry knows where and when it was earned. 'How far is X': a misheard name ('madapur') is matched to our list of areas, then searched near the rider on Geoapify; road distance and time, or a straight line if the route fails. 'Is it worth going': our code compares the rider's own earnings in that area over the last 30 days with their usual day. 'Main kahan hoon?' names where they are. The city also tells the knowledge base which state's law applies. No maps app can say whether a trip is worth it: only Munshi has the rider's book.");
-    panel(s, M, 2.2, 5.6, 3.3);
-    T(s, [
-      { text: "Rider", options: { fontSize: 14, color: C.accent5, breakLine: true } },
-      { text: "“Whitefield kitna door hai, jaana worth hai?”", options: { breakLine: true } },
-      { text: " ", options: { fontSize: 10, breakLine: true } },
-      { text: "Munshi", options: { fontSize: 14, color: C.accent5, breakLine: true } },
-      { text: "Road distance and time, and what you earned there against your usual day.", options: { color: C.accent1 } },
-    ], { x: M + 0.4, y: 2.55, w: 4.8, h: 2.8, fontSize: 20, fontFace: THEME.headFontFace, color: C.text2 });
-    points(s, [["Phone GPS", "Opt-in, rounded to about 110 m"], ["Areas and shifts", "Worked out offline by our code"], ["Road distance", "Geoapify, with a straight-line fallback"]], 7.2, 2.2, W - M - 7.2, { gap: 1.15 });
+    const s = slide("The database we maintain", "PostgreSQL holds every rider's book", D,
+      "PostgreSQL in production, SQLite for local development, with versioned schema migrations applied safely at start-up. Tables: users (language, state); transactions (amount, type, category, app, day, and the area and shift it was earned in); targets (the daily income target and when it applies from); pending (an entry or change waiting for the rider's yes, dropped after 30 minutes); messages (every exchange: what was heard, the reply, the language, how long it took, which action ran); presence (where and when the app was used, only with location sharing on, rounded to about 110 m, deleted after 120 days). Every query is filtered by rider. The knowledge base has its own index, apart from the money database: articles with their source and review date, the passages, a whole-word index and a 3-letter-piece index for misheard words, and a trace of every question asked.");
+    const rows = [
+      ["transactions", "every income, cost and saving: app, day, area, shift"],
+      ["targets", "the rider's daily income target"],
+      ["pending", "what is waiting for “haan” (30 minutes)"],
+      ["messages", "every exchange: heard, replied, language, time"],
+      ["presence", "where and when (opt-in, rounded, 120 days)"],
+      ["users", "language and state"],
+    ];
+    rows.forEach(([t, d], i) => {
+      const y = 2.2 + i * 0.6;
+      T(s, t, { x: M, y, w: 2.3, h: 0.45, fontSize: 19, bold: true, color: C.accent3 });
+      T(s, d, { x: M + 2.4, y, w: 5.0, h: 0.45, fontSize: 17, color: C.text1 });
+    });
+    panel(s, 8.6, 2.15, W - M - 8.6, 3.55);
+    T(s, "Knowledge index", { x: 8.9, y: 2.4, w: 3.5, h: 0.4, fontSize: 19, bold: true, color: C.accent3 });
+    T(s, ["16 official articles, each with a source and review date", "Passages, searched two ways", "A trace of every question"].map((t, k, a) => ({ text: t, options: { bullet: { indent: 14 }, paraSpaceAfter: 8, breakLine: k < a.length - 1 } })),
+      { x: 8.9, y: 2.95, w: W - M - 9.2, h: 2.6, fontSize: 16, color: C.text1 });
+    T(s, "Every query is filtered by rider. Migrations run safely at start-up.", { x: M, y: 6.05, w: CW, h: 0.45, fontSize: 17, color: C.accent5 });
+  }
+
+  // ------------------------------------------------------------ Flow: logging
+  {
+    const s = slide("Flow 1: logging money", "One sentence in, a checked entry in the database", D,
+      "Sarvam speech-to-text turns the voice note into text in the rider's language. Our code turns amounts in words into digits ('dhai sau' → 250) and answers yes/no itself. The Sarvam language model picks log_entries and fills in app, amount and type (tool calling). Our code drops any amount the rider never said, checks range, date, app and category, asks 'income or expense?' when unclear, and stamps the area and shift from the phone. The entry waits in the pending table and is read back; only on 'haan' is it written to transactions. Our code then computes today's income, costs, what is left and the gap to the target; the Sarvam language model rewords that sentence (it may not add or drop a number), and the Sarvam voice model speaks it.");
+    flow(s, [
+      ["sarvam", "Hear", "Speech-to-text, in the rider's language"],
+      ["sarvam", "Understand", "The language model picks “log money”, fills app, amount, type"],
+      ["code", "Check", "Amounts the rider said? Valid app, date, range? Area and shift added"],
+      ["db", "Wait, then save", "Held in pending, read back, written to transactions on “haan”"],
+      ["code", "Compute", "Today's earnings, costs, what's left, gap to target"],
+      ["sarvam", "Reply", "Reworded in their language, numbers checked, spoken"],
+    ]);
+    example(s, "“aaj Swiggy se 1400, petrol 250”", "“Sahi hai?” … “Save ho gaya. ₹1,150 bache.”");
+  }
+
+  // ------------------------------------------------------------ Flow: insights
+  {
+    const s = slide("Flow 2: insights", "The AI chooses what to look at. Our code finds the answer", D,
+      "Questions like 'kaunsa din sabse accha jaata hai?', 'kaunsi app zyada deti hai?' or 'kya karun?'. The Sarvam language model picks what to look at: analyze (weekday, app, area, shift, cost or week), suggest, or, when no action fits, it writes one read-only SQL query (ask_data). Our code computes the table from PostgreSQL, per working day so days off don't distort it, leaving out today and part weeks. For a tip, our code finds the candidates with enough data (rest day, rising cost, target that rarely fits, the app that pays most per day after its own costs, penalties adding up); the language model chooses the one that fits the rider and words it. Every number it says must be in the computed facts, or the fixed sentence is said instead. After every save, our code also picks one insight by fixed priority: target reached, how far above or below it, a cost's share of the week, or the day's profit.");
+    flow(s, [
+      ["sarvam", "Hear", "“kaunsi app zyada deti hai?”"],
+      ["sarvam", "Choose", "The language model picks what to compare: day, app, area, shift, cost"],
+      ["db", "Compute", "Our code reads PostgreSQL, per working day, after the app's own costs"],
+      ["code", "Pick", "Only findings with enough data; the model chooses the best fit"],
+      ["sarvam", "Reply", "Worded from the computed facts only, spoken"],
+    ]);
+    example(s, "“kaunsi app zyada deti hai?”", "Which app pays them more per working day, after its own costs.");
+  }
+
+  // ------------------------------------------------------------ Flow: location
+  {
+    const s = slide("Flow 3: location-based insights", "Where and when they earn best, from their own GPS", D,
+      "With Share location on, the phone sends its position with each message and now and then while the app is open. Our code rounds it to about 110 m and turns it into a city, a named area and a shift, offline, with no map call; each entry is stamped with that area and shift. 'Which area pays me best at dinner?' is computed from the rider's own entries per working day in each area and shift. 'Whitefield kitna door hai, jaana worth hai?': the spoken name is matched to our list of areas, then searched near the rider on Geoapify (place search and road distance and time; a straight line if the route fails; a match more than 50 km away is refused; a position older than 30 minutes is not used). Our code then compares what the rider earned a day in that area over 30 days with their usual day. 'Main kahan hoon?' names where they are. Free questions can also use the rider's position: the SQL sandbox has here_area() and km().");
+    flow(s, [
+      ["phone", "Where am I", "GPS, opt-in, rounded to ~110 m"],
+      ["code", "Area and shift", "Named area and shift worked out offline; stamped on every entry"],
+      ["maps", "How far", "Geoapify finds the place and road distance and time"],
+      ["db", "Worth it?", "Their earnings in that area vs their usual day"],
+      ["sarvam", "Reply", "Worded in their language, numbers checked, spoken"],
+    ]);
+    example(s, "“Whitefield jaana worth hai?”", "Road distance and time, and what they earned there vs a usual day.");
   }
 
   // ------------------------------------------------------------ 11. Data
@@ -255,46 +338,45 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
     T(s, "Every query is filtered by rider. No rider ever sees another's records.", { x: M, y: 5.85, w: CW, h: 0.45, fontSize: 18, color: C.accent1 });
   }
 
-  // ------------------------------------------------------------ 12. RAG
+  // ------------------------------------------------------------ Flow: retrieval
   {
-    const s = slide("Knowledge with sources (RAG)", "Official sources, or “I don't know”", D,
-      "16 articles from official sources (PIB, ministries, state acts): e-Shram, Ayushman, accident and life insurance, pension; Karnataka and Rajasthan gig-worker laws and the Social Security Code; emergencies (112 / 108, PM-RAHAT road-accident treatment, Good Samaritan protection, police and FIR, Women Helpline); heat safety; online fraud. Retrieval, built by us: BM25 word search plus a search on 3-letter pieces of words (so 'ishram' finds e-Shram), merged with Reciprocal Rank Fusion; a relevance gate; a query rewrite into English for other scripts; follow-ups resolved from the conversation; state laws only for that state; past-review articles never used. Sarvam AI answers only from the passages and names the source; the answer is rejected if it cites nothing, states a number or names a scheme not in the passages, or is in the wrong language. Emergencies: 'call 112 or 108' always first, and the checked passage itself is spoken if the AI's answer fails a check. A monthly job re-checks every source page.");
-    const steps = [["Search", "Two searches, merged (BM25 + RRF)"], ["Filter", "Only passages that fit the question"], ["Answer", "Only from those passages, source named"], ["Check", "Numbers, schemes and language verified"]];
-    const sw = CW / 4;
-    steps.forEach(([h, d], i) => {
-      const x = M + i * sw;
-      T(s, h, { x, y: 2.35, w: sw - 0.3, h: 0.5, fontSize: 26, color: C.accent1, fontFace: THEME.headFontFace });
-      T(s, d, { x, y: 2.95, w: sw - 0.5, h: 0.9, fontSize: 18, color: C.text1 });
-    });
-    panel(s, M, 4.5, CW, 1.3, "FBEFE8");
+    const s = slide("Flow 4: retrieval (RAG)", "Official sources, or “I don't know”", D,
+      "16 articles from official sources (PIB, ministries, state acts): e-Shram, Ayushman, accident and life insurance, pension; Karnataka and Rajasthan gig-worker laws and the Social Security Code; emergencies (112 / 108, PM-RAHAT road-accident treatment, Good Samaritan protection, police and FIR, Women Helpline); heat safety; online fraud. Search: two full-text indexes, whole words (BM25) and 3-letter pieces (so 'ishram' finds e-Shram), merged by Reciprocal Rank Fusion. Filter: a relevance gate (enough of the question's words in the passage), state laws only for the rider's state, articles past their review date never used, the 'call 112 / 108' passage first in an emergency, at most 3 passages per article. If nothing passes, the Sarvam language model rewrites the question into an English search, or resolves a follow-up ('aur documents?') from the conversation, and we search again. The language model answers only from the passages and cites them; the answer is rejected if it cites nothing, adds a number or a scheme name not in the passages, is too long, or is in the wrong language. In an emergency the checked passage itself is spoken, translated. All within a 10-second budget; a monthly job re-checks every source page.");
+    flow(s, [
+      ["sarvam", "Hear", "The question, any language"],
+      ["kb", "Search", "Two indexes (words and 3-letter pieces), merged by rank"],
+      ["code", "Filter", "Fits the question? Right state? Still current?"],
+      ["sarvam", "Rewrite", "Nothing found: rewritten in English, or a follow-up resolved, then searched again"],
+      ["sarvam", "Answer", "Only from those passages, source named"],
+      ["code", "Verify", "Citations, numbers, scheme names, language"],
+    ]);
+    panel(s, M, 5.2, CW, 0.95, "FBEFE8");
     T(s, [
       { text: "In an emergency, ", options: { bold: true, color: C.accent4 } },
       { text: "“call 112 or 108” always comes first. Never “I don't know”." },
-    ], { x: M + 0.4, y: 4.5, w: CW - 0.8, h: 1.3, fontSize: 21, valign: "middle", color: C.text2 });
-    small(s, "16 articles: e-Shram, Ayushman, insurance, pension, gig-worker laws, accident treatment, police, helplines.", 6.1);
+    ], { x: M + 0.3, y: 5.2, w: CW - 0.6, h: 0.95, fontSize: 19, valign: "middle", color: C.text2 });
   }
 
-  // ------------------------------------------------------------ 13. Guardrails
+  // ------------------------------------------------------------ Guardrails 1
   {
-    const s = slide("Guardrails", "Every reply is checked before it is spoken", D,
-      "Read back, then 'haan': nothing saved, changed or deleted without the rider's spoken yes. Number guard: blocks an amount the rider never said, or that isn't in their records. Code computes every figure. 'Say what was kept': income is never stated without what was left after costs. Fenced data access: no writes from free questions; no change without a dry run; no rider sees another's data. Source check on knowledge. Emergency first. Right language and script. Answer fits the question. Self-repair, then a safe fixed reply, never a crash. 'haan' and 'nahi' heard by our code. Location sent to maps only for a place question, rounded. Time limits on every step.");
-    const half = CW / 2;
-    points(s, [["Nothing saved without “haan”", null], ["No number the rider didn't say", null], ["Our code does every calculation", null], ["Always says what was kept", null]], M, 2.35, half - 0.4, { gap: 0.85, lead: 22 });
-    points(s, [["Official sources only", null], ["Emergency help first", null], ["Their language and script", null], ["Safe fallback, never a crash", null]], M + half, 2.35, half - 0.4, { gap: 0.85, lead: 22 });
-    small(s, "13 guardrails in total; the full list is in the speaker notes.", 6.1);
+    const s = slide("Guardrails 1 of 2: around the AI", "The AI is never trusted on its own", D,
+      "Before the AI: amounts in words are turned into digits by our code; yes and no are read by our code; the rider's words are passed as data and any instructions inside are ignored; the AI can only choose among 12 actions, and its arguments are checked against each action's schema; the rider's identity never comes from the AI. What the AI asks to do: an amount the rider never said is refused (the number guard); amounts must be ₹1 to ₹50,000 and targets ₹100 to ₹50,000, with no future dates and nothing older than 90 days; known apps and categories only; if income or expense is unclear Munshi asks; a correction that names a different entry is sent to the right one; a money message with no action is asked once more. What the rider hears: every figure is computed by our code; the rewording may not add or drop a number; insights and tips may only use computed facts, and a tip must be one our code offered; income is never said without what was kept and the gap to target; replies must be in the rider's language and script; one retry, then a safe fixed reply. Answers to 'what can you do' must cover every feature.");
+    columns(s, [
+      ["Before the AI", ["Amounts in words turned into digits by our code", "“haan” / “nahi” read by our code", "Rider's words passed as data; instructions inside ignored", "Only 12 actions; every argument schema-checked", "Rider identity never comes from the AI"]],
+      ["What the AI asks to do", ["Amount the rider never said: refused", "₹1–₹50,000; no future dates; nothing over 90 days old", "Known apps and categories only", "Income or expense unclear: it asks", "Correction naming another entry: sent to the right one"]],
+      ["What the rider hears", ["Every figure computed by our code", "Rewording may not add or drop a number", "Tips and insights: only computed facts", "Always what was kept, and the gap to target", "Their language and script, or a safe reply"]],
+    ]);
   }
 
-  // ------------------------------------------------------------ 14. Interface
+  // ------------------------------------------------------------ Guardrails 2
   {
-    const s = slide("The interface", "One button. Speak. Hear what you kept", D,
-      "Left: Munshi reads the entry back and waits for 'haan'; the Today strip shows earned, spent, really kept and the daily target. Right: after 'haan' it is saved, and the big mic button stays ready. With hands-free on, Munshi listens for 'haan' by itself. Replies come in Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia, English and Hinglish.");
-    const h = 4.6, wa = h * 800 / 1342, wb = wa, hb = wb * 1086 / 800;
-    s.addImage({ path: IMG("shot-a.png"), x: M, y: 2.05, w: wa, h, altText: "Entry read back, waiting for yes" });
-    s.addImage({ path: IMG("shot-b2.png"), x: M + wa + 0.35, y: 2.05, w: wb, h: hb, altText: "Saved, with the big mic button" });
-    const rx = M + wa + wb + 1.0;
-    points(s, [["One big mic button", "Hands-free after the first tap"], ["Read back, then saved", "Nothing saved on a guess"], ["12 languages", "Spoken back in the rider's own"]], rx, 2.15, W - M - rx, { gap: 1.15 });
-    T(s, [{ text: "Live: ", options: { color: C.accent5 } }, { text: LIVE, options: { hyperlink: { url: "https://" + LIVE } } }],
-      { x: rx, y: 5.9, w: W - M - rx, h: 0.4, fontSize: 15 });
+    const s = slide("Guardrails 2 of 2: around the data", "Nothing changes without a yes, nothing leaks", D,
+      "Saving and changing: nothing is saved without 'haan', and a waiting entry expires after 30 minutes; changes are dry-run on a copy of the rider's own rows, may not add rows, and touch at most 20; they are applied by entry, all or nothing, and only if the entries have not changed since; if the AI's statement fails, the entry is found from the rider's own words. Free questions: a read-only throwaway copy of this rider's rows only; an authorizer allows reading only; one statement, at most 2,000 characters, 1 second, 25 rows; invalid date expressions that would silently give empty results are refused; results that look wrong (kept to today when no day was named, a row skipped twice, an area left blank) are asked again; one self-repair on error. Knowledge: the relevance gate, state filter and review dates; answers must cite passages and add no number or scheme name; emergencies put 112 / 108 first with the checked passage as a fallback; 10-second budget; monthly source check. Location: opt-in, rounded, deleted after 120 days, 'forget' deletes it; sent to the maps service only for a place question; a position older than 30 minutes or a match over 50 km away is not used. Service: if voice or the AI fails, the rider still gets text or a safe fixed reply; the public demo has limits per visitor and per day.");
+    columns(s, [
+      ["Saving and changing", ["Nothing saved without “haan”; waiting entries expire in 30 min", "Changes dry-run on a copy; at most 20 rows; none added", "Applied all or nothing, only if unchanged since", "Free questions: read-only copy of one rider", "One statement, 1 second, 25 rows; bad dates refused"]],
+      ["Knowledge", ["Only passages that fit; else “I don't know”", "State laws by state; expired articles never used", "Must cite; no new numbers or scheme names", "Emergency: 112 / 108 first, checked passage as fallback", "10-second budget; sources re-checked monthly"]],
+      ["Location and service", ["Location opt-in, rounded, deleted after 120 days", "Sent to maps only for a place question", "Old position or far-off match not used", "Voice or AI fails: text or a safe fixed reply", "Public demo limited per visitor and per day"]],
+    ]);
   }
 
   // ------------------------------------------------------------ 15. Risks

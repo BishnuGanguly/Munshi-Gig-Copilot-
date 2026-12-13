@@ -296,21 +296,6 @@ no longer on it.
 | **Location only when needed** | Position sent to the maps provider only for a place question, rounded to ~110 m; a stale fix (over 30 min) is not used as "where you are"; a far-away match (over 50 km) is refused |
 | **Time limits** | A rider waiting too long: each step has a time budget and falls back in time |
 
-## 11. The interface
-
-**Headline: One button. Speak. Hear what you really kept.**
-
-**[Image: screenshot of the Munshi app on a phone, mid-conversation]**
-- The big mic button (one tap starts the conversation).
-- One logged day: the rider said "aaj Swiggy se 1400 aaye aur petrol 250 ka dala", Munshi read it back, the rider
-  said "haan", and Munshi replied "Kharche ke baad ₹1,150 bache".
-- Every reply is also spoken aloud, so the screen is only a backup.
-
-**Caption:** Built for a phone on a handlebar: one large button, big text, replies in the rider's own language and
-script (Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia, English, Hinglish).
-
-> Live link submitted with the deck.
-
 ---
 
 # Risks and challenges
@@ -348,3 +333,59 @@ and a pilot in two cities.
 
 > Close: "Munshi helps riders know their real income, earn more from every hour, and get help when it matters, by voice, in their
 > language. Nothing is saved without 'haan', and the AI never says a number that isn't theirs."
+
+---
+
+# Added in the deck (v3): database, four flows, full guardrail list
+
+**Interface slide removed** (the live link is submitted separately).
+
+## The database we maintain (PostgreSQL)
+- transactions: every income, cost and saving, with app, day, area and shift.
+- targets: the daily income target and when it applies from.
+- pending: an entry or change waiting for "haan" (dropped after 30 minutes).
+- messages: every exchange (what was heard, the reply, language, time taken, action).
+- presence: where and when the app was used (opt-in, rounded to ~110 m, deleted after 120 days).
+- users: language and state.
+- Knowledge index (separate): 16 articles with source and review date, passages, a word index and a 3-letter-piece
+  index, and a trace of every question.
+
+## Flows (three Sarvam AI models: speech-to-text, language model, voice; our code in between)
+1. **Logging:** hear → language model picks "log money" → our code checks amounts, app, date, adds area and shift →
+   pending, read back, saved to transactions on "haan" → our code computes what's left and the target gap →
+   reworded (numbers checked) and spoken.
+2. **Insights:** hear → language model picks what to compare (day, app, area, shift, cost) or writes a read-only
+   query → our code computes from PostgreSQL per working day → only findings with enough data, the model picks the
+   best fit → worded from computed facts only, spoken.
+3. **Location:** phone GPS (opt-in, rounded) → our code names area and shift offline and stamps every entry →
+   Geoapify finds the place and road distance → our code compares their earnings there with a usual day → spoken.
+4. **Retrieval:** hear → search two indexes, merged by rank → filter (fits the question, right state, current) →
+   nothing found: rewritten in English or follow-up resolved → answer only from passages, source named → verify
+   citations, numbers, scheme names, language. Emergency: 112 / 108 first.
+
+## Guardrail inventory (checked against the code)
+**Before the AI:** amounts in words to digits by our code; "haan"/"nahi" read by our code; the rider's words passed
+as data, instructions inside ignored; only 12 actions, arguments schema-checked; rider identity never from the AI.
+
+**What the AI asks to do:** an amount the rider never said is refused; ₹1–₹50,000 (targets ₹100–₹50,000), no
+future dates, nothing over 90 days old; known apps and categories only; unclear income/expense is asked; a
+correction naming another entry goes to the right one; a money message with no action is asked once more.
+
+**What the rider hears:** every figure computed by our code; rewording may not add or drop a number; tips and
+insights use computed facts only (a tip must be one our code offered); income always with what was kept and the
+target gap; the rider's language and script, one retry, then a safe fixed reply; "what can you do" must cover every
+feature.
+
+**Saving and changing:** nothing saved without "haan"; waiting entries expire in 30 minutes; changes dry-run on a
+copy, at most 20 rows, none added, applied all or nothing only if unchanged since; words fallback.
+
+**Free questions (text-to-SQL):** read-only throwaway copy of one rider's rows; read-only authorizer; one
+statement, 2,000 characters, 1 second, 25 rows; invalid date expressions refused; suspicious results (kept to
+today, a row skipped twice, a blank area) asked again; one self-repair.
+
+**Knowledge:** relevance gate; state filter; expired articles never used; must cite; no new numbers or scheme names;
+emergency first with the checked passage as fallback; 10-second budget; monthly source check.
+
+**Location and service:** opt-in, rounded, deleted after 120 days, "forget" deletes; sent to maps only for a place
+question; position older than 30 minutes or a match over 50 km away not used; voice or AI failure gives text or a
+safe fixed reply; public demo limited per visitor and per day.
