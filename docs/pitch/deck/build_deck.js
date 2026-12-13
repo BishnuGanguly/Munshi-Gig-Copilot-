@@ -403,38 +403,39 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
     ], "red");
   }
 
-  // ------------------------------------------------------------ Last slide: risks and challenges
+  // ------------------------------------------------------------ Risks we handle
   pres.addSection({ title: R });
   {
-    const s = slide("Risks and challenges", "What we handle, and what is still open", R,
-      "Handled. Speech on real roads: the input is processed before the AI sees it (spoken amounts to digits, misheard app names corrected, noise and silence checked), and every entry is read back and saved only after 'haan'; any entry is fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. AI service down or slow: every step has a time budget and a safe fixed reply, so the rider is never left waiting; speech-to-text has a backup provider and the voice falls back to an older Sarvam voice model; the text reply always shows. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. Data privacy: every query is filtered by rider, so no rider can see another's records; location is opt-in, rounded and deleted after 120 days; no data sold. Still open. Habit adoption: whether riders log every day is unknown until a pilot; we give a useful answer on every entry, plus targets and streaks. API cost: fewer AI calls and cached replies today; we are exploring a local text-to-speech model, the largest per-message cost. Who pays: partners (fleets, EV, insurers) or platforms. Next: an Android hands-free app and a pilot in two cities.");
+    const s = slide("Risks and challenges 1 of 2", "Risks we have already handled", R,
+      "Speech on real roads: the input is processed before the AI sees it (spoken amounts to digits, misheard app names corrected, noise and silence checked), and every entry is read back and saved only after 'haan'; any entry is fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. AI service down or slow: every step has a time budget and a safe fixed reply, so the rider is never left waiting; speech-to-text has a backup provider and the voice falls back to an older Sarvam voice model; the text reply always shows. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. Scheme rules change: every article has a review date and is not used past it; a monthly job re-checks each source page. Data privacy: every query is filtered by rider, so no rider can see another's records; location is opt-in, rounded and deleted after 120 days; no data sold.");
     const rows = [
-      ["Speech on real roads", "Input cleaned; read back before saving"],
+      ["Speech on real roads", "Input cleaned first; read back before saving"],
       ["AI gets a number wrong", "Our code computes; unsaid numbers blocked"],
-      ["AI service down or slow", "Safe fixed reply in time; backup voice"],
+      ["AI service down or slow", "Safe fixed reply in time; backup voice model"],
       ["Wrong answer in an emergency", "“Call 112 / 108” always first"],
       ["Maps service down", "Straight-line distance instead"],
-      ["Data privacy", "No rider sees another's data"],
+      ["Scheme rules change", "Articles expire; sources re-checked monthly"],
+      ["Data privacy", "No rider can see another rider's data"],
     ];
-    T(s, "HANDLED", { x: M, y: 2.0, w: 3, h: 0.35, fontSize: 13, bold: true, color: C.accent1, charSpacing: 2 });
     rows.forEach(([a, b], i) => {
-      const y = 2.5 + i * 0.62;
-      T(s, a, { x: M, y, w: 3.4, h: 0.5, fontSize: 16, color: C.text2 });
-      T(s, b, { x: M + 3.5, y, w: 4.75, h: 0.5, fontSize: 16, color: C.accent5 });
+      const y = 2.2 + i * 0.6;
+      T(s, a, { x: M, y, w: 5.0, h: 0.5, fontSize: 20, color: C.text2 });
+      T(s, b, { x: M + 5.2, y, w: CW - 5.2, h: 0.5, fontSize: 20, color: C.accent5 });
     });
-    const px = 9.35, pw = W - M - px;
-    panel(s, px, 2.0, pw, 4.45, "FBEFE8");
-    T(s, "STILL OPEN", { x: px + 0.3, y: 2.2, w: 3, h: 0.35, fontSize: 13, bold: true, color: C.accent4, charSpacing: 2 });
-    const open = [
-      ["Habit adoption", "Will riders log every day? Unknown until a pilot."],
-      ["API cost", "Exploring a local text-to-speech model."],
-      ["Who pays", "Partners or platforms."],
-    ];
-    open.forEach(([h, d], i) => {
-      const y = 2.75 + i * 1.2;
-      T(s, h, { x: px + 0.3, y, w: pw - 0.6, h: 0.45, fontSize: 19, bold: true, color: C.text2 });
-      T(s, d, { x: px + 0.3, y: y + 0.45, w: pw - 0.6, h: 0.65, fontSize: 15, color: C.text1, valign: "top" });
-    });
+  }
+
+  // ------------------------------------------------------------ Challenges still open
+  {
+    const s = slide("Risks and challenges 2 of 2", "Challenges still open", R,
+      "Habit adoption: whether riders talk to Munshi every day is unknown until a pilot; our first bet is a useful answer on every entry, plus targets and streaks. Trust: riders may hesitate to tell an app what they really earn; records are private, no rider sees another's, no data is sold. API cost: every voice message calls speech-to-text, the language model and the voice model; we already skip the model for yes/no and keep replies short, and we are exploring a local text-to-speech model, the largest per-message cost. Patchy network: every reply needs a connection and there is no offline mode yet; the text reply shows first and the voice follows. Hands-free on the bike: today it is tap-to-talk in a browser; next is an Android hands-free app. Who pays: free for riders, so revenue must come from partners (fleets, EV, insurers) or platforms. Also: regional-language test sentences still need review by native speakers.");
+    guards(s, [
+      ["Habit adoption", "Will riders talk to it every day? Unknown until a pilot.", "First bet: targets and streaks"],
+      ["Trust with real income", "Riders may hesitate to tell an app what they earn.", "Private by design; no data sold"],
+      ["API cost", "Every voice message calls three AI models.", "Exploring a local text-to-speech model"],
+      ["Patchy network", "Every reply needs a connection; no offline mode yet.", "Text shows first, voice follows"],
+      ["Hands-free on the bike", "Today it is tap-to-talk in a browser.", "Next: an Android hands-free app"],
+      ["Who pays", "Free for riders, so revenue must come from others.", "Fleet, EV and insurance partners"],
+    ], "red");
   }
 
   await pres.writeFile({ fileName: OUT });
