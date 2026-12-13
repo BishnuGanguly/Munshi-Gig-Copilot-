@@ -54,8 +54,10 @@ Rules:
 - Use only facts stated in the sources. If they do not answer the question, set "answerable" to false and \
 leave "answer" empty. Never fill gaps from your own knowledge.
 - Every number you say must appear in the sources or the question. Do not calculate, convert or estimate.
-- Name the source briefly in the answer by its name, never by its number (for example "e-Shram portal ke \
-hisaab se" or "according to the Labour Ministry", not "source 1"). If a source says to confirm on an official site or helpline, say so.
+- Name the source briefly by the name in its "(source: ...)" label, never by its number and never a source you \
+were not given (for example "<that ministry> ke hisaab se", not "source 1"). If a source says to confirm on an \
+official site or helpline, say so.
+- If the source states an amount, a number to call or a time limit that answers the question, say it.
 - Short: three or four sentences, about 70 words. It is spoken aloud: no lists, no markdown, no web addresses \
 unless the rider must visit or call it.
 - If they ask what Munshi can do, name EVERY kind of thing the source lists, a few words each, with at most one \
@@ -169,11 +171,26 @@ class Answerer:
             result = check(raw, question, hits)
             # Two failures worth one more try: no JSON at all (the model answered in prose), or an answer the
             # rider cannot read (a Tamil question answered in Hinglish). Anything else is final.
-            if result.ok or not (result.problem == "no JSON answer" or result.problem.startswith("not in the rider")):
+            if result.ok or not (result.problem == "no JSON answer" or result.problem.startswith(
+                    ("not in the rider", "named a scheme"))):
                 return result
             prompt += ("\n\nYour last reply was not usable: " + result.problem +
                        ". Reply with the JSON object only" + (f". {language_line}" if language_line else "."))
         return result
+
+
+# Scheme and portal names a rider could act on. Live eval: an answer about accident treatment said "e-Shram portal
+# ke hisaab se", a source it was not given (the prompt's own example). A name the passages and the question do
+# not contain is refused and asked once more.
+_SCHEMES = {"e-Shram": r"e-?shram", "PMSBY": r"pmsby|suraksha bima", "PMJJBY": r"pmjjby|jeevan jyoti",
+            "Ayushman": r"ayushman|pm-?jay", "PM-RAHAT": r"pm-?rahat", "Rah-Veer": r"rah-?veer",
+            "Maandhan": r"maan-?dhan|shram yogi"}
+
+
+def _names_not_given(answer: str, question: str, hits: list[Hit]) -> list[str]:
+    given = " ".join([question] + [f"{h.title} {h.heading} {h.text} {h.source_name}" for h in hits]).lower()
+    return [name for name, pat in _SCHEMES.items()
+            if re.search(pat, answer, re.IGNORECASE) and not re.search(pat, given, re.IGNORECASE)]
 
 
 _SOURCE_REF = re.compile(r"(?i)\b(?:according to |as per )?(?:sources?|स्रोत)\s*(?:no\.?\s*)?\d+(?:\s*(?:and|aur|,)\s*\d+)*"
@@ -210,6 +227,9 @@ def check(raw: str, question: str, hits: list[Hit]) -> Answer:
     extra = [n for n in T.numbers_in(answer) if n not in pool and str(float(n)).rstrip("0").rstrip(".") not in pool]
     if extra:
         return Answer(False, problem=f"numbers not in the sources: {', '.join(extra)}", raw=raw)
+    named = _names_not_given(answer, question, [hits[i - 1] for i in idx])     # only what it cites
+    if named:
+        return Answer(False, problem=f"named a scheme the sources do not: {', '.join(named)}", raw=raw)
     wrong = script.mismatch(answer, question)
     if wrong:
         return Answer(False, problem=f"not in the rider's script: {wrong}", raw=raw)

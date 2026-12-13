@@ -28,6 +28,7 @@ questions:
   - gaadi ne takkar maar di, peeche se thok diya, chot lagi
   - road pe ek aadmi ghayal pada hai
   - a car hit my bike and I am hurt, injured, bleeding
+  - vehicle accident, bike crash, two-wheeler crash
   - दिल का दौरा, बेहोश हो गया, खून बह रहा है, सांप ने काट लिया
 ---
 ## Call 112 or 108 first

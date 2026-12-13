@@ -591,3 +591,30 @@ def test_a_source_number_in_the_answer_is_not_spoken_or_taken_for_a_fact(hits):
 
 def test_a_scheme_detail_not_found_is_never_called_not_my_job():
     assert "never say it is not your job" in brain.SYSTEM_CONVERSE
+
+
+# ---------------------------------------------------------------- emergency answers (finale day)
+@pytest.fixture(scope="module")
+def real_store():
+    from app.knowledge.ingest import CONTENT_DIR
+    s = KnowledgeStore(":memory:")
+    ingest(s, CONTENT_DIR)
+    return s
+
+
+def test_an_emergency_question_puts_who_to_call_first(real_store):
+    for q in ("accident ho gaya kya karun", "accident happened what to do", "met with an accident",
+              "aksident ho gaya", "heart attack aaya hai", "aag lag gayi"):
+        assert Retriever(real_store).search(q, today=TODAY).hits[0].doc_id == "emergency-numbers", q
+
+
+def test_an_answer_naming_a_scheme_it_was_not_given_is_asked_again(real_store):
+    """Live eval: an accident-treatment answer said "e-Shram portal ke hisaab se" (the prompt's own example)."""
+    hits = Retriever(real_store).search("hospital ka kharcha kaun dega accident mein", today=TODAY).hits
+    assert {h.doc_id for h in hits} >= {"road-accident-treatment"}
+    wrong = good_answer("e-Shram portal ke hisaab se 7 din ka cashless ilaaj milta hai.")
+    assert "named a scheme" in generation.check(wrong, "hospital ka kharcha", hits).problem
+    right = good_answer("PM-RAHAT ke hisaab se 1.5 lakh tak 7 din ka cashless ilaaj milta hai.")
+    provider = FakeProvider(texts=[wrong, right])
+    a = generation.Answerer(provider).answer("hospital ka kharcha kaun dega accident mein", hits)
+    assert a.ok and a.answer.startswith("PM-RAHAT") and len(provider.requests) == 2
