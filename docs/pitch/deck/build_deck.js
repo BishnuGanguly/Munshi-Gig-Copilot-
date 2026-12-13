@@ -72,14 +72,18 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   {
     const s = pres.addSlide({ masterName: "DARK", sectionTitle: "Opening" });
     T(s, "Munshi", { x: M, y: 2.1, w: 7, h: 1.2, fontSize: 66, color: C.background1, fontFace: THEME.headFontFace });
-    T(s, "The rider's voice accountant", { x: M, y: 3.35, w: 7, h: 0.6, fontSize: 26, color: C.accent6 });
-    T(s, "Gross is not net.", { x: M, y: 4.25, w: 7, h: 0.5, fontSize: 22, color: C.accent2 });
+    T(s, "A voice money assistant for gig riders", { x: M, y: 3.35, w: 7.5, h: 0.6, fontSize: 26, color: C.accent6 });
+    T(s, [
+      { text: "Know your real income.", options: { breakLine: true } },
+      { text: "Earn more from every hour.", options: { breakLine: true } },
+      { text: "Get help when something goes wrong." },
+    ], { x: M, y: 4.2, w: 7.5, h: 1.3, fontSize: 20, color: C.accent2, paraSpaceAfter: 4 });
     T(s, [
       { text: LIVE, options: { hyperlink: { url: "https://" + LIVE }, breakLine: true } },
       { text: CODE, options: { hyperlink: { url: "https://" + CODE } } },
     ], { x: M, y: 5.9, w: 7, h: 0.7, fontSize: 13, color: C.accent6 });
     s.addImage({ path: IMG("shot-a.png"), x: 8.75, y: 0.8, w: 3.5, h: 3.5 * 1342 / 800, altText: "The Munshi app on a phone" });
-    s.addNotes("Riders work 60-hour weeks and spend about half of what they earn on running the vehicle. Most never find out what they really keep. Munshi tells them, by voice, in their own language, without them touching the phone. Built on Sarvam AI.");
+    s.addNotes("Riders work 60-hour weeks across several apps. Munshi tracks their real income, tells them which time, place and app pays them best, and helps when something unexpected happens. All of it by voice, in their own language, without them touching the phone. Built on Sarvam AI.");
   }
 
   // ------------------------------------------------------------ 2. Who
@@ -100,12 +104,12 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
 
   // ------------------------------------------------------------ 3. Pain
   {
-    const s = slide("The problem", "They earn all day, but never know what they kept", P,
-      "Gross is not net: fuel, EMI, penalties and recharges take about half of what they earn (Dvara Research diary study as reported by NCAER: running costs about 53% of gross). No app adds it up, so a busy day can look like a good one. The empty ride home: a late-night order takes them far from home into an area with no orders back; they ride back empty and lose fuel and an hour. Help they don't know about: ₹20-a-year accident insurance, free treatment after a road accident, what to do after a theft. Why it stays unsolved: typing expenses into an app, in English, at a traffic signal, never happens. Story: Ravi delivers for Swiggy and Zomato in Bengaluru. At 11 pm an order takes him 12 km out, and he rides back empty. At month end he can't say what he actually kept.");
+    const s = slide("The problem", "Long days, little clarity, and no help when it goes wrong", P,
+      "No view of real income: earnings come from 2–3 apps, in cash and UPI, and fuel, EMI, penalties and recharges take about half (Dvara Research diary study as reported by NCAER: running costs about 53% of gross). Nobody adds it up. Hours and kilometres wasted: they guess which time, area and app pays best; the empty ride home: a late-night order takes them far from home into an area with no orders back; they ride back empty and lose fuel and an hour. Alone when something goes wrong: after an accident, a theft or a police problem they don't know what to do, or that ₹20-a-year accident insurance, free treatment after a road accident, what to do after a theft. Why it stays unsolved: typing expenses into an app, in English, at a traffic signal, never happens. Story: Ravi delivers for Swiggy and Zomato in Bengaluru. At 11 pm an order takes him 12 km out, and he rides back empty. At month end he can't say what he actually kept.");
     const pains = [
-      ["1", "Gross is not net", "About half goes on fuel, EMI and penalties. No app adds it up."],
-      ["2", "The empty ride home", "A late order far from home, and no order back."],
-      ["3", "Help they never hear about", "Accident insurance, free treatment, what to do after a theft."],
+      ["1", "No view of their real income", "Several apps, cash and costs. Nobody adds it up."],
+      ["2", "Hours and kilometres wasted", "Wrong time, wrong area, a far order with no ride back."],
+      ["3", "Alone when something goes wrong", "Accident, theft, police: no idea what to do or what help exists."],
     ];
     pains.forEach(([n, h, d], i) => {
       const y = 2.25 + i * 1.3;
@@ -119,14 +123,14 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   // ------------------------------------------------------------ 4. Market
   {
     const s = slide("The opportunity", "Millions of riders, and no tool built for them", P,
-      "12 million gig workers in India today, heading to 23.5 million by 2029–30 (Government of India estimates, cited in the Economic Survey 2025–26). About 6 million are active delivery and ride-hailing workers: our first market (Redseer). The same need exists among auto drivers, street vendors and other daily-paid workers: the next market. Line: Every rider's phone already tells them their gross. Nobody tells them their net.");
+      "12 million gig workers in India today, heading to 23.5 million by 2029–30 (Government of India estimates, cited in the Economic Survey 2025–26). About 6 million are active delivery and ride-hailing workers: our first market (Redseer). The same need exists among auto drivers, street vendors and other daily-paid workers: the next market. Line: every rider has an app for orders; none has one for their own money.");
     const stats = [["23.5M", "gig workers by 2029–30"], ["6M", "delivery and ride-hailing riders: our first market"], ["½", "of earnings goes on running costs"]];
     const sw = CW / 3;
     stats.forEach(([n, l], i) => {
       T(s, n, { x: M + i * sw, y: 2.3, w: sw - 0.4, h: 1.2, fontSize: 64, color: C.accent1, fontFace: THEME.headFontFace });
       T(s, l, { x: M + i * sw, y: 3.55, w: sw - 0.6, h: 0.8, fontSize: 18, color: C.text1 });
     });
-    T(s, "“Every rider's phone tells them their gross. Nobody tells them their net.”",
+    T(s, "“Every rider has an app for orders. None has one for their own money.”",
       { x: M, y: 5.05, w: CW, h: 0.6, fontSize: 22, italic: true, color: C.text2, fontFace: THEME.headFontFace });
     small(s, "Sources: Economic Survey 2025–26; Redseer.");
   }
@@ -164,17 +168,22 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
 
   // ------------------------------------------------------------ 7. What it does
   {
-    const s = slide("Why riders switch", "Speak once. Hear what you really kept", A,
-      "One sentence logs both entries. Every entry is read back and saved only after 'haan'. After every entry they hear what they kept and the gap to their target. They can ask anything about their money ('is hafte petrol pe kitna gaya?'), ask where to work (real road distance, and what they earned in that area against their usual day), and get help in an emergency ('accident ho gaya': call 112 or 108 first, then the free treatment they're entitled to). Free for riders.");
-    panel(s, M, 2.2, 6.2, 3.6);
-    T(s, [
-      { text: "Rider", options: { fontSize: 14, color: C.accent5, breakLine: true } },
-      { text: "“aaj Swiggy se 1400 aaye aur petrol 250 ka dala”", options: { breakLine: true } },
-      { text: " ", options: { fontSize: 10, breakLine: true } },
-      { text: "Munshi", options: { fontSize: 14, color: C.accent5, breakLine: true } },
-      { text: "“Kharche ke baad ₹1,150 bache. Target ke liye ₹100 aur.”", options: { color: C.accent1 } },
-    ], { x: M + 0.4, y: 2.55, w: 5.4, h: 3.0, fontSize: 21, fontFace: THEME.headFontFace, color: C.text2 });
-    points(s, [["Ask anything", "“is hafte petrol pe kitna gaya?”"], ["Where to work", "Is that far trip worth it?"], ["Help when it matters", "“accident ho gaya” → call 112 / 108 first"]], 7.7, 2.2, W - M - 7.7, { gap: 1.2 });
+    const s = slide("Why riders switch", "Three things a rider gets", A,
+      "1. Real income: one sentence logs every app, cash and cost; every entry is read back and saved only after 'haan'; after each entry they hear what they kept and the gap to their target. 2. More from every hour: insights by time, location and platform from their own records. They can ask anything about their money ('is hafte petrol pe kitna gaya?'), ask where to work (real road distance, and what they earned in that area against their usual day), and get help in an emergency ('accident ho gaya': call 112 or 108 first, then the free treatment they're entitled to). Free for riders.");
+    const cw = CW / 3;
+    const gets = [
+      ["Real income, tracked", "Every app, cash and cost, logged by voice.", "“Aaj kharche ke baad ₹1,150 bache.”"],
+      ["More from every hour", "Which time, area and app pays them best, from their own data.", "“Whitefield jaana worth hai?”"],
+      ["Help when it goes wrong", "Accident, theft, police: what to do first, and the help they're entitled to.", "“Accident ho gaya” → call 112 / 108"],
+    ];
+    gets.forEach(([h, d, q], i) => {
+      const x = M + i * cw;
+      T(s, String(i + 1), { x, y: 2.2, w: 1, h: 0.8, fontSize: 40, color: C.accent1, fontFace: THEME.headFontFace });
+      T(s, h, { x, y: 3.05, w: cw - 0.45, h: 0.5, fontSize: 24, bold: true, color: C.text2 });
+      T(s, d, { x, y: 3.65, w: cw - 0.5, h: 1.2, fontSize: 18, color: C.text1 });
+      T(s, q, { x, y: 5.15, w: cw - 0.5, h: 0.5, fontSize: 17, italic: true, color: C.accent1, fontFace: THEME.headFontFace });
+    });
+    T(s, "Free for riders. Spoken back in their own language.", { x: M, y: 6.0, w: CW, h: 0.45, fontSize: 18, color: C.accent5 });
   }
 
   // ------------------------------------------------------------ 8. Edge
@@ -193,8 +202,8 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   pres.addSection({ title: D });
   {
     const s = slide("How it works, on Sarvam AI", "The AI understands. Our code decides what is true", D,
-      "Saarika v2.5: speech to text in 10 Indian languages and English. Our code cleans up numbers ('5 sau', '2 lakh', '3k') and hears 'haan' / 'nahi' itself. Sarvam-105b picks one of 12 actions by tool calling and fills it in: log money; correct, delete or change entries; summaries; best app, day, area or shift; a tip; targets and progress; how far a place is; ask anything; help. Our code validates the action, computes every rupee and reads it back. Guardrails check the reply. Sarvam-105b words it in the rider's language and script, and Bulbul v4 speaks it (falls back to Bulbul v3). New riders sign up by voice: name, city, apps, no form. Maps: Geoapify.");
-    const steps = [["Hear", "Saarika"], ["Understand", "Sarvam-105b picks 1 of 12 actions"], ["Compute", "our code, every rupee"], ["Check", "our guardrails"], ["Speak", "Bulbul, in their language"]];
+      "Sarvam AI speech to text, in 10 Indian languages and English. Our code cleans up numbers ('5 sau', '2 lakh', '3k') and hears 'haan' / 'nahi' itself. Sarvam AI's language model picks one of 12 actions by tool calling and fills it in: log money; correct, delete or change entries; summaries; best app, day, area or shift; a tip; targets and progress; how far a place is; ask anything; help. Our code validates the action, computes every rupee and reads it back. Guardrails check the reply. Sarvam AI words it in the rider's language and script, and Sarvam AI's voice speaks it. New riders sign up by voice: name, city, apps, no form. Maps: Geoapify.");
+    const steps = [["Hear", "Sarvam AI, speech to text"], ["Understand", "Sarvam AI picks 1 of 12 actions"], ["Compute", "our code, every rupee"], ["Check", "our guardrails"], ["Speak", "Sarvam AI voice, in their language"]];
     const sw = CW / 5;
     steps.forEach(([h, d], i) => {
       const x = M + i * sw, code = i === 2 || i === 3;
@@ -229,7 +238,7 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   // ------------------------------------------------------------ 11. Data
   {
     const s = slide("The rider's data, on PostgreSQL", "The AI never writes to the database", D,
-      "PostgreSQL in production (SQLite for development); every query filtered by rider; versioned migrations at start-up. Path 1, fixed actions: the AI only fills in fields; our code validates and calculates. Path 2, free questions (text-to-SQL): when no action fits, Sarvam-105b writes one SQL query, run on a private read-only copy of only this rider's records; a database authorizer blocks writes, schema changes and file access; one statement, 1-second limit, 25 rows; one self-repair try on error; results checked. Path 3, changes by voice: one UPDATE or DELETE, dry-run on a copy, every row validated (at most 20), read back ('₹610 → ₹650, sahi hai?'), applied only after 'haan', all or nothing; if the AI's statement fails, the entry is found from the rider's own words.");
+      "PostgreSQL in production (SQLite for development); every query filtered by rider; versioned migrations at start-up. Path 1, fixed actions: the AI only fills in fields; our code validates and calculates. Path 2, free questions (text-to-SQL): when no action fits, Sarvam AI writes one SQL query, run on a private read-only copy of only this rider's records; a database authorizer blocks writes, schema changes and file access; one statement, 1-second limit, 25 rows; one self-repair try on error; results checked. Path 3, changes by voice: one UPDATE or DELETE, dry-run on a copy, every row validated (at most 20), read back ('₹610 → ₹650, sahi hai?'), applied only after 'haan', all or nothing; if the AI's statement fails, the entry is found from the rider's own words.");
     const cw = CW / 3;
     const cols = [
       ["Fixed actions", "Log, summaries, targets", "The AI fills in fields. Our code does the maths."],
@@ -249,7 +258,7 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   // ------------------------------------------------------------ 12. RAG
   {
     const s = slide("Knowledge with sources (RAG)", "Official sources, or “I don't know”", D,
-      "16 articles from official sources (PIB, ministries, state acts): e-Shram, Ayushman, accident and life insurance, pension; Karnataka and Rajasthan gig-worker laws and the Social Security Code; emergencies (112 / 108, PM-RAHAT road-accident treatment, Good Samaritan protection, police and FIR, Women Helpline); heat safety; online fraud. Retrieval, built by us: BM25 word search plus a search on 3-letter pieces of words (so 'ishram' finds e-Shram), merged with Reciprocal Rank Fusion; a relevance gate; a query rewrite into English for other scripts; follow-ups resolved from the conversation; state laws only for that state; past-review articles never used. Sarvam-105b answers only from the passages and names the source; the answer is rejected if it cites nothing, states a number or names a scheme not in the passages, or is in the wrong language. Emergencies: 'call 112 or 108' always first, and the checked passage itself is spoken if the AI's answer fails a check. A monthly job re-checks every source page.");
+      "16 articles from official sources (PIB, ministries, state acts): e-Shram, Ayushman, accident and life insurance, pension; Karnataka and Rajasthan gig-worker laws and the Social Security Code; emergencies (112 / 108, PM-RAHAT road-accident treatment, Good Samaritan protection, police and FIR, Women Helpline); heat safety; online fraud. Retrieval, built by us: BM25 word search plus a search on 3-letter pieces of words (so 'ishram' finds e-Shram), merged with Reciprocal Rank Fusion; a relevance gate; a query rewrite into English for other scripts; follow-ups resolved from the conversation; state laws only for that state; past-review articles never used. Sarvam AI answers only from the passages and names the source; the answer is rejected if it cites nothing, states a number or names a scheme not in the passages, or is in the wrong language. Emergencies: 'call 112 or 108' always first, and the checked passage itself is spoken if the AI's answer fails a check. A monthly job re-checks every source page.");
     const steps = [["Search", "Two searches, merged (BM25 + RRF)"], ["Filter", "Only passages that fit the question"], ["Answer", "Only from those passages, source named"], ["Check", "Numbers, schemes and language verified"]];
     const sw = CW / 4;
     steps.forEach(([h, d], i) => {
@@ -324,10 +333,10 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       { text: "Rider groups, fleet and EV partners", options: { breakLine: true } },
       { text: "A pilot in two cities" },
     ], { x: 7.4, y: 2.0, w: W - M - 7.4, h: 2.4, fontSize: 21, color: C.background1, paraSpaceAfter: 8 });
-    T(s, "Gross is not net. Munshi tells a rider what they really kept, by voice, in their language.",
+    T(s, "Munshi helps riders know their real income, earn more from every hour, and get help when it matters. By voice, in their language.",
       { x: M, y: 5.0, w: CW, h: 1.0, fontSize: 26, color: C.background1, fontFace: THEME.headFontFace });
     T(s, LIVE + "   ·   " + CODE, { x: M, y: 6.75, w: CW, h: 0.3, fontSize: 12, color: C.accent6 });
-    s.addNotes("Also unknown: whether riders will trust an app with their real income. Close: Gross is not net. Munshi tells a rider what they really kept, every time, by voice, in their language. Nothing is saved without 'haan', and the AI never says a number that isn't theirs.");
+    s.addNotes("Also unknown: whether riders will trust an app with their real income. Close: Munshi helps riders know their real income, earn more from every hour, and get help when it matters, by voice, in their language. Nothing is saved without 'haan', and the AI never says a number that isn't theirs.");
   }
 
   await pres.writeFile({ fileName: OUT });

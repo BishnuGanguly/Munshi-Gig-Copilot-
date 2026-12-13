@@ -23,7 +23,7 @@ message), what goes on it, and one line to say.
 
 **Munshi: the rider's voice accountant**
 
-Gross is not net. Munshi tells India's delivery riders what they really kept, by voice, in their own language.
+A voice money assistant for gig riders. Know your real income. Earn more from every hour. Get help when something goes wrong.
 
 Live demo · Code
 
@@ -56,7 +56,7 @@ Live demo · Code
 the heaviest running costs, and gather in the same places (restaurant clusters, dark stores).
 
 **The pain, every day:**
-1. **Gross is not net.** Fuel, EMI, penalties and recharges take **about half** of what they earn. No app adds
+1. **No view of their real income.** Fuel, EMI, penalties and recharges take **about half** of what they earn. No app adds
    it up, so the rider can't tell a good day from a busy one.
 2. **The empty ride home.** A late-night order takes them far from home, into an area with no orders back.
    They ride home empty and lose the fuel and the hour, with no way to judge the trip before accepting it.
@@ -169,10 +169,10 @@ for the platforms. Munshi is on their side, not against them.
 **Headline: The AI understands and speaks. Our code decides what is true.**
 
 **Our AI provider: Sarvam AI**, built for Indian languages:
-- **Saarika v2.5:** speech to text, in 10 Indian languages and English.
-- **Sarvam-105b:** the language model. It chooses what the rider wants through tool calling, and words each reply
+- **Speech to text**, in 10 Indian languages and English.
+- **Language model:** It chooses what the rider wants through tool calling, and words each reply
   in the rider's language.
-- **Bulbul v4:** text to speech, in a natural Indian voice. It falls back to Bulbul v3 automatically.
+- **Text to speech**, in a natural Indian voice, with an automatic fallback voice.
 
 **Our maps provider: Geoapify** (OpenStreetMap data), for place search, road distance and time, and naming
 where the rider is.
@@ -191,13 +191,13 @@ where the rider is.
 ```
 New rider    →  signs up by voice: name, city, apps. No form.
 
-Rider speaks →  Saarika: speech to text
+Rider speaks →  Sarvam AI: speech to text
              →  OUR CODE: cleans up numbers ("5 sau", "2 lakh", "3k", Indian digits); hears "haan" / "nahi" itself
-             →  Sarvam-105b: picks ONE of 12 actions and fills it in (tool calling)
+             →  Sarvam AI: picks ONE of 12 actions and fills it in (tool calling)
              →  OUR CODE: validates it, computes every rupee, reads it back
              →  GUARDRAILS: check the reply before the rider hears it (slide 10)
-             →  Sarvam-105b: words the reply in the rider's language and script
-             →  Bulbul: speaks it
+             →  Sarvam AI: words the reply in the rider's language and script
+             →  Sarvam AI: speaks it
 ```
 
 **The 12 actions:**
@@ -223,7 +223,7 @@ Rider speaks →  Saarika: speech to text
 the action's fields. Our code validates them and does every calculation.
 
 **Path 2: Free questions, when no action fits.** For questions no action covers ("which weekday did I earn most
-after costs?", "how much did I spend on food in November?"), Sarvam-105b writes **one SQL query**. It runs inside a
+after costs?", "how much did I spend on food in November?"), Sarvam AI writes **one SQL query**. It runs inside a
 sandbox:
 - on a **private, read-only copy** of only this rider's records, never the live database;
 - **reads only:** a database authorizer blocks any write, schema change or file access;
@@ -232,7 +232,7 @@ sandbox:
 - **checked results:** a query that wrongly limits itself to today, or skips a row, is caught and re-asked;
 - the AI then explains the result, and the number guard (slide 10) still applies.
 
-**Path 3: Changes to older or several entries.** "kal ki Zomato 610 wali entry 650 karo": Sarvam-105b writes one
+**Path 3: Changes to older or several entries.** "kal ki Zomato 610 wali entry 650 karo": Sarvam AI writes one
 UPDATE or DELETE, which:
 - runs first as a **dry run on a copy**, where only editable fields can change and nothing can be added;
 - has every changed row **validated** (amount range, type, category, app, no future dates; at most 20 rows);
@@ -263,7 +263,7 @@ UPDATE or DELETE, which:
 5. **Right state, still current:** state laws apply only to riders in that state. An article past its review
    date is never used.
 
-**Answer (grounded generation):** Sarvam-105b answers **only from the passages it is given**, in the rider's
+**Answer (grounded generation):** Sarvam AI answers **only from the passages it is given**, in the rider's
 language, and names its source. The answer is **rejected** if it:
 - cites no passage, or one it wasn't given;
 - states a number not in the passages;
@@ -346,5 +346,5 @@ script (Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Pu
 **What we need next:** an Android hands-free app, pilot partners (rider groups, fleet and EV-rental operators),
 and a pilot in two cities.
 
-> Close: "Gross is not net. Munshi tells a rider what they really kept, every time, by voice, in their
+> Close: "Munshi helps riders know their real income, earn more from every hour, and get help when it matters, by voice, in their
 > language. Nothing is saved without 'haan', and the AI never says a number that isn't theirs."
