@@ -13,6 +13,7 @@ questions:
   - garmi mein kaise ride karein
   - loo lag jaye to kya karein
   - गर्मी में लू से कैसे बचें
+  - लू लग गई क्या करें
   - heat stroke symptoms
   - dhoop mein chakkar aa raha hai
 ---

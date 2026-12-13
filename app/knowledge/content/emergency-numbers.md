@@ -14,12 +14,11 @@ questions:
   - ambulance ka number kya hai
   - एम्बुलेंस का नंबर
   - police ko kaise bulaye
+  - mera accident ho gaya
+  - I had an accident, what should I do?
+  - road pe gir gaya chot lagi
+  - aag lag gayi
+  - एक्सीडेंट हो गया क्या करूं
 ---
-## One number for emergencies
-Dial 112 for police, fire or ambulance anywhere in India.
-
-## Ambulance
-Dial 108 for an ambulance in most states.
-
-## Online fraud
-Dial 1930 to report online financial fraud.
+## Call 112 or 108 first
+Dial 112 for police, fire or ambulance anywhere in India. After an accident, a fire or a bad injury, call 112 at once. Dial 108 for an ambulance in most states.
