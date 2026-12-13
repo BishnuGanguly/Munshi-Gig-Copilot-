@@ -293,6 +293,26 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
     T(s, "Every query is filtered by rider. Migrations run safely at start-up.", { x: M, y: 6.05, w: CW, h: 0.45, fontSize: 17, color: C.accent5 });
   }
 
+  // ------------------------------------------------------------ 11. Data
+  {
+    const s = slide("The rider's data, on PostgreSQL", "The AI never writes to the database", D,
+      "PostgreSQL in production (SQLite for development); every query filtered by rider; versioned migrations at start-up. Path 1, fixed actions: the AI only fills in fields; our code validates and calculates. Path 2, free questions (text-to-SQL): when no action fits, Sarvam AI writes one SQL query, run on a private read-only copy of only this rider's records; a database authorizer blocks writes, schema changes and file access; one statement, 1-second limit, 25 rows; one self-repair try on error; results checked. Path 3, changes by voice: one UPDATE or DELETE, dry-run on a copy, every row validated (at most 20), read back ('₹610 → ₹650, sahi hai?'), applied only after 'haan', all or nothing; if the AI's statement fails, the entry is found from the rider's own words.");
+    const cw = CW / 3;
+    const cols = [
+      ["Fixed actions", "Log, summaries, targets", "The AI fills in fields. Our code does the maths."],
+      ["Ask anything", "Text-to-SQL, when no action fits", "Read-only copy of one rider's data. 1 second, 25 rows."],
+      ["Change by voice", "“610 wali entry 650 karo”", "Dry run, read back, applied only after “haan”."],
+    ];
+    cols.forEach(([h, sub, d], i) => {
+      const x = M + i * cw;
+      T(s, String(i + 1), { x, y: 2.25, w: 1, h: 0.8, fontSize: 40, color: C.accent1, fontFace: THEME.headFontFace });
+      T(s, h, { x, y: 3.1, w: cw - 0.4, h: 0.5, fontSize: 24, bold: true, color: C.text2 });
+      T(s, sub, { x, y: 3.6, w: cw - 0.4, h: 0.45, fontSize: 16, italic: true, color: C.accent5 });
+      T(s, d, { x, y: 4.15, w: cw - 0.5, h: 1.0, fontSize: 18, color: C.text1 });
+    });
+    T(s, "Every query is filtered by rider. No rider ever sees another's records.", { x: M, y: 5.85, w: CW, h: 0.45, fontSize: 18, color: C.accent1 });
+  }
+
   // ------------------------------------------------------------ Flow: logging
   {
     const s = slide("Flow 1: logging money", "One sentence in, a checked entry in the database", D,
@@ -334,26 +354,6 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       ["sarvam", "Reply", "Worded in their language, numbers checked, spoken"],
     ]);
     example(s, "“Whitefield jaana worth hai?”", "Road distance and time, and what they earned there vs a usual day.");
-  }
-
-  // ------------------------------------------------------------ 11. Data
-  {
-    const s = slide("The rider's data, on PostgreSQL", "The AI never writes to the database", D,
-      "PostgreSQL in production (SQLite for development); every query filtered by rider; versioned migrations at start-up. Path 1, fixed actions: the AI only fills in fields; our code validates and calculates. Path 2, free questions (text-to-SQL): when no action fits, Sarvam AI writes one SQL query, run on a private read-only copy of only this rider's records; a database authorizer blocks writes, schema changes and file access; one statement, 1-second limit, 25 rows; one self-repair try on error; results checked. Path 3, changes by voice: one UPDATE or DELETE, dry-run on a copy, every row validated (at most 20), read back ('₹610 → ₹650, sahi hai?'), applied only after 'haan', all or nothing; if the AI's statement fails, the entry is found from the rider's own words.");
-    const cw = CW / 3;
-    const cols = [
-      ["Fixed actions", "Log, summaries, targets", "The AI fills in fields. Our code does the maths."],
-      ["Ask anything", "Text-to-SQL, when no action fits", "Read-only copy of one rider's data. 1 second, 25 rows."],
-      ["Change by voice", "“610 wali entry 650 karo”", "Dry run, read back, applied only after “haan”."],
-    ];
-    cols.forEach(([h, sub, d], i) => {
-      const x = M + i * cw;
-      T(s, String(i + 1), { x, y: 2.25, w: 1, h: 0.8, fontSize: 40, color: C.accent1, fontFace: THEME.headFontFace });
-      T(s, h, { x, y: 3.1, w: cw - 0.4, h: 0.5, fontSize: 24, bold: true, color: C.text2 });
-      T(s, sub, { x, y: 3.6, w: cw - 0.4, h: 0.45, fontSize: 16, italic: true, color: C.accent5 });
-      T(s, d, { x, y: 4.15, w: cw - 0.5, h: 1.0, fontSize: 18, color: C.text1 });
-    });
-    T(s, "Every query is filtered by rider. No rider ever sees another's records.", { x: M, y: 5.85, w: CW, h: 0.45, fontSize: 18, color: C.accent1 });
   }
 
   // ------------------------------------------------------------ Flow: retrieval

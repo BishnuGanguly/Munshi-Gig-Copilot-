@@ -340,6 +340,8 @@ and a pilot in two cities.
 
 **Interface slide removed** (the live link is submitted separately).
 
+**Deck order (slides 9 to 15):** how it works → the database we maintain → the rider's data on PostgreSQL (three paths) → Flow 1 logging → Flow 2 insights → Flow 3 location → Flow 4 retrieval. The two PostgreSQL slides sit together, and the four flows follow one after another.
+
 ## The database we maintain (PostgreSQL)
 - transactions: every income, cost and saving, with app, day, area and shift.
 - targets: the daily income target and when it applies from.
