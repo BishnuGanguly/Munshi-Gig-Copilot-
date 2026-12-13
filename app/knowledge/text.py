@@ -11,7 +11,7 @@ from app.text import normalize_digits
 # Question words, fillers and greetings in English, Hinglish and Hindi. A question made only of these has
 # nothing to search for ("namaste", "kya hai"), which is how greetings stay out of the knowledge base.
 STOPWORDS = frozenset("""
-a an the is are was were be been am i me my mine we our you your he she it they them this that these those
+a an the is are was were be been am has have had i me my mine we our you your he she it they them this that these those
 what which who whom whose how why when where can could should would will shall do does did done to of in on
 at for from by with about as into over under and or but if then than so not no yes please tell me know want
 need get got give let any some there here hi hello hey thanks thank ok okay munshi sir madam bhai ji

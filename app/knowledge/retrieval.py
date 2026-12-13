@@ -9,7 +9,8 @@
       -> drop passages of state-specific articles that do not apply here (regions.applies)
       -> relevance gate: enough of the question's words must be in the passage (all of them for a one- or
          two-word question)
-      -> at most MAX_PER_DOC passages per document, best first
+      -> the call-first article (who to call in an emergency) first when it passed, then best first
+      -> at most MAX_PER_DOC passages per document
 
 Rank fusion needs no score calibration between retrievers, which is why it is the usual way to combine them.
 BM25 and fused scores are relative, so they cannot say "this is not relevant at all"; the gate does that with
@@ -28,6 +29,10 @@ from .store import KnowledgeStore
 RRF_K = 60
 CANDIDATES = 20
 MAX_PER_DOC = 2
+# In an emergency the first thing said must be who to call. When the call-first article passes the gate (the
+# question is about an accident, a fire, an injury, police...), it goes first, ahead of articles that match more
+# words but say what comes after (free treatment, insurance). It passes the gate only when it is relevant.
+CALL_FIRST = ("emergency-numbers",)
 
 
 @dataclass
@@ -116,6 +121,7 @@ class Retriever:
             elif not R.applies(hit.regions, named, region):
                 hit.rejected_for = "region"
             (rejected if hit.rejected_for else hits).append(hit)
+        hits.sort(key=lambda h: h.doc_id not in CALL_FIRST)      # stable: otherwise best first
         per_doc: dict[str, int] = {}
         chosen = []
         for h in hits:
