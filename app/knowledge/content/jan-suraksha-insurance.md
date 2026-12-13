@@ -17,7 +17,7 @@ questions:
   - life insurance 436 wala
 ---
 ## Accident cover: PMSBY
-Pradhan Mantri Suraksha Bima Yojana gives accident cover of Rs 2 lakh for accidental death or permanent total disability, and Rs 1 lakh for permanent partial disability, for a premium of Rs 20 a year. It is for people aged 18 to 70 with a bank account; the premium is auto-debited each year.
+Pradhan Mantri Suraksha Bima Yojana is low-cost accident insurance. It gives accident cover of Rs 2 lakh for accidental death or permanent total disability, and Rs 1 lakh for permanent partial disability, for a premium of Rs 20 a year. It is for people aged 18 to 70 with a bank account; the premium is auto-debited each year.
 
 ## Life cover: PMJJBY
 Pradhan Mantri Jeevan Jyoti Bima Yojana gives life cover of Rs 2 lakh for a premium of Rs 436 a year. It is for people aged 18 to 50 with a bank account and auto-debit.

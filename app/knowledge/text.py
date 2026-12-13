@@ -16,7 +16,7 @@ what which who whom whose how why when where can could should would will shall d
 at for from by with about as into over under and or but if then than so not no yes please tell me know want
 need get got give let any some there here hi hello hey thanks thank ok okay munshi sir madam bhai ji
 happen happens happened occur occurred met now just help urgent urgently quickly jaldi
-kya kaise kaisa kaisi hai hain ho hoga hogi tha thi the ka ki ke ko se ne di mein me main mai mujhe mujhko hum
+kya kaise kaisa kaisi hai hain ho hoga hogi tha thi the ka ki ke ko se ne di sa mein me main mai mujhe mujhko hum
 humko humein aap aapka aapki aapke tum tumhara mera meri mere apna apni apne yeh ye woh wo voh is us un
 koi kuch kab kahan kidhar kaun kitna kitni kitne kyun kyon chahiye sakta sakte sakti karna karein kare karo
 karu karun kar raha rahi rahe batao bataiye bataye bolo boliye samjhao liye wala wali wale aur ya bhi toh

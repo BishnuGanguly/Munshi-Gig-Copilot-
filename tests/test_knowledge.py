@@ -656,3 +656,12 @@ def test_numbered_steps_are_not_numbers_the_sources_must_contain(real_store):
     assert generation.check(steps, "aag lag gayi", hits).ok
     assert "numbers not in the sources: 5" in generation.check(good_answer("5. Turant 112 aur 5 dial karein."),
                                                                "aag lag gayi", hits).problem
+
+
+@pytest.mark.parametrize("q", ["accident insurance sasta kaun sa hai?", "sasta bima kaun sa hai",
+                               "cheap accident insurance for riders"])
+def test_the_accident_insurance_passage_is_given_for_cheap_cover(real_store, q):
+    """Live: after the accident articles, "accident insurance sasta kaun sa hai" got "How to join" and "Life cover"
+    but not PMSBY itself (two passages per article), and the model said the sources did not answer it."""
+    hits = Retriever(real_store).search(q, today=TODAY).hits
+    assert "Accident cover: PMSBY" in [h.heading for h in hits]
