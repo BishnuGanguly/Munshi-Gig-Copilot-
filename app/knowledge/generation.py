@@ -54,8 +54,9 @@ Rules:
 - Use only facts stated in the sources. If they do not answer the question, set "answerable" to false and \
 leave "answer" empty. Never fill gaps from your own knowledge.
 - Every number you say must appear in the sources or the question. Do not calculate, convert or estimate.
-- Name the source briefly by the name in its "(source: ...)" label, never by its number and never a source you \
-were not given (for example "<that ministry> ke hisaab se", not "source 1"). If a source says to confirm on an \
+- Name the source briefly by the name after "source:" in its label (the ministry or portal, without the date), \
+never by its number and never a source you were not given (for example "Health Ministry ke hisaab se", not \
+"source 1"). Never say when a source was checked. If a source says to confirm on an \
 official site or helpline, say so.
 - If the source states an amount, a number to call or a time limit that answers the question, say it.
 - Short: three or four sentences, about 70 words. It is spoken aloud: no lists, no markdown, no web addresses \
@@ -222,8 +223,8 @@ def check(raw: str, question: str, hits: list[Hit]) -> Answer:
     if any(i < 1 or i > len(hits) for i in idx):
         return Answer(False, problem=f"cited a source it was not given: {idx}", raw=raw)
     pool = set(T.numbers_in(question))
-    for h in hits:
-        pool |= set(T.numbers_in(f"{h.title} {h.heading} {h.text}"))
+    for h in hits:     # the label's checked date too: live, "(checked 2026-12-12)" said aloud refused every answer
+        pool |= set(T.numbers_in(f"{h.title} {h.heading} {h.text} {h.source_name} {h.checked_on}"))
     extra = [n for n in T.numbers_in(answer) if n not in pool and str(float(n)).rstrip("0").rstrip(".") not in pool]
     if extra:
         return Answer(False, problem=f"numbers not in the sources: {', '.join(extra)}", raw=raw)

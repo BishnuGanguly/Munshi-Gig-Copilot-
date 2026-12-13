@@ -32,9 +32,9 @@ from datetime import date
 
 from app.llm import get_provider
 from app.llm.base import LlmProvider
-from .generation import Answerer, QueryRewriter
+from .generation import Answer, Answerer, QueryRewriter
 from .ingest import CONTENT_DIR, IngestReport, ingest
-from .retrieval import Retrieval, Retriever
+from .retrieval import CALL_FIRST, Retrieval, Retriever
 from .store import KnowledgeStore
 
 log = logging.getLogger("munshi.knowledge")
@@ -184,16 +184,30 @@ class KnowledgeService:
         t = time.perf_counter()
         ans = deadline.run(Answerer(self.provider).answer, question, found.hits, history if meaning else None, meaning)
         timings["generate_ms"] = int((time.perf_counter() - t) * 1000)
+        cited = ans.cited
         if not ans.ok:
             log.warning("knowledge: answer rejected: %s | model said: %r", ans.problem, ans.raw[:300])
-            return KnowledgeAnswer(UNANSWERED, warnings=[f"knowledge_answer_rejected: {ans.problem}"])
+            warning = f"knowledge_answer_rejected: {ans.problem}"
+            first = found.hits[0]
+            if first.doc_id not in CALL_FIRST:
+                return KnowledgeAnswer(UNANSWERED, warnings=[warning])
+            # An emergency must never end in "I don't know": live, a rejected answer left "ambulance ka number"
+            # with Munshi's usual reply. The call-first passage is vetted and short: it is said as written.
+            ans = Answer(True, first.text, "en-IN", [first])
+            cited = [first]
+            warning += "; said the call-first passage as written"
+            return self._answered(ans, cited, [warning])
+        return self._answered(ans, cited, [])
+
+    @staticmethod
+    def _answered(ans, cited, warnings: list[str]) -> "KnowledgeAnswer":
         sources, seen = [], set()
-        for h in ans.cited:
+        for h in cited:
             if h.doc_id not in seen:
                 seen.add(h.doc_id)
                 sources.append({"id": h.doc_id, "title": h.title, "source_name": h.source_name,
                                 "source_url": h.source_url, "checked_on": h.checked_on})
-        return KnowledgeAnswer(ANSWERED, ans.answer, ans.language, sources)
+        return KnowledgeAnswer(ANSWERED, ans.answer, ans.language, sources, warnings=warnings)
 
     def status(self) -> dict:
         s = self.store.stats()

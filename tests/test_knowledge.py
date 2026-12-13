@@ -618,3 +618,17 @@ def test_an_answer_naming_a_scheme_it_was_not_given_is_asked_again(real_store):
     provider = FakeProvider(texts=[wrong, right])
     a = generation.Answerer(provider).answer("hospital ka kharcha kaun dega accident mein", hits)
     assert a.ok and a.answer.startswith("PM-RAHAT") and len(provider.requests) == 2
+
+
+def test_a_rejected_emergency_answer_says_the_call_first_passage(real_store):
+    """Live: answers that said the source's checked date were refused, and "ambulance ka number" got "I don't know"."""
+    dated = good_answer("Home Affairs (checked 2026-12-12) ke hisaab se 112 dial karein.")
+    assert generation.check(dated, "aag lag gayi", Retriever(real_store).search("aag lag gayi", today=TODAY).hits).ok
+    refused = json.dumps({"answerable": False, "answer": ""})
+    service = KnowledgeService(real_store, FakeProvider(texts=[refused, refused]))
+    a = service.answer("aag lag gayi", today=TODAY)
+    assert a.answered and "112" in a.reply and a.sources[0]["id"] == "emergency-numbers"
+    assert "call-first passage" in a.warnings[0]
+    # anything else that is refused still gets Munshi's usual reply
+    service = KnowledgeService(real_store, FakeProvider(texts=[refused, refused]))
+    assert not service.answer("PMSBY ka premium", today=TODAY).answered
