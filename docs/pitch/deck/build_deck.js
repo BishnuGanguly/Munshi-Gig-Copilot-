@@ -192,7 +192,7 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       ["Chatbots", "no record; can invent numbers"],
     ];
     rows.forEach(([a, b], i) => {
-      const y = 2.25 + i * 0.68;
+      const y = 2.2 + i * 0.6;
       T(s, a, { x: M, y, w: 4.1, h: 0.5, fontSize: 19, color: C.text2 });
       T(s, b, { x: M + 4.2, y, w: 3.3, h: 0.5, fontSize: 19, color: C.accent5 });
     });
@@ -407,10 +407,11 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
   pres.addSection({ title: R });
   {
     const s = slide("Risks and challenges", "We built the fallbacks first", R,
-      "Speech mistakes: every entry read back and saved only after 'haan'; any entry fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. A wrong change: tried on a copy, read back, applied after 'haan'. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. API cost: fewer AI calls, cached replies, cheaper speech models where quality allows. One AI provider: providers can be swapped; safe fixed reply on failure. Privacy: location opt-in, records private, no data sold, deletion on request. Scheme rules change: articles expire, sources re-checked. Habit: a useful answer on every entry, plus targets and streaks.");
+      "Speech mistakes: every entry read back and saved only after 'haan'; any entry fixable by voice. The AI gets a number or fact wrong: our code computes every figure; numbers the rider didn't say are blocked; scheme answers only from official sources. A wrong change: tried on a copy, read back, applied after 'haan'. Wrong answer in an emergency: 'call 112 or 108' first. Maps down or wrong place: straight-line distance, says which place it found; areas work offline. API cost: fewer AI calls, cached replies, cheaper speech models where quality allows. AI service down or slow: every step has a time budget and a safe fixed reply, so the rider is never left waiting; speech-to-text has a backup provider and the voice falls back to an older Sarvam voice model; the text reply always shows. One AI provider: providers can be swapped. Privacy: location opt-in, records private, no data sold, deletion on request. Scheme rules change: articles expire, sources re-checked. Habit: a useful answer on every entry, plus targets and streaks.");
     const rows = [
       ["Speech mistakes", "Read back, saved only after “haan”"],
       ["AI gets a number wrong", "Our code computes; unsaid numbers blocked"],
+      ["AI service down or slow", "Safe fixed reply in time; backup voice model"],
       ["Wrong answer in an emergency", "“Call 112 / 108” always first"],
       ["Maps service down", "Straight-line distance instead"],
       ["Privacy", "Location opt-in; no data sold"],
