@@ -587,6 +587,19 @@ _SCHEME_WORDS = re.compile(r"(?i)scheme|yojana|e-?shram|sarkari|government|य�
 _HI_OR_EN = re.compile(r"[^\x00-\x7F\u0900-\u097F₹’‘“”—–…]")
 
 
+# An emergency is answered from the knowledge base even when the money understander read it as something else:
+# live, "accident ho gaya kya karun" was once taken as a request for a tip, and the rider heard about entries.
+# Only for intents that change nothing (never a save, a confirmation or a change), and only when the knowledge
+# base finds and answers it; otherwise the usual reply stands.
+_READ_ONLY_INTENTS = ("suggest", "query", "analyze", "ask_data", "unknown", "conversation", "insight")
+_EMERGENCY = re.compile(
+    r"(?i)\b(accident|aksident|ambulance|ambulence|emergency|emergancy|police|polis|aag lag|"
+    r"chori|chor|snatch|chheen|loot|lut|heart attack|behosh|khoon|bleeding|injur|hurt|chot|ghayal|"
+    r"kaat liya|harass|heat ?stroke|loo lag)"
+    r"|एक्सीडेंट|एक्सिडेंट|दुर्घटना|एम्बुलेंस|पुलिस|आग|चोरी|छीन|लूट|बेहोश|खून|घायल|चोट|सांप|हेल्पलाइन|लू लग"
+    r"|দুর্ঘটনা|அவசர|விபத்து|ప్రమాదం|ಅಪಘಾತ|അപകടം|અકસ્માત|ਹਾਦਸਾ|ଦୁର୍ଘଟଣା|अपघात")
+
+
 def _change_failed(outcome: Outcome) -> bool:
     return any(w.startswith(("change_refused", "change_matched_nothing")) for w in outcome.warnings)
 
@@ -1140,7 +1153,8 @@ def handle(conn, user_id: str, text: str, now=None, understander=None, renderer=
     # 2b. A general question (not about the rider's money): answered from the vetted knowledge base when it
     # covers it, with sources. Anything it does not cover keeps the usual reply below.
     knowledge = None
-    if outcome.intent == "help" and not pending:
+    if not pending and (outcome.intent == "help" or (outcome.intent in _READ_ONLY_INTENTS and _EMERGENCY.search(
+            rider_message))):
         knowledge = answer_from_knowledge(rider_message, knowledge_history(conn, user_id),
                                           db.get_region(conn, user_id))
         if knowledge is not None:

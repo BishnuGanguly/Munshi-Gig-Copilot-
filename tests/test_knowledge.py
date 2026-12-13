@@ -632,3 +632,19 @@ def test_a_rejected_emergency_answer_says_the_call_first_passage(real_store):
     # anything else that is refused still gets Munshi's usual reply
     service = KnowledgeService(real_store, FakeProvider(texts=[refused, refused]))
     assert not service.answer("PMSBY ka premium", today=TODAY).answered
+
+
+def test_an_emergency_read_as_a_tip_request_is_still_answered(monkeypatch, real_store):
+    """Live: "accident ho gaya kya karun" was once taken as a request for a tip, and got a reply about entries."""
+    svc = KnowledgeService(real_store, FakeProvider(text=good_answer("Turant 112 dial karein.")))
+    monkeypatch.setattr(knowledge, "get_service", lambda: svc)
+    conn = db.connect(":memory:")
+    tip = Understander(REGISTRY, FakeProvider(turns=[[("suggest", {})]]))
+    r = brain.handle(conn, "u", "accident ho gaya kya karun", NOW, understander=tip, renderer=None)
+    assert "112" in r.reply_user and r.sources and r.sources[0]["id"] == "emergency-numbers"
+    # a money question that only sounds like it ("kal 108 kamaye") never goes there
+    asked = []
+    monkeypatch.setattr(svc, "answer", lambda *a, **k: asked.append(a))
+    brain.handle(conn, "u", "kal kitna kamaya", NOW, understander=Understander(
+        REGISTRY, FakeProvider(turns=[[("query_summary", {"kind": "summary"})]])), renderer=None)
+    assert asked == []
