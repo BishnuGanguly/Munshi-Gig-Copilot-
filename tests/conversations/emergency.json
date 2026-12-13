@@ -418,7 +418,10 @@
     {
      "say": "mujhe naukri se fire kar diya",
      "expect": {
-      "source_ids": []
+      "forbidden_text": [
+       "112",
+       "108"
+      ]
      }
     }
    ]
