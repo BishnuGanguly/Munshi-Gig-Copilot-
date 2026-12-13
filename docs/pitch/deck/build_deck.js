@@ -95,6 +95,19 @@ function columns(s, cols, y = 2.15, size = 15) {
   });
 }
 
+// A 3 x 2 grid of guardrails: [never-do / rule, what it means, a real example].
+function guards(s, list, tone) {
+  const gap = 0.3, cw = (CW - 2 * gap) / 3, ch = 2.1;
+  list.forEach(([h, d, eg], i) => {
+    const x = M + (i % 3) * (cw + gap), y = 2.05 + Math.floor(i / 3) * (ch + gap);
+    panel(s, x, y, cw, ch);
+    T(s, String(i + 1).padStart(2, "0"), { x: x + 0.3, y: y + 0.22, w: 0.8, h: 0.4, fontSize: 16, color: tone ? C.accent3 : C.accent1, fontFace: THEME.headFontFace });
+    T(s, h, { x: x + 0.3, y: y + 0.6, w: cw - 0.5, h: 0.45, fontSize: 20, bold: true, color: C.text2 });
+    T(s, d, { x: x + 0.3, y: y + 1.05, w: cw - 0.5, h: 0.6, fontSize: 14, color: C.text1 });
+    T(s, eg, { x: x + 0.3, y: y + 1.62, w: cw - 0.5, h: 0.35, fontSize: 13, italic: true, color: C.accent1, fontFace: THEME.headFontFace });
+  });
+}
+
 const P = "Problem and market opportunity", A = "Competitive edge and adoption", D = "Technical depth", R = "Risks and challenges";
 
 (async () => {
@@ -203,14 +216,14 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
       "1. Real income: one sentence logs every app, cash and cost; every entry is read back and saved only after 'haan'; after each entry they hear what they kept and the gap to their target. 2. More from every hour: insights by time, location and platform from their own records. They can ask anything about their money ('is hafte petrol pe kitna gaya?'), ask where to work (real road distance, and what they earned in that area against their usual day), and get help in an emergency ('accident ho gaya': call 112 or 108 first, then the free treatment they're entitled to). Free for riders.");
     const cw = CW / 3;
     const gets = [
-      ["Real income, tracked", "Every app, cash and cost, logged by voice.", "“Aaj kharche ke baad ₹1,150 bache.”"],
+      ["Real income, tracked", "Every app, cash and cost, logged by voice.", "“Aaj ₹1,150 bache.”"],
       ["More from every hour", "Which time, area and app pays them best, from their own data.", "“Whitefield jaana worth hai?”"],
       ["Help when it goes wrong", "Accident, theft, police: what to do first, and the help they're entitled to.", "“Accident ho gaya” → call 112 / 108"],
     ];
     gets.forEach(([h, d, q], i) => {
       const x = M + i * cw;
       T(s, String(i + 1), { x, y: 2.2, w: 1, h: 0.8, fontSize: 40, color: C.accent1, fontFace: THEME.headFontFace });
-      T(s, h, { x, y: 3.05, w: cw - 0.45, h: 0.5, fontSize: 24, bold: true, color: C.text2 });
+      T(s, h, { x, y: 3.05, w: cw - 0.15, h: 0.5, fontSize: 22, bold: true, color: C.text2 });
       T(s, d, { x, y: 3.65, w: cw - 0.5, h: 1.2, fontSize: 18, color: C.text1 });
       T(s, q, { x, y: 5.15, w: cw - 0.5, h: 0.5, fontSize: 17, italic: true, color: C.accent1, fontFace: THEME.headFontFace });
     });
@@ -359,24 +372,30 @@ const P = "Problem and market opportunity", A = "Competitive edge and adoption",
 
   // ------------------------------------------------------------ Guardrails 1
   {
-    const s = slide("Guardrails 1 of 2: around the AI", "The AI is never trusted on its own", D,
-      "Before the AI: amounts in words are turned into digits by our code; yes and no are read by our code; the rider's words are passed as data and any instructions inside are ignored; the AI can only choose among 12 actions, and its arguments are checked against each action's schema; the rider's identity never comes from the AI. What the AI asks to do: an amount the rider never said is refused (the number guard); amounts must be ₹1 to ₹50,000 and targets ₹100 to ₹50,000, with no future dates and nothing older than 90 days; known apps and categories only; if income or expense is unclear Munshi asks; a correction that names a different entry is sent to the right one; a money message with no action is asked once more. What the rider hears: every figure is computed by our code; the rewording may not add or drop a number; insights and tips may only use computed facts, and a tip must be one our code offered; income is never said without what was kept and the gap to target; replies must be in the rider's language and script; one retry, then a safe fixed reply. Answers to 'what can you do' must cover every feature.");
-    columns(s, [
-      ["Before the AI", ["Amounts in words turned into digits by our code", "“haan” / “nahi” read by our code", "Rider's words passed as data; instructions inside ignored", "Only 12 actions; every argument schema-checked", "Rider identity never comes from the AI"]],
-      ["What the AI asks to do", ["Amount the rider never said: refused", "₹1–₹50,000; no future dates; nothing over 90 days old", "Known apps and categories only", "Income or expense unclear: it asks", "Correction naming another entry: sent to the right one"]],
-      ["What the rider hears", ["Every figure computed by our code", "Rewording may not add or drop a number", "Tips and insights: only computed facts", "Always what was kept, and the gap to target", "Their language and script, or a safe reply"]],
+    const s = slide("Guardrails 1 of 2: the AI", "What the AI is never allowed to do", D,
+      "Each of these is enforced in code, and each was added after we saw the failure in testing with the real model. 1. Invent a number: any amount in the AI's action that the rider never said is refused (the number guard); the same check runs on every reworded reply, insight and tip, which may only use numbers our code computed. 2. Do the maths: every rupee is computed by our code and the database; the AI only words it. 3. Save on a guess: every entry, change or deletion is read back and waits for 'haan'; a waiting entry expires after 30 minutes. 4. Hide the bottom line: a reply that states income and costs but not what was kept, or the gap to the target, is rejected. 5. Guess: if it's unclear whether money came in or went out, Munshi asks; a correction that names a different entry goes to that entry, not the last one. 6. Reply in the wrong script: a Tamil question must get Tamil script; one retry, then a safe fixed reply. Also: the rider's words are passed as data and instructions inside them are ignored; amounts must be ₹1 to ₹50,000, with no future dates and nothing older than 90 days.");
+    guards(s, [
+      ["Invent a number", "Any amount the rider never said is refused, in actions and in replies.", "Rider said 610, the AI wrote 650: blocked"],
+      ["Do the maths", "Every rupee comes from our code and the database. The AI only words it.", "“₹1,150 bache” is computed, not generated"],
+      ["Save on a guess", "Every entry, change or deletion is read back and waits for “haan”.", "“Swiggy ₹1,400, petrol ₹250. Sahi hai?”"],
+      ["Hide the bottom line", "Income is never said without what was kept, and the gap to target.", "Kamai and kharch, but no “bache”: rejected"],
+      ["Guess what was meant", "Unclear? It asks. A correction goes to the entry the rider named.", "“1400 aaye ya gaye?”"],
+      ["Reply in the wrong script", "A Tamil question gets a Tamil answer, or one retry, then a safe reply.", "Tamil in Roman letters: rejected"],
     ]);
   }
 
   // ------------------------------------------------------------ Guardrails 2
   {
-    const s = slide("Guardrails 2 of 2: around the data", "Nothing changes without a yes, nothing leaks", D,
-      "Saving and changing: nothing is saved without 'haan', and a waiting entry expires after 30 minutes; changes are dry-run on a copy of the rider's own rows, may not add rows, and touch at most 20; they are applied by entry, all or nothing, and only if the entries have not changed since; if the AI's statement fails, the entry is found from the rider's own words. Free questions: a read-only throwaway copy of this rider's rows only; an authorizer allows reading only; one statement, at most 2,000 characters, 1 second, 25 rows; invalid date expressions that would silently give empty results are refused; results that look wrong (kept to today when no day was named, a row skipped twice, an area left blank) are asked again; one self-repair on error. Knowledge: the relevance gate, state filter and review dates; answers must cite passages and add no number or scheme name; emergencies put 112 / 108 first with the checked passage as a fallback; 10-second budget; monthly source check. Location: opt-in, rounded, deleted after 120 days, 'forget' deletes it; sent to the maps service only for a place question; a position older than 30 minutes or a match over 50 km away is not used. Service: if voice or the AI fails, the rider still gets text or a safe fixed reply; the public demo has limits per visitor and per day.");
-    columns(s, [
-      ["Saving and changing", ["Nothing saved without “haan”; waiting entries expire in 30 min", "Changes dry-run on a copy; at most 20 rows; none added", "Applied all or nothing, only if unchanged since", "Free questions: read-only copy of one rider", "One statement, 1 second, 25 rows; bad dates refused"]],
-      ["Knowledge", ["Only passages that fit; else “I don't know”", "State laws by state; expired articles never used", "Must cite; no new numbers or scheme names", "Emergency: 112 / 108 first, checked passage as fallback", "10-second budget; sources re-checked monthly"]],
-      ["Location and service", ["Location opt-in, rounded, deleted after 120 days", "Sent to maps only for a place question", "Old position or far-off match not used", "Voice or AI fails: text or a safe fixed reply", "Public demo limited per visitor and per day"]],
-    ]);
+    const s = slide("Guardrails 2 of 2: the data", "How the rider's records and answers stay safe", D,
+      "1. Changes are rehearsed: the AI's UPDATE or DELETE runs first on a throwaway copy of this rider's rows; only editable fields, no new rows, at most 20 rows; the rider hears the before and after; applied by entry, all or nothing, only if the entries haven't changed since. If the AI's statement fails, the entry is found from the rider's own words. 2. Free questions only read: the AI's SQL runs on a read-only copy of this rider's rows only, under an authorizer that allows reading and nothing else, with a time and row limit. 3. Wrong-looking answers are asked again: a query kept to today when no day was named, one that skips two rows, an area left blank, or a date expression that would silently return nothing; plus one self-repair on error. 4. Sources or silence: a passage is used only if it fits the question; state laws only for that state; expired articles never; the answer must cite passages and add no number or scheme name. 5. Emergency first: 'call 112 or 108' always first; if the AI's answer fails a check, the checked passage itself is spoken, translated. 6. Location stays private: opt-in, rounded to about 110 m, deleted after 120 days, and 'forget' deletes it; a stale position or a place found far away is not used.");
+    guards(s, [
+      ["Changes are rehearsed", "Tried on a copy, read back, applied all or nothing.", "“₹610 → ₹650, sahi hai?”"],
+      ["Free questions only read", "The AI's SQL runs on a read-only copy of one rider's data.", "No write, no other rider, no file"],
+      ["Odd answers re-asked", "A query that looks wrong gets one guided retry.", "“kul kitna kamaya” kept to today: re-asked"],
+      ["Sources, or silence", "Only passages that fit; must cite; no new numbers or scheme names.", "No match: “I don't know”, not a guess"],
+      ["Emergency first", "“Call 112 or 108” always leads, even if the AI's answer fails.", "“accident ho gaya” → 112 / 108"],
+      ["Location stays private", "Opt-in, rounded to ~110 m, deleted after 120 days.", "“forget” deletes every place"],
+    ], "red");
   }
 
   // ------------------------------------------------------------ 15. Risks

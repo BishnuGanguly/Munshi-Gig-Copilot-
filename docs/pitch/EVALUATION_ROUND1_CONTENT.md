@@ -363,29 +363,22 @@ and a pilot in two cities.
    nothing found: rewritten in English or follow-up resolved → answer only from passages, source named → verify
    citations, numbers, scheme names, language. Emergency: 112 / 108 first.
 
-## Guardrail inventory (checked against the code)
-**Before the AI:** amounts in words to digits by our code; "haan"/"nahi" read by our code; the rider's words passed
-as data, instructions inside ignored; only 12 actions, arguments schema-checked; rider identity never from the AI.
+## Guardrails (v4: 12, each with a real example)
+**What the AI is never allowed to do**
+1. Invent a number: any amount the rider never said is refused, in actions and replies (said 610, AI wrote 650: blocked).
+2. Do the maths: every rupee comes from our code and the database; the AI only words it.
+3. Save on a guess: every entry, change or deletion is read back and waits for "haan".
+4. Hide the bottom line: income is never said without what was kept and the gap to target.
+5. Guess what was meant: unclear income or expense, it asks; a correction goes to the entry the rider named.
+6. Reply in the wrong script: a Tamil question gets a Tamil answer, or one retry, then a safe reply.
 
-**What the AI asks to do:** an amount the rider never said is refused; ₹1–₹50,000 (targets ₹100–₹50,000), no
-future dates, nothing over 90 days old; known apps and categories only; unclear income/expense is asked; a
-correction naming another entry goes to the right one; a money message with no action is asked once more.
+**How the rider's records and answers stay safe**
+1. Changes are rehearsed: tried on a copy, read back ("₹610 → ₹650, sahi hai?"), applied all or nothing.
+2. Free questions only read: the AI's SQL runs on a read-only copy of one rider's data.
+3. Odd answers re-asked: a query that looks wrong ("kul kitna kamaya" kept to today) gets one guided retry.
+4. Sources, or silence: only passages that fit; must cite; no new numbers or scheme names.
+5. Emergency first: "call 112 or 108" always leads, even if the AI's answer fails.
+6. Location stays private: opt-in, rounded to ~110 m, deleted after 120 days; "forget" deletes every place.
 
-**What the rider hears:** every figure computed by our code; rewording may not add or drop a number; tips and
-insights use computed facts only (a tip must be one our code offered); income always with what was kept and the
-target gap; the rider's language and script, one retry, then a safe fixed reply; "what can you do" must cover every
-feature.
-
-**Saving and changing:** nothing saved without "haan"; waiting entries expire in 30 minutes; changes dry-run on a
-copy, at most 20 rows, none added, applied all or nothing only if unchanged since; words fallback.
-
-**Free questions (text-to-SQL):** read-only throwaway copy of one rider's rows; read-only authorizer; one
-statement, 2,000 characters, 1 second, 25 rows; invalid date expressions refused; suspicious results (kept to
-today, a row skipped twice, a blank area) asked again; one self-repair.
-
-**Knowledge:** relevance gate; state filter; expired articles never used; must cite; no new numbers or scheme names;
-emergency first with the checked passage as fallback; 10-second budget; monthly source check.
-
-**Location and service:** opt-in, rounded, deleted after 120 days, "forget" deletes; sent to maps only for a place
-question; position older than 30 minutes or a match over 50 km away not used; voice or AI failure gives text or a
-safe fixed reply; public demo limited per visitor and per day.
+Left out on purpose (low value for a judge): demo rate limits, SQL time and row limits, maps-only-when-asked,
+rider identity, yes/no read by code.
