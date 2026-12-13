@@ -96,8 +96,8 @@ def test_nothing_matched_is_said_plainly(conn):
 @pytest.mark.parametrize("sql, problem", [
     ("DROP TABLE transactions", "only UPDATE"),
     ("DELETE FROM users WHERE 1 = 1", "only UPDATE"),
-    ("UPDATE transactions SET user_id = 'other' WHERE 1 = 1", "not authorized"),      # read-only in the copy
-    ("UPDATE transactions SET id = id + 1000 WHERE 1 = 1", "not authorized"),
+    ("UPDATE transactions SET user_id = 'other' WHERE 1 = 1", "no entry matched"),     # only editable columns count
+    ("UPDATE transactions SET id = id + 1000 WHERE 1 = 1", "may not add entries"),
     ("UPDATE transactions SET amount = 300", "needs a WHERE"),
     ("UPDATE transactions SET amount = 300 WHERE 1 = 1; DELETE FROM transactions WHERE 1 = 1", "one statement"),
     ("DELETE FROM transactions WHERE id IN (SELECT id FROM messages)", "no such table"),  # only entries are copied

@@ -5,8 +5,7 @@ The fixed actions change only the LAST entry (correct_entry, delete_entry). A ri
 kharche hata do". For those the model writes one statement, and it is handled in four guarded steps:
 
   1. dry run     the statement runs on a throwaway copy of this rider's entries (other riders' rows are not in
-                 it), under an authorizer that allows only UPDATE of the editable columns or DELETE, of
-                 `transactions`, plus reads. Nothing else: no other table, no schema change, no ATTACH.
+                 it), under an authorizer that refuses schema changes, PRAGMA and ATTACH; a new row is refused.
   2. diff        what it would change, row by row (id, before, after). The statement itself is then dropped:
                  the real database never runs SQL the model wrote.
   3. validate    each changed row must still be a valid entry (amount, type, category, app, date), at most
@@ -14,6 +13,7 @@ kharche hata do". For those the model writes one statement, and it is handled in
   4. confirm     the rider hears exactly what will change; only on "yes" is the diff applied, by id and user,
                  all or nothing, and only if those rows are still as they were when proposed.
 """
+import logging
 import re
 import sqlite3
 from datetime import date
@@ -21,6 +21,7 @@ from datetime import date
 from . import validate
 from .registry import Context
 
+log = logging.getLogger("munshi.data_change")
 MAX_ROWS = 20
 MAX_SQL_CHARS = 2000
 EDITABLE = ("type", "amount", "category", "platform", "occurred_on")
@@ -35,14 +36,23 @@ class ChangeError(ValueError):
     """The change was refused. The message is for the log and the model's repair, never for the rider."""
 
 
+# Finale day: on the Space every change was refused "not authorized", even "UPDATE transactions SET amount = 650
+# WHERE ...", while the same statement passed here and in the live eval: that SQLite build reports an UPDATE with
+# actions a narrow allow-list did not expect. The copy is a throwaway in-memory database holding only this rider's
+# rows, and only the diff of the editable columns is ever applied (by id and user, after a yes), so the authorizer
+# now refuses only what could reach outside the copy or change its shape.
+_DENIED = {sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_PRAGMA, sqlite3.SQLITE_CREATE_TABLE,
+           sqlite3.SQLITE_DROP_TABLE, sqlite3.SQLITE_ALTER_TABLE, sqlite3.SQLITE_CREATE_TRIGGER,
+           sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_INDEX,
+           sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_CREATE_TEMP_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_VIEW,
+           sqlite3.SQLITE_CREATE_VTABLE, sqlite3.SQLITE_DROP_VTABLE}
+
+
 def _authorizer(action, arg1, arg2, dbname, source):
-    if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION):
-        return sqlite3.SQLITE_OK
-    if action == sqlite3.SQLITE_UPDATE and arg1 == "transactions" and arg2 in EDITABLE:
-        return sqlite3.SQLITE_OK
-    if action == sqlite3.SQLITE_DELETE and arg1 == "transactions":
-        return sqlite3.SQLITE_OK
-    return sqlite3.SQLITE_DENY
+    if action in _DENIED:
+        log.warning("change dry run: refused SQLite action %s (%s, %s)", action, arg1, arg2)
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK     # the copy has one table; a new row is refused by the diff below
 
 
 # Read-only columns the copy also has, so a statement that names them still runs: live, "change yesterday's
