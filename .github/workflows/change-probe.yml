@@ -30,3 +30,11 @@ jobs:
           from scripts.converse import main; main(['--file','tests/conversations/change_probe.json','--repeat','3','--verbose'])" 2>&1 \
           | tee probe.log || true
           grep -E "change_data refused|change repair|warnings|munshi>" probe.log || true
+      - name: The Space's own log lines about changes (what it refused, and why)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          curl -sN --max-time 20 -H "Authorization: Bearer $HF_TOKEN" \
+            "https://huggingface.co/api/spaces/BishnuGanguly/Munshi_Gig_Copilot/logs/run" > space.log || true
+          wc -l space.log
+          grep -iE "change_data|change repair|Traceback|Error" space.log | tail -60 || true
